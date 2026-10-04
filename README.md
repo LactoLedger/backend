@@ -11,15 +11,101 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 ## Run locally
 
-The values below are placeholders, not real secrets.
+The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`. The values below are placeholders, not real secrets.
 
 ```sh
-CORS_ORIGIN=http://localhost:5173 JWT_SECRET=dummy ./mvnw spring-boot:run
+CORS_ORIGIN=http://localhost:5173 JWT_SECRET=dummy \
+DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dummy \
+NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy ./mvnw spring-boot:run
 ```
 
-On Windows PowerShell, set the variables first (`$env:CORS_ORIGIN="http://localhost:5173"`), then run `./mvnw spring-boot:run`. See `.env.example` for all keys.
+On Windows, set the variables first (see below), then run `mvnw spring-boot:run`. See `.env.example` for all keys.
 
 Health check: `GET http://localhost:8080/api/v1/health`
+
+## Local MySQL with Docker
+
+### 1. Prerequisites
+
+- Docker Desktop
+- Docker Compose v2: check with `docker compose version`
+
+### 2. Create your `.env`
+
+```bat
+copy .env.example .env
+```
+
+macOS/Linux: `cp .env.example .env`
+
+Edit `.env` and set your own passwords. `.env` is gitignored and never committed.
+
+### 3. Start MySQL
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+Wait until the `mysql` service shows `healthy`.
+
+### 4. Datasource variables
+
+The backend needs `DB_URL` (`jdbc:mysql://localhost:3306/lactoledger`), `DB_USERNAME` and `DB_PASSWORD`. Spring Boot does **not** read `.env` automatically: set them in your shell or in the IntelliJ run configuration.
+
+Windows CMD:
+
+```bat
+set DB_URL=jdbc:mysql://localhost:3306/lactoledger
+set DB_USERNAME=your_db_user
+set DB_PASSWORD=your_db_password
+set CORS_ORIGIN=http://localhost:5173
+set JWT_SECRET=dummy
+```
+
+PowerShell:
+
+```powershell
+$env:DB_URL="jdbc:mysql://localhost:3306/lactoledger"
+$env:DB_USERNAME="your_db_user"
+$env:DB_PASSWORD="your_db_password"
+$env:CORS_ORIGIN="http://localhost:5173"
+$env:JWT_SECRET="dummy"
+```
+
+macOS/Linux: `export DB_URL=...` with the same values.
+
+### 5. Run the backend
+
+```sh
+mvnw spring-boot:run
+curl http://localhost:8080/api/v1/health
+```
+
+macOS/Linux: `./mvnw spring-boot:run`
+
+### 6. Daily commands
+
+```sh
+docker compose up -d       # start
+docker compose stop        # stop, keep data
+docker compose logs -f mysql
+docker compose down        # remove container, keep data volume
+```
+
+### 7. Changing passwords in `.env`
+
+> **WARNING, destructive:** `docker compose down -v` deletes the MySQL data volume and **all data in it**.
+
+MySQL reads `MYSQL_ROOT_PASSWORD`, `MYSQL_USER` and `MYSQL_PASSWORD` only on the first boot of an empty volume. If you change them in `.env` afterwards, the old passwords stay in force until you recreate the volume with `docker compose down -v` followed by `docker compose up -d`.
+
+### 8. Troubleshooting
+
+| Problem | Cause and fix |
+|---|---|
+| Port 3306 already in use | Another MySQL is running locally. Stop it, or change the published port in `docker-compose.yml` and in `DB_URL`. |
+| `Access denied for user` after changing passwords | MySQL kept the old passwords from first boot. Make `DB_USERNAME`/`DB_PASSWORD` match, or recreate the volume (`docker compose down -v`, destroys data). |
+| `variable is not set` warning from compose | `.env` is missing or lacks a key. Re-copy from `.env.example` and fill every key. |
 
 ## Docs
 
