@@ -2155,7 +2155,7 @@ _[Wireframe image placeholder]_
 | `REQ-NF-RELY-5.5`    | ACID transaction wrapping (Disbursement/Ledger)                     | —           | Y.G.P.C. Thilakarathna | `TC-RELY-05`                         | Not Started |
 | `REQ-NF-RELY-5.6`    | Singleton DB connection pool                                        | —           | Y.G.P.C. Thilakarathna | `TC-RELY-06`                         | Not Started |
 | `REQ-NF-SCAL-6.1`    | Stateless application tier (JWT-based sessions)                     | —           | Y.G.P.C. Thilakarathna | `TC-SCAL-01`                         | Not Started |
-| `REQ-NF-SCAL-6.2`    | 3NF normalization, all tables                                       | —           | Y.G.P.C. Thilakarathna | `TC-SCAL-02`                         | Not Started |
+| `REQ-NF-SCAL-6.2`    | 3NF normalization, all tables                                       | —           | Y.G.P.C. Thilakarathna | `TC-SCAL-02`                         | In Progress |
 | `REQ-NF-SCAL-6.3`    | Independent SMS/Notification layer scaling                          | —           | Y.G.P.C. Thilakarathna | `TC-SCAL-03`                         | Not Started |
 
 ---

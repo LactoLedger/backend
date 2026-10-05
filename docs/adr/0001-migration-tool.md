@@ -95,7 +95,9 @@ If accepted:
   §2.4).
 - Still open: the persistence layer (JPA vs JDBC).
 
-## Next steps (after owner confirmation; NOT done in this stage)
+## Next steps (planned in Stage 1; Stages 2–4 are now done)
+
+_Status: Stage 2 (tooling), Stage 3 (migrations V1–V7) and Stage 4 (constraint-behaviour tests, rollback-note check) are complete._
 
 Stage 2 will: add the confirmed tool dependency and configuration; add Testcontainers for MySQL 8.4; add a
 schema-inspection test base. Exact artifact and BOM versions will be verified then.
@@ -131,3 +133,12 @@ Accepted by the project owner and applied in migrations V1–V7 (`src/main/resou
 - **Applied migrations are never edited.** Once committed, a migration is immutable; mistakes are fixed by V8+.
 - **Open TBDs** (TBD-01, 06, 07, 08, 16, 17) are flagged in SQL comments and remain Open in SRS Appendix G.
 
+## Stage 4 test evidence
+
+Appendix F row `REQ-NF-SCAL-6.2` / `TC-SCAL-02` is covered by three test classes in `src/test/java/lk/lactoledger/db`:
+
+- `SchemaMatchesAppendixBTest`: the migrated schema has exactly the nine Appendix B tables; every column, type, nullability, default, ENUM, CHECK, index and foreign key matches B.1–B.9; Flyway reports versions 1–7 successful.
+- `ConstraintBehaviourTest`: on real MySQL 8.4 the schema rejects what Appendix B says it must (e.g. a second SMS Receipt per Milk Intake Record, SRS Invariant 3; negative `resulting_balance`, SRS Invariant 4; invalid ENUM values; orphan foreign keys; deleting parents that still have children) and accepts the boundary values. Characterization tests document what SQL deliberately does not enforce (B.5 exactly-one-source rule, SRS Invariant 8 immutability).
+- `MigrationRollbackNotesTest`: every migration ends with a manual rollback note whose DROP statements match its CREATE statements in reverse order, and applying the notes V7 → V1 never drops a referenced table first.
+
+These tests verify conformance to Appendix B and constraint behaviour. Third Normal Form itself is a design review of the Appendix B tables, not something a test proves, so the Appendix F status stays "In Progress".
