@@ -25,6 +25,9 @@ public class SchemaInspector {
 	public record CheckConstraint(String name, String clause) {
 	}
 
+	public record TableOptions(String engine, String collation) {
+	}
+
 	private final JdbcTemplate jdbc;
 
 	public SchemaInspector(JdbcTemplate jdbc) {
@@ -45,6 +48,14 @@ public class SchemaInspector {
 				"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
 				Integer.class, table);
 		return count != null && count > 0;
+	}
+
+	/** Storage engine and table collation of a table; the list is empty if the table does not exist. */
+	public List<TableOptions> tableOptions(String table) {
+		return jdbc.query(
+				"SELECT ENGINE AS e, TABLE_COLLATION AS c FROM information_schema.TABLES "
+						+ "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+				(rs, i) -> new TableOptions(rs.getString("e"), rs.getString("c")), table);
 	}
 
 	public List<Column> columns(String table) {
