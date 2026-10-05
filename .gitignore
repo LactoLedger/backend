@@ -42,3 +42,6 @@ Thumbs.db
 
 # AI
 .claude/*
+
+# jqwik failure database
+.jqwik-database
