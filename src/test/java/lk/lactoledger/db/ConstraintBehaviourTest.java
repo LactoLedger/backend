@@ -30,6 +30,8 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 	private static final int FK_PARENT_ROW_MISSING = 1452;
 	private static final int ENUM_DATA_TRUNCATED = 1265;
 	private static final int CHECK_VIOLATED = 3819;
+	private static final int COLUMN_CANNOT_BE_NULL = 1048;
+	private static final int NO_DEFAULT_FOR_COLUMN = 1364;
 
 	private DbFixtures db;
 	private String center;
@@ -74,6 +76,45 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 
 	private String staff() {
 		return db.staff(center);
+	}
+
+	// ---- B.3 / B.10 login identifiers (REQ-FUNC-AUTH.1, REQ-FUNC-AUTH.4) ------------------------------------
+
+	// Given a Collection Center Staff/Admin account with a username
+	// When a second account is inserted with the same username (even at another Collection Center)
+	// Then it is rejected as a duplicate (idx_staff_username), while a different username is accepted
+	@Test
+	void reqFuncAuth1_givenStaffUsername_whenSameUsernameInserted_thenRejectedAsDuplicate() {
+		db.staffWithUsername(center, "dup-user");
+		assertRejected(() -> db.staffWithUsername(db.center(), "dup-user"), DUPLICATE_ENTRY);
+		assertThat(db.staffWithUsername(center, "other-user")).isNotNull();
+	}
+
+	// Given an Aggregator Management identity with a username
+	// When a second identity is inserted with the same username
+	// Then it is rejected as a duplicate (idx_aggregator_official_username), while a different username is accepted
+	@Test
+	void reqFuncAuth4_givenAggregatorUsername_whenSameUsernameInserted_thenRejectedAsDuplicate() {
+		db.aggregatorOfficial("dup-official");
+		assertRejected(() -> db.aggregatorOfficial("dup-official"), DUPLICATE_ENTRY);
+		assertThat(db.aggregatorOfficial("other-official")).isNotNull();
+	}
+
+	// Given the staff and aggregator identity tables
+	// When username is NULL or omitted
+	// Then both are rejected (NOT NULL without default, strict mode)
+	@Test
+	void reqFuncAuth1_givenIdentityTables_whenUsernameNullOrOmitted_thenRejected() {
+		assertRejected(() -> jdbcTemplate.update("INSERT INTO collection_center_staff (staff_id, username, "
+				+ "collection_center_id, role, credentials_hash) VALUES (?, NULL, ?, 'STAFF', 'h')",
+				DbFixtures.id(), center), COLUMN_CANNOT_BE_NULL);
+		assertRejected(() -> jdbcTemplate.update("INSERT INTO collection_center_staff (staff_id, "
+				+ "collection_center_id, role, credentials_hash) VALUES (?, ?, 'STAFF', 'h')",
+				DbFixtures.id(), center), NO_DEFAULT_FOR_COLUMN);
+		assertRejected(() -> jdbcTemplate.update("INSERT INTO aggregator_management_official (official_id, "
+				+ "username, credentials_hash) VALUES (?, NULL, 'h')", DbFixtures.id()), COLUMN_CANNOT_BE_NULL);
+		assertRejected(() -> jdbcTemplate.update("INSERT INTO aggregator_management_official (official_id, "
+				+ "credentials_hash) VALUES (?, 'h')", DbFixtures.id()), NO_DEFAULT_FOR_COLUMN);
 	}
 
 	// ---- B.7 / SRS Invariant 3 ----------------------------------------------------------------------------
@@ -320,7 +361,7 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 
 	// Given the migrated database
 	// When reading engine and collation of each Appendix B table
-	// Then all nine are InnoDB with utf8mb4_unicode_ci
+	// Then all ten are InnoDB with utf8mb4_unicode_ci
 	@Test
 	void reqNfScal62_givenMigratedDatabase_whenReadingTableOptions_thenAllInnoDbUtf8mb4UnicodeCi() {
 		SchemaInspector inspector = new SchemaInspector(jdbcTemplate);
