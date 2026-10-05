@@ -6,12 +6,12 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-class EmptySchemaSmokeTest extends AbstractMySqlIntegrationTest {
+class MySqlFlywaySmokeTest extends AbstractMySqlIntegrationTest {
 
 	@Autowired
 	private Flyway flyway;
 
-	// Given a MySQL 8.4 Testcontainers instance and an empty db/migration location
+	// Given a MySQL 8.4 Testcontainers instance
 	// When the Spring context starts and Flyway runs
 	// Then the server is MySQL 8.4 with InnoDB as the default engine
 	@Test
@@ -21,19 +21,20 @@ class EmptySchemaSmokeTest extends AbstractMySqlIntegrationTest {
 				.isEqualTo("InnoDB");
 	}
 
-	// Given an empty db/migration location
+	// Given the migrations in db/migration
 	// When Flyway has run against the clean database
-	// Then no migrations are known to Flyway
+	// Then all 7 migrations were applied successfully
 	@Test
-	void reqNfScal62_givenEmptyMigrationLocation_whenFlywayRuns_thenNoMigrationsApplied() {
-		assertThat(flyway.info().all()).isEmpty();
+	void reqNfScal62_givenMigrations_whenFlywayRuns_thenAllSevenMigrationsApplied() {
+		SchemaMatchesAppendixBTest.assertMigrationsOneToSevenApplied(flyway);
 	}
 
-	// Given a clean database with no migrations
+	// Given a database migrated by Flyway
 	// When SchemaInspector lists tables (excluding flyway_schema_history)
-	// Then it returns no tables
+	// Then exactly the nine Appendix B tables exist
 	@Test
-	void reqNfScal62_givenCleanDatabase_whenInspectingSchema_thenNoTables() {
-		assertThat(new SchemaInspector(jdbcTemplate).tableNames()).isEmpty();
+	void reqNfScal62_givenMigratedDatabase_whenInspectingSchema_thenExactlyNineAppendixBTables() {
+		assertThat(new SchemaInspector(jdbcTemplate).tableNames())
+				.containsExactlyElementsOf(SchemaMatchesAppendixBTest.TABLES);
 	}
 }
