@@ -57,6 +57,15 @@ public class SchemaInspector {
 				table);
 	}
 
+	/** Raw information_schema EXTRA of a column (e.g. "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"); empty if no such column. */
+	public String columnExtra(String table, String column) {
+		List<String> extras = jdbc.queryForList(
+				"SELECT EXTRA FROM information_schema.COLUMNS "
+						+ "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+				String.class, table, column);
+		return extras.isEmpty() ? "" : extras.get(0);
+	}
+
 	public List<Index> indexes(String table) {
 		return jdbc.query(
 				"SELECT INDEX_NAME AS n, MIN(NON_UNIQUE) AS nu, "
