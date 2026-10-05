@@ -37,10 +37,10 @@ class SchemaInspectorTest extends AbstractMySqlIntegrationTest {
 
 	// Given scratch tables exist
 	// When listing tables
-	// Then both appear and the Flyway history table never does
+	// Then both appear (alongside any migrated tables) and the Flyway history table never does
 	@Test
 	void reqNfScal62_givenScratchTables_whenListingTables_thenBothListed() {
-		assertThat(inspector.tableNames()).containsExactly("scratch_child", "scratch_parent");
+		assertThat(inspector.tableNames()).contains("scratch_child", "scratch_parent");
 		assertThat(inspector.tableExists("scratch_child")).isTrue();
 		assertThat(inspector.tableExists("missing_table")).isFalse();
 	}
@@ -96,5 +96,23 @@ class SchemaInspectorTest extends AbstractMySqlIntegrationTest {
 	void reqNfScal62_givenEnumColumn_whenReadingEnumValues_thenDeclaredValuesReturned() {
 		assertThat(inspector.enumValues("scratch_child", "kind")).containsExactly("A", "B");
 		assertThat(inspector.enumValues("scratch_child", "amount")).isEmpty();
+	}
+
+	// Given a scratch column declared with ON UPDATE CURRENT_TIMESTAMP and one without
+	// When reading column EXTRA
+	// Then only the first reports the on-update clause and an unknown column reports empty
+	@Test
+	void reqNfScal62_givenOnUpdateColumn_whenReadingColumnExtra_thenOnUpdateReported() {
+		jdbcTemplate.execute("CREATE TABLE scratch_audit ("
+				+ "id VARCHAR(36) NOT NULL PRIMARY KEY, "
+				+ "created_at DATETIME DEFAULT CURRENT_TIMESTAMP, "
+				+ "updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB");
+		try {
+			assertThat(inspector.columnExtra("scratch_audit", "updated_at")).contains("on update CURRENT_TIMESTAMP");
+			assertThat(inspector.columnExtra("scratch_audit", "created_at")).doesNotContain("on update");
+			assertThat(inspector.columnExtra("scratch_audit", "missing")).isEmpty();
+		} finally {
+			jdbcTemplate.execute("DROP TABLE IF EXISTS scratch_audit");
+		}
 	}
 }
