@@ -957,7 +957,7 @@ _HTTP Error Responses (both endpoints):_
 
 **Normalization Target:** Third Normal Form (3NF) — All non-key attributes must be functionally dependent solely on the primary key, with no transitive dependencies.
 
-**Storage Engine:** MySQL Community Edition, InnoDB — required for ACID compliance and foreign key enforcement, per §2.4's Operating Environment.
+**Storage Engine:** MySQL Community Edition, InnoDB — required for ACID compliance and foreign key enforcement, per §2.4's Operating Environment. Table names are written in title case in this appendix but implemented as lowercase snake_case (e.g. `Collection_Center` → `collection_center`) with identical column names.
 
 ---
 

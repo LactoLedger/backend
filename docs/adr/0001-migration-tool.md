@@ -115,3 +115,19 @@ Verified against official sources before adding any dependency:
 - **Empty/missing location behaviour:** the docs say a missing location does not fail by default (https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-fail-on-missing-locations-setting) but do not describe an empty one. **Observed in Stage 2 tests** (Flyway 12.4.0, MySQL 8.4): with an empty `db/migration` the app starts, Flyway logs `WARN ... No migrations found. Are your locations set up correctly?`, and it still creates `flyway_schema_history`. `SchemaInspector.tableNames()` therefore excludes that table.
 - **Undo migrations:** the Flyway docs page marks undo migrations as "EDITION: TEAMS", i.e. not in the free Community edition. Not relied on; the forward-fix approach above stands. Source: https://documentation.red-gate.com/flyway/flyway-concepts/migrations/undo-migrations
 - **Still not verified:** Liquibase versions/edition limits, the JPA starter name, and Flyway licence terms; none are needed now that Flyway is accepted.
+
+## Stage 3 implementation decisions (2026-10-05)
+
+Accepted by the project owner and applied in migrations V1–V7 (`src/main/resources/db/migration`):
+
+- **Table names:** lowercase snake_case (`farmer`, `collection_center`, `collection_center_staff`, `milk_intake_record`, `ledger_entry`, `disbursement`, `sms_receipt`, `farmer_portal_session`, `inquiry`). Column names are exactly as in Appendix B.
+- **Charset/collation:** every table ends with `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`, matching `docker-compose.yml`.
+- **Constraint and index names:** foreign keys `fk_<table>_<column>`; CHECKs `chk_<table>_<column>`; composite indexes `idx_intake_center_timestamp` on `milk_intake_record(collection_center_id, intake_timestamp)` and `idx_ledger_farmer_created` on `ledger_entry(farmer_id, created_at)`. All Appendix-named indexes keep their exact names.
+- **Uniqueness:** `farmer.mobile_number` and `sms_receipt.intake_id` are unique only through the named unique indexes `idx_farmer_mobile_number` and `idx_sms_receipt_intake`; there is no column-level `UNIQUE`, so no second index exists.
+- **No referential actions:** no `ON DELETE` / `ON UPDATE` on any foreign key.
+- **No extra constraints:** no CHECKs beyond Appendix B. The "exactly one of `source_intake_id` / `source_disbursement_id`" rule and the amount-sign rule stay in the application layer (B.5, REQ-FUNC-LEDGER.5).
+- **Audit columns:** `created_at` / `updated_at` are nullable, copied exactly as Appendix B lists them. SRS observation: they could be tightened to `NOT NULL` by a V8 migration plus an SRS edit; not done now.
+- **Implicit FK indexes (observed on MySQL 8.4):** InnoDB created `fk_disbursement_initiating_staff_id` on `disbursement`, and `fk_ledger_entry_source_intake_id` and `fk_ledger_entry_source_disbursement_id` on `ledger_entry`. They are named after their foreign-key constraints. `SchemaMatchesAppendixBTest` whitelists only non-unique, single-column indexes named like an FK constraint, and asserts these exact names per table.
+- **Applied migrations are never edited.** Once committed, a migration is immutable; mistakes are fixed by V8+.
+- **Open TBDs** (TBD-01, 06, 07, 08, 16, 17) are flagged in SQL comments and remain Open in SRS Appendix G.
+
