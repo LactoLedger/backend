@@ -4,30 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 
-import javax.sql.DataSource;
-
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import lk.lactoledger.db.AbstractMySqlIntegrationTest;
+
 /**
- * Integration test against the local Docker MySQL container.
- * Requires `docker compose up -d` to have been run and the DB_URL, DB_USERNAME, DB_PASSWORD,
- * CORS_ORIGIN, JWT_SECRET (and the other required application.yml) variables to be set.
- * Testcontainers will replace this dependency on a running container in a later epic.
+ * Integration test against a Testcontainers MySQL 8.4 container (see AbstractMySqlIntegrationTest).
+ * It needs only a running Docker daemon: no docker compose and no DB_* or other environment variables.
  */
-@SpringBootTest
-class DatabaseConnectivityTest {
+class DatabaseConnectivityTest extends AbstractMySqlIntegrationTest {
 
-	@Autowired
-	private DataSource dataSource;
-
-	// Given docker compose up -d has been run
-	// When the backend application.yml points at localhost:3306
+	// Given a Testcontainers MySQL 8.4 container wired in through @ServiceConnection
+	// When the backend opens a connection through the auto-configured DataSource
 	// Then the backend starts without a database connection error
 	@Test
-	void givenLocalDockerMysql_whenOpeningConnection_thenSelectOneSucceeds() throws Exception {
+	void givenTestcontainersMysql_whenOpeningConnection_thenSelectOneSucceeds() throws Exception {
 		try (Connection connection = dataSource.getConnection()) {
 			assertThat(connection.getMetaData().getDatabaseProductName()).isEqualTo("MySQL");
 		}
