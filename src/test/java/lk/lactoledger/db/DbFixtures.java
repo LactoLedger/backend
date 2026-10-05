@@ -1,0 +1,123 @@
+package lk.lactoledger.db;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** Test-scope helper that inserts valid parent/child rows with parameterized statements and random ids. */
+final class DbFixtures {
+
+	private final JdbcTemplate jdbc;
+
+	DbFixtures(JdbcTemplate jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	static String id() {
+		return UUID.randomUUID().toString();
+	}
+
+	static BigDecimal dec(String value) {
+		return new BigDecimal(value);
+	}
+
+	String center() {
+		String id = id();
+		jdbc.update("INSERT INTO collection_center (collection_center_id, name, region) VALUES (?, ?, ?)",
+				id, "Test Center", "Test Region");
+		return id;
+	}
+
+	String farmer() {
+		return farmerWithMobile("M" + id().substring(0, 12));
+	}
+
+	String farmerWithMobile(String mobile) {
+		String id = id();
+		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type) VALUES (?, ?, 'FEATURE_PHONE')",
+				id, mobile);
+		return id;
+	}
+
+	String farmerWithBalance(String balance) {
+		String id = id();
+		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type, ledger_balance) "
+				+ "VALUES (?, ?, 'FEATURE_PHONE', ?)", id, "M" + id.substring(0, 12), dec(balance));
+		return id;
+	}
+
+	String staff(String centerId) {
+		String id = id();
+		jdbc.update("INSERT INTO collection_center_staff (staff_id, collection_center_id, role, credentials_hash) "
+				+ "VALUES (?, ?, 'ADMIN', 'test-hash')", id, centerId);
+		return id;
+	}
+
+	String intake(String farmerId, String centerId) {
+		return intake(farmerId, centerId, "10.00", "4.00");
+	}
+
+	String intake(String farmerId, String centerId, String volume, String fat) {
+		String id = id();
+		jdbc.update("INSERT INTO milk_intake_record (intake_id, farmer_id, collection_center_id, volume_liters, "
+				+ "lr_clr, fat_percent, snf_percent, nf_value, payout_amount, intake_timestamp) "
+				+ "VALUES (?, ?, ?, ?, 28.00, ?, 8.00, 1.0000, 100.00, ?)",
+				id, farmerId, centerId, dec(volume), dec(fat), LocalDateTime.now());
+		return id;
+	}
+
+	String disbursement(String farmerId, String staffId, String amount, String status) {
+		return disbursement(farmerId, staffId, amount, status, "BANK", null);
+	}
+
+	String disbursement(String farmerId, String staffId, String amount, String status, String method,
+			String reversalOf) {
+		String id = id();
+		jdbc.update("INSERT INTO disbursement (disbursement_id, farmer_id, initiating_staff_id, method, amount, "
+				+ "disbursement_date, frequency_context, status, reversal_of_disbursement_id) "
+				+ "VALUES (?, ?, ?, ?, ?, CURRENT_DATE, 'WEEKLY', ?, ?)",
+				id, farmerId, staffId, method, dec(amount), status, reversalOf);
+		return id;
+	}
+
+	String disbursementWithDefaultStatus(String farmerId, String staffId) {
+		String id = id();
+		jdbc.update("INSERT INTO disbursement (disbursement_id, farmer_id, initiating_staff_id, method, amount, "
+				+ "disbursement_date, frequency_context) VALUES (?, ?, ?, 'CASH', 1.00, CURRENT_DATE, 'MONTHLY')",
+				id, farmerId, staffId);
+		return id;
+	}
+
+	String ledgerForIntake(String farmerId, String intakeId, String resultingBalance) {
+		return ledger(farmerId, "INTAKE_INCREASE", "10.00", resultingBalance, intakeId, null);
+	}
+
+	String ledger(String farmerId, String eventType, String amount, String resultingBalance, String intakeId,
+			String disbursementId) {
+		String id = id();
+		jdbc.update("INSERT INTO ledger_entry (ledger_entry_id, farmer_id, event_type, amount, source_intake_id, "
+				+ "source_disbursement_id, resulting_balance, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				id, farmerId, eventType, dec(amount), intakeId, disbursementId, dec(resultingBalance),
+				LocalDateTime.now());
+		return id;
+	}
+
+	String smsReceipt(String intakeId) {
+		String id = id();
+		jdbc.update("INSERT INTO sms_receipt (sms_receipt_id, intake_id, farmer_mobile_number, volume_liters, "
+				+ "lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
+				+ "VALUES (?, ?, '0710000000', 10.00, 28.00, 4.00, 8.00, 100.00, ?)",
+				id, intakeId, LocalDateTime.now());
+		return id;
+	}
+
+	String inquiry(String farmerId, String centerId) {
+		String id = id();
+		jdbc.update("INSERT INTO inquiry (inquiry_id, farmer_id, collection_center_id, inquiry_text, "
+				+ "submission_timestamp, status) VALUES (?, ?, ?, 'Test inquiry', ?, 'OPEN')",
+				id, farmerId, centerId, LocalDateTime.now());
+		return id;
+	}
+}
