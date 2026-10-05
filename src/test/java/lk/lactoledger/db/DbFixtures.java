@@ -49,9 +49,20 @@ final class DbFixtures {
 	}
 
 	String staff(String centerId) {
+		return staffWithUsername(centerId, "staff-" + id().substring(0, 8));
+	}
+
+	String staffWithUsername(String centerId, String username) {
 		String id = id();
-		jdbc.update("INSERT INTO collection_center_staff (staff_id, collection_center_id, role, credentials_hash) "
-				+ "VALUES (?, ?, 'ADMIN', 'test-hash')", id, centerId);
+		jdbc.update("INSERT INTO collection_center_staff (staff_id, username, collection_center_id, role, "
+				+ "credentials_hash) VALUES (?, ?, ?, 'ADMIN', 'test-hash')", id, username, centerId);
+		return id;
+	}
+
+	String aggregatorOfficial(String username) {
+		String id = id();
+		jdbc.update("INSERT INTO aggregator_management_official (official_id, username, credentials_hash) "
+				+ "VALUES (?, ?, 'test-hash')", id, username);
 		return id;
 	}
 
