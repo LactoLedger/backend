@@ -11,10 +11,10 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 ## Run locally
 
-The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`. The values below are placeholders, not real secrets.
+The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`. `JWT_SECRET` must be at least 32 bytes or startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real secrets.
 
 ```sh
-CORS_ORIGIN=http://localhost:5173 JWT_SECRET=dummy \
+CORS_ORIGIN=http://localhost:5173 JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long \
 DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dummy \
 NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy ./mvnw spring-boot:run
 ```
@@ -60,7 +60,7 @@ set DB_URL=jdbc:mysql://localhost:3306/lactoledger
 set DB_USERNAME=your_db_user
 set DB_PASSWORD=your_db_password
 set CORS_ORIGIN=http://localhost:5173
-set JWT_SECRET=dummy
+set JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long
 ```
 
 PowerShell:
@@ -109,7 +109,7 @@ MySQL reads `MYSQL_ROOT_PASSWORD`, `MYSQL_USER` and `MYSQL_PASSWORD` only on the
 
 ## Database migrations and schema tests
 
-Flyway runs automatically at application start and applies the SQL files in `src/main/resources/db/migration`. `V1`–`V7` create the nine Appendix B tables. Applied migrations are never edited; fix a mistake with a new `V8+` migration. Each file ends with a commented manual rollback note that Flyway never executes.
+Flyway runs automatically at application start and applies the SQL files in `src/main/resources/db/migration`. `V1`–`V7` create the nine original Appendix B tables; `V8` adds `collection_center_staff.username` and `V9` creates `aggregator_management_official` (ten tables in total, see [ADR-0002](docs/adr/0002-auth-decisions.md)). Applied migrations are never edited; fix a mistake with a new migration. Each file ends with a commented manual rollback note that Flyway never executes.
 
 The database tests use Testcontainers (MySQL 8.4). They need Docker Desktop running and need no environment variables. Run them with `.\mvnw.cmd clean verify` (Windows) or `./mvnw clean verify`.
 
