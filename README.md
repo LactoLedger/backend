@@ -107,6 +107,14 @@ MySQL reads `MYSQL_ROOT_PASSWORD`, `MYSQL_USER` and `MYSQL_PASSWORD` only on the
 | `Access denied for user` after changing passwords | MySQL kept the old passwords from first boot. Make `DB_USERNAME`/`DB_PASSWORD` match, or recreate the volume (`docker compose down -v`, destroys data). |
 | `variable is not set` warning from compose | `.env` is missing or lacks a key. Re-copy from `.env.example` and fill every key. |
 
+## Database migrations and schema tests
+
+Flyway runs automatically at application start and applies the SQL files in `src/main/resources/db/migration`. `V1`–`V7` create the nine Appendix B tables. Applied migrations are never edited; fix a mistake with a new `V8+` migration. Each file ends with a commented manual rollback note that Flyway never executes.
+
+The database tests use Testcontainers (MySQL 8.4). They need Docker Desktop running and need no environment variables. Run them with `.\mvnw.cmd clean verify` (Windows) or `./mvnw clean verify`.
+
+See [`docs/adr/0001-migration-tool.md`](docs/adr/0001-migration-tool.md) for the decision record.
+
 ## Docs
 
 See [`docs/`](docs/).
