@@ -30,6 +30,10 @@ class MigrationRollbackNotesTest {
 	private static final Pattern CREATE_TABLE = Pattern.compile("CREATE TABLE (\\w+)");
 	private static final Pattern REFERENCES = Pattern.compile("REFERENCES\\s+(\\w+)");
 	private static final Pattern DROP_NOTE = Pattern.compile("^-- DROP TABLE (\\w+);$");
+	private static final Pattern ALTER_TABLE = Pattern.compile("^\\s*ALTER TABLE (\\w+)");
+	private static final Pattern ADD_CLAUSE = Pattern.compile("ADD COLUMN (\\w+)|ADD (?:UNIQUE )?INDEX (\\w+)");
+	private static final Pattern ALTER_DROP_NOTE = Pattern
+			.compile("^-- ALTER TABLE (\\w+) DROP (?:COLUMN (?<column>\\w+)|INDEX (?<index>\\w+));$");
 
 	/** Migration file name -> SQL lines, in ascending version order. */
 	private static final Map<String, List<String>> MIGRATIONS = new LinkedHashMap<>();
@@ -93,6 +97,42 @@ class MigrationRollbackNotesTest {
 		return drops;
 	}
 
+	/**
+	 * Structural effects of a migration, in order: "TABLE t" for CREATE TABLE, "COLUMN t.c" and "INDEX t.i" for the
+	 * ADD COLUMN / ADD [UNIQUE] INDEX clauses of an ALTER TABLE. Lets ALTER-only migrations (V8) be checked too.
+	 */
+	private static List<String> forwardEffects(List<String> lines) {
+		List<String> effects = new ArrayList<>();
+		for (String statement : String.join("\n", sqlLines(lines)).split(";")) {
+			matches(CREATE_TABLE, List.of(statement)).forEach(t -> effects.add("TABLE " + t));
+			Matcher alter = ALTER_TABLE.matcher(statement);
+			if (alter.find()) {
+				Matcher add = ADD_CLAUSE.matcher(statement);
+				while (add.find()) {
+					effects.add(add.group(1) != null ? "COLUMN " + alter.group(1) + "." + add.group(1)
+							: "INDEX " + alter.group(1) + "." + add.group(2));
+				}
+			}
+		}
+		return effects;
+	}
+
+	/** The structural effects undone by the commented rollback note, in the order written. */
+	private static List<String> rollbackEffects(List<String> lines) {
+		List<String> effects = new ArrayList<>();
+		for (String line : rollbackBlock(lines)) {
+			Matcher drop = DROP_NOTE.matcher(line.trim());
+			Matcher alter = ALTER_DROP_NOTE.matcher(line.trim());
+			if (drop.matches()) {
+				effects.add("TABLE " + drop.group(1));
+			} else if (alter.matches()) {
+				effects.add(alter.group("column") != null ? "COLUMN " + alter.group(1) + "." + alter.group("column")
+						: "INDEX " + alter.group(1) + "." + alter.group("index"));
+			}
+		}
+		return effects;
+	}
+
 	/** Table -> tables it references, derived from the REFERENCES clauses inside its own CREATE TABLE statement. */
 	private static Map<String, Set<String>> references() {
 		Map<String, Set<String>> refs = new LinkedHashMap<>();
@@ -115,11 +155,11 @@ class MigrationRollbackNotesTest {
 
 	// Given the migrations on the classpath
 	// When listing them
-	// Then versions 1 to 7 are present
+	// Then versions 1 to 9 are present
 	@Test
-	void givenMigrationsOnClasspath_whenListing_thenSevenFilesFoundInVersionOrder() {
+	void givenMigrationsOnClasspath_whenListing_thenNineFilesFoundInVersionOrder() {
 		assertThat(MIGRATIONS.keySet()).extracting(n -> n.substring(0, n.indexOf("__")))
-				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7");
+				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9");
 	}
 
 	// Given each migration file
@@ -136,15 +176,28 @@ class MigrationRollbackNotesTest {
 	}
 
 	// Given each migration file
-	// When comparing its commented DROP TABLE statements with its CREATE TABLE statements
-	// Then they cover exactly the same tables, in reverse creation order
+	// When comparing its commented rollback statements with what it creates or adds
+	// Then they undo exactly the same tables, columns and indexes, in reverse order
+	// (DROP TABLE for CREATE TABLE; ALTER TABLE ... DROP INDEX / DROP COLUMN for ADD INDEX / ADD COLUMN)
 	@Test
-	void givenEachMigration_whenComparingDropsToCreates_thenSameTablesInReverseOrder() {
+	void givenEachMigration_whenComparingRollbackToForwardEffects_thenSameEffectsInReverseOrder() {
 		MIGRATIONS.forEach((name, lines) -> {
-			List<String> expected = new ArrayList<>(createdTables(lines));
+			List<String> expected = new ArrayList<>(forwardEffects(lines));
 			Collections.reverse(expected);
-			assertThat(droppedTables(lines)).as("%s rollback drops", name).isEqualTo(expected);
+			assertThat(expected).as("%s has structural effects", name).isNotEmpty();
+			assertThat(rollbackEffects(lines)).as("%s rollback undoes", name).isEqualTo(expected);
 		});
+	}
+
+	// Given the ALTER-only migration V8
+	// When reading its forward effects
+	// Then it adds the username column and its unique index, and createdTables is empty (no CREATE TABLE)
+	@Test
+	void givenAlterOnlyMigrationV8_whenReadingEffects_thenColumnAndIndexAddedWithoutNewTable() {
+		List<String> v8 = MIGRATIONS.get("V8__add_staff_username.sql");
+		assertThat(createdTables(v8)).isEmpty();
+		assertThat(forwardEffects(v8)).containsExactly("COLUMN collection_center_staff.username",
+				"INDEX collection_center_staff.idx_staff_username");
 	}
 
 	// Given the rollback blocks applied in reverse version order (V7 -> V1)
