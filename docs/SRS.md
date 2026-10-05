@@ -895,7 +895,7 @@ _HTTP Error Responses (both endpoints):_
 | Req. ID           | Requirement Statement                                                                                                                                                                                                                                                                                                 | Priority |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `REQ-NF-SCAL-6.1` | The Spring Boot application tier shall be stateless with respect to HTTP sessions — all session/identity data shall be carried client-side within the JWT (per §4.3.1), enabling horizontal scaling across multiple DigitalOcean Droplet instances without session affinity.                                          | [High]   |
-| `REQ-NF-SCAL-6.2` | All MySQL database tables (Farmer, Collection Center, Collection Center Staff/Admin, Milk Intake Record, Ledger, Disbursement, SMS Receipt, Farmer Portal Session, Inquiry) shall be normalized to Third Normal Form (3NF), per Appendix B, to eliminate redundancy and support future scaling without schema rework. | [Medium] |
+| `REQ-NF-SCAL-6.2` | All MySQL database tables (Farmer, Collection Center, Collection Center Staff/Admin, Milk Intake Record, Ledger, Disbursement, SMS Receipt, Farmer Portal Session, Inquiry, Aggregator Management Official) shall be normalized to Third Normal Form (3NF), per Appendix B, to eliminate redundancy and support future scaling without schema rework. | [Medium] |
 | `REQ-NF-SCAL-6.3` | The Event-Driven decoupling between Milk Intake Record creation and SMS dispatch (per REQ-FUNC-SMS.3) shall allow the SMS/Notification layer to be scaled or queued independently of the core API, per the Deep Research Note's Event Bus/Message Broker description.                                                 | [Medium] |
 
 ### 5.7 Software Quality Attributes
@@ -1009,6 +1009,7 @@ _Note: No additional columns (e.g. cooperative affiliation type, chilling capaci
 | Column Name            | SQL Data Type           | Constraints                                                      | Description                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | ----------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `staff_id`             | `VARCHAR(36)`           | `PK, NOT NULL`                                                   | Unique Collection Center Staff/Admin account ID.                                                                                                                                                                                                                                                               |
+| `username`             | `VARCHAR(50)`           | `NOT NULL, UNIQUE`                                               | Login identifier for Collection Center Staff/Admin authentication, per REQ-FUNC-AUTH.1. Unique across all accounts (`idx_staff_username`). Added by migration V8; see docs/adr/0002-auth-decisions.md (D2). |
 | `collection_center_id` | `VARCHAR(36)`           | `FK -> Collection_Center(collection_center_id), NOT NULL, INDEX` | The single Collection Center this account is affiliated with, per REQ-FUNC-FARMCC.6 (single-affiliation adopted default — `[TBD, see Appendix G]`).                                                                                                                                                            |
 | `role`                 | `ENUM('STAFF','ADMIN')` | `NOT NULL`                                                       | Distinguishes Collection Center Staff from Collection Center Admin sub-roles. `[TBD — see Appendix G: knowledge_base.md's Glossary names "Collection Center Staff / Collection Center Admin" together without enumerating which actions are Admin-only vs. Staff-permitted, per REQ-FUNC-AUTH.6's open item.]` |
 | `credentials_hash`     | `VARCHAR(255)`          | `NOT NULL`                                                       | Hashed login credentials for JWT authentication, per REQ-FUNC-AUTH.1.                                                                                                                                                                                                                                          |
@@ -1018,6 +1019,7 @@ _Note: No additional columns (e.g. cooperative affiliation type, chilling capaci
 **Indexes:**
 
 - `PRIMARY KEY (staff_id)`
+- `UNIQUE INDEX idx_staff_username (username)`
 - `INDEX idx_staff_collection_center (collection_center_id)`
 
 ---
@@ -1152,6 +1154,25 @@ _Note: A `CONFIRMED` Disbursement's core fields (`farmer_id`, `amount`, `method`
 - `PRIMARY KEY (inquiry_id)`
 - `INDEX idx_inquiry_collection_center (collection_center_id)` — the primary index supporting Invariant 6's data-access-layer enforcement: every Inquiry query performed by a Collection Center Admin must filter on this column matching their own affiliated Collection Center.
 - `INDEX idx_inquiry_farmer (farmer_id)`
+
+---
+
+#### B.10 Aggregator_Management_Official Table
+
+| Column Name        | SQL Data Type | Constraints                 | Description                                                                                                                              |
+| ------------------ | ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `official_id`      | `VARCHAR(36)` | `PK, NOT NULL`              | Unique Aggregator Management identity ID.                                                                                                |
+| `username`         | `VARCHAR(50)` | `NOT NULL, UNIQUE`          | Login identifier for Aggregator Management authentication, per REQ-FUNC-AUTH.4.                                                          |
+| `credentials_hash` | `VARCHAR(255)`| `NOT NULL`                  | Hashed login credentials for JWT authentication, per REQ-FUNC-AUTH.4.                                                                    |
+| `created_at`       | `DATETIME`    | `DEFAULT CURRENT_TIMESTAMP` | Audit timestamp.                                                                                                                         |
+| `updated_at`       | `DATETIME`    | `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | Audit timestamp.                                                                                             |
+
+No Collection Center column: Aggregator Management is cross-center by definition. `[TBD — see Appendix G, TBD-18: how these identities are provisioned is unspecified.]`
+
+**Indexes:**
+
+- `PRIMARY KEY (official_id)`
+- `UNIQUE INDEX idx_aggregator_official_username (username)`
 
 ---
 
@@ -2181,6 +2202,7 @@ _[Wireframe image placeholder]_
 | TBD-15 | §5.1 (REQ-NF-PERF-1.3)                                                                         | No specific concurrent-user or requests-per-second load target is defined for the "morning rush" (6:00–9:00 AM) traffic-spike scenario the Deep Research Note describes only qualitatively.                                                                                                                                                                                                                                                                        | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1 (needed before load testing)           | Open   |
 | TBD-16 | Appendix B.1 (Farmer table, `bank_account_number`)                                             | Exact field length, format validation, and whether encryption is applied at the application layer vs. database-column-level encryption is unspecified for the bank account number field; Constraint 4 requires AES-256 at rest but does not specify the mechanism.                                                                                                                                                                                                 | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
 | TBD-17 | Appendix B.9 (Inquiry table, `status` column)                                                  | knowledge_base.md §2 lists "status" as an Inquiry attribute but does not enumerate its possible values (e.g. `OPEN`/`REPLIED`/`CLOSED`); an ENUM should replace the current `VARCHAR(50)` placeholder once the value set is confirmed.                                                                                                                                                                                                                             | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
+| TBD-18 | §3.1 (REQ-FUNC-AUTH.4); Appendix B.3, B.10 | How Aggregator Management identities are provisioned (who creates them, how the first one exists) is unspecified; the same gap applies to the very first Collection Center Admin, since only an Admin could create further accounts and no creation path is defined (see also TBD-08). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
