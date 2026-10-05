@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Proves the migrated schema matches SRS Appendix B (B.1-B.9) exactly. Every expectation below is typed by hand
+ * Proves the migrated schema matches SRS Appendix B (B.1-B.10) exactly. Every expectation below is typed by hand
  * from Appendix B, using MySQL 8.4's normalised spelling (BOOLEAN -> tinyint(1), etc.); none is generated from the
  * migration SQL.
  */
 class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
-	static final List<String> TABLES = List.of("collection_center", "collection_center_staff", "disbursement",
+	static final List<String> TABLES = List.of("aggregator_management_official", "collection_center", "collection_center_staff", "disbursement",
 			"farmer", "farmer_portal_session", "inquiry", "ledger_entry", "milk_intake_record", "sms_receipt");
 
 	private static final String ON_UPDATE = "on update CURRENT_TIMESTAMP";
@@ -104,11 +104,22 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	private static Spec staffSpec() {
 		return spec("collection_center_staff",
-				List.of(notNull("staff_id", "varchar(36)"), notNull("collection_center_id", "varchar(36)"),
+				List.of(notNull("staff_id", "varchar(36)"), notNull("username", "varchar(50)"),
+						notNull("collection_center_id", "varchar(36)"),
 						notNull("role", "enum('STAFF','ADMIN')"), notNull("credentials_hash", "varchar(255)"),
 						createdAt(), updatedAt()),
-				List.of(pk("staff_id"), idx("idx_staff_collection_center", "collection_center_id")), Map.of(),
+				List.of(pk("staff_id"), unique("idx_staff_username", "username"),
+						idx("idx_staff_collection_center", "collection_center_id")),
+				Map.of(),
 				Map.of("role", List.of("STAFF", "ADMIN")), List.of());
+	}
+
+	private static Spec aggregatorOfficialSpec() {
+		return spec("aggregator_management_official",
+				List.of(notNull("official_id", "varchar(36)"), notNull("username", "varchar(50)"),
+						notNull("credentials_hash", "varchar(255)"), createdAt(), updatedAt()),
+				List.of(pk("official_id"), unique("idx_aggregator_official_username", "username")), Map.of(),
+				Map.of(), List.of());
 	}
 
 	private static Spec intakeSpec() {
@@ -215,11 +226,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-7, in order, all successful. */
-	static void assertMigrationsOneToSevenApplied(Flyway flyway) {
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-9, in order, all successful. */
+	static void assertMigrationsOneToNineApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -280,18 +291,18 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When listing tables (excluding flyway_schema_history)
-	// Then exactly the nine Appendix B tables exist
+	// Then exactly the ten Appendix B tables exist
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheNineAppendixBTables() {
+	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheTenAppendixBTables() {
 		assertThat(new SchemaInspector(jdbcTemplate).tableNames()).containsExactlyElementsOf(TABLES);
 	}
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 7 were applied in order, all successfully
+	// Then versions 1 to 9 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToSevenSucceeded() {
-		assertMigrationsOneToSevenApplied(flyway);
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToNineSucceeded() {
+		assertMigrationsOneToNineApplied(flyway);
 	}
 
 	// Given a migrated database
@@ -326,10 +337,18 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a migrated database
 	// When inspecting collection_center_staff
-	// Then it matches Appendix B.3 exactly
+	// Then it matches Appendix B.3 exactly, with username after staff_id and the unique idx_staff_username
 	@Test
 	void reqNfScal62_givenMigratedDatabase_whenInspectingCollectionCenterStaff_thenMatchesAppendixB3() {
 		assertMatchesAppendixB(staffSpec());
+	}
+
+	// Given a migrated database
+	// When inspecting aggregator_management_official
+	// Then it matches Appendix B.10 exactly, with the unique idx_aggregator_official_username index
+	@Test
+	void reqFuncAuth4_givenMigratedDatabase_whenInspectingAggregatorOfficial_thenMatchesAppendixB10() {
+		assertMatchesAppendixB(aggregatorOfficialSpec());
 	}
 
 	// Given a migrated database
