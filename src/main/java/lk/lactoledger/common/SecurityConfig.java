@@ -69,21 +69,21 @@ public class SecurityConfig {
 
 	@Bean
 	AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper objectMapper) {
-		return (request, response, ex) -> write(response, objectMapper, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+		return (request, response, ex) -> write(response, objectMapper, HttpStatus.UNAUTHORIZED,
 				"Invalid or expired authentication token");
 	}
 
 	@Bean
 	AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
-		return (request, response, ex) -> write(response, objectMapper, HttpStatus.FORBIDDEN, "FORBIDDEN",
+		return (request, response, ex) -> write(response, objectMapper, HttpStatus.FORBIDDEN,
 				"Insufficient privileges for this action");
 	}
 
-	private static void write(HttpServletResponse response, ObjectMapper mapper, HttpStatus status, String code,
+	private static void write(HttpServletResponse response, ObjectMapper mapper, HttpStatus status,
 			String message) throws IOException {
 		response.setStatus(status.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding("UTF-8");
-		response.getWriter().write(mapper.writeValueAsString(ApiResponse.failure(code, message)));
+		response.getWriter().write(mapper.writeValueAsString(ApiResponse.failure(message)));
 	}
 }
