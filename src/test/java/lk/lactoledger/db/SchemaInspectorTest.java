@@ -115,4 +115,20 @@ class SchemaInspectorTest extends AbstractMySqlIntegrationTest {
 			jdbcTemplate.execute("DROP TABLE IF EXISTS scratch_audit");
 		}
 	}
+
+	// Given a scratch table created with an explicit engine and collation
+	// When reading table options
+	// Then the engine and collation are reported, and a missing table yields an empty list
+	@Test
+	void reqNfScal62_givenScratchTable_whenReadingTableOptions_thenEngineAndCollationReported() {
+		jdbcTemplate.execute("CREATE TABLE scratch_options (id VARCHAR(36) NOT NULL PRIMARY KEY) "
+				+ "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+		try {
+			assertThat(inspector.tableOptions("scratch_options"))
+					.containsExactly(new SchemaInspector.TableOptions("InnoDB", "utf8mb4_unicode_ci"));
+			assertThat(inspector.tableOptions("missing_table")).isEmpty();
+		} finally {
+			jdbcTemplate.execute("DROP TABLE IF EXISTS scratch_options");
+		}
+	}
 }
