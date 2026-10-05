@@ -11,6 +11,12 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+  autoconfigure:
+    exclude:
+      # Boot's default in-memory user logs a generated password at startup. Identities come from the database
+      # and JWTs (SRS 3.1), so the default user is never wanted.
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
 server:
   port: ${SERVER_PORT:8080}
 
@@ -19,6 +25,10 @@ lactoledger:
     allowed-origins: ${CORS_ORIGIN}
   jwt:
     secret: ${JWT_SECRET}
+    # 60 is a placeholder pending TBD-06 (SRS Appendix G): the real expiry duration is not decided.
+    expiry-minutes: ${JWT_EXPIRY_MINUTES:60}
+  security:
+    bcrypt-strength: ${BCRYPT_STRENGTH:12}
   notify:
     user-id: ${NOTIFY_LK_USER_ID}
     api-key: ${NOTIFY_LK_API_KEY}
