@@ -1,7 +1,7 @@
 package lk.lactoledger.common;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -21,14 +21,12 @@ class HealthControllerTest {
 
 	// Given a freshly cloned repository
 	// When the application starts
-	// Then GET /api/v1/health returns {success:true,data:{status:'UP'}}
+	// Then GET /api/v1/health returns exactly the four-field envelope {success:true,data:{status:UP},error:null,meta:null}
 	@Test
 	void givenFreshlyGeneratedProject_whenGetHealth_thenReturnsUpEnvelope() throws Exception {
 		mockMvc.perform(get("/api/v1/health"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(true))
-				.andExpect(jsonPath("$.data.status").value("UP"))
-				.andExpect(jsonPath("$.error").value((Object) null))
-				.andExpect(jsonPath("$.meta").value((Object) null));
+				.andExpect(content().string(
+						"{\"success\":true,\"data\":{\"status\":\"UP\"},\"error\":null,\"meta\":null}"));
 	}
 }
