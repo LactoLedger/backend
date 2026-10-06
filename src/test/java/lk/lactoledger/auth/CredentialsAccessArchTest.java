@@ -23,9 +23,12 @@ class CredentialsAccessArchTest {
 	private static final Path MAIN_SOURCES = Path.of("src", "main", "java");
 	private static final Set<String> LOGIN_REPOSITORIES = Set.of("StaffLoginRepository.java",
 			"AggregatorLoginRepository.java", "PortalLoginRepository.java");
-	/** The login repositories, the audit-row repository for farmer_portal_session, and the Inquiry read repository. */
+	/**
+	 * The login repositories, the audit-row repository for farmer_portal_session, the Inquiry read repository, and the
+	 * Farmer repository (ADR-0006 D4: JdbcClient for Component 2; it never touches the credential columns, see above).
+	 */
 	private static final Set<String> JDBC_CLIENT_USERS = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
-			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository");
+			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository");
 
 	private static List<Path> sourcesMentioning(String text) throws IOException {
 		try (Stream<Path> files = Files.walk(MAIN_SOURCES)) {
@@ -56,7 +59,7 @@ class CredentialsAccessArchTest {
 
 	// Given the main classes
 	// When looking for users of JdbcClient
-	// Then only the login repositories the portal session repository and the Inquiry repository depend on it
+	// Then only the login repositories, the portal session, Inquiry and Farmer repositories depend on it
 	@Test
 	void reqFuncAuth1_givenMainClasses_whenLookingForJdbcClientUsers_thenOnlyAuthRepositories() {
 		JavaClasses main = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
