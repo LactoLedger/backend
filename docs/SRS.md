@@ -821,6 +821,126 @@ _HTTP Error Responses:_
 
 ---
 
+##### GET /api/v1/farmers — Query Parameters
+
+_Description:_ Lists the Farmers registered at the caller's own Collection Center, paginated (REQ-NF-PERF-1.4, Appendix E.3). Farmers of other centers never appear, in the page or in `total`. Callable by Collection Center Staff and Admin alike (TBD-07).
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `page` | `integer` | optional \| default: 1 \| min: 1 | Page number, starting at 1. |
+| `limit` | `integer` | optional \| default: 20 \| min: 1, max: 100 | Records per page. |
+| `search` | `string` | optional \| trimmed \| max: 20 characters | Prefix of the mobile number. `%`, `_` and `\` match only themselves. |
+| `sort` | `string` | optional \| `mobileNumber` or `createdAt` \| default: `createdAt` | Sort column; ties are broken by `farmerId`. |
+| `order` | `string` | optional \| `asc` or `desc` \| default: `desc` | Sort direction. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` an array of Farmers, each with `farmerId`, `mobileNumber`, `phoneType`, `registrationComplete`, `bankDisbursementEligible` and `createdAt` (ISO-8601, `null` when unknown). `meta` contains `total`, `page`, `limit` and `totalPages` (REQ-NF-PERF-1.4, §4.3.2). An empty result is `200` with an empty array and `total` 0.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `page` or `limit` out of range or not a number, unknown `sort` or `order`, or `search` longer than 20 characters | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### GET /api/v1/farmers/:id — No Request Body
+
+_Description:_ Returns one Farmer of the caller's own Collection Center. The view never contains the account number (masked or not), the ledger balance or any credential (ADR-0006 addendum 4).
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `farmerId`, `collectionCenterId`, `mobileNumber`, `phoneType`, `contactDetails`, `consentSignatureCaptured`, `consentTimestamp`, `registrationComplete`, `bankName`, `accountHolderName`, `bankDisbursementEligible` and `farmerPortalEligible`.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `404 Not Found` | `:id` does not exist or belongs to another Collection Center (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### PATCH /api/v1/farmers/:id/contact-details — Request Payload
+
+_Description:_ Replaces the profile/contact details of a Farmer of the caller's own Collection Center (assumption from "profile management" in §3.2; ADR-0006 addendum 4). It changes no other column.
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `contactDetails` | `string` | optional \| trimmed \| max: 255 characters | New contact details; a blank or `null` value clears them (stored as `null`). |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing the Farmer detail described for `GET /api/v1/farmers/:id`.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `contactDetails` longer than 255 characters, or an unreadable body; nothing is written | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` does not exist or belongs to another Collection Center (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### GET /api/v1/collection-centers — Query Parameters
+
+_Description:_ Lists the Collection Centers visible to the caller: only the caller's own center (REQ-FUNC-AUTH.3), so `total` is 1. A center created through `POST /api/v1/collection-centers` is not visible to its creator (ADR-0006 addendum 4(d); TBD-18).
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `page` | `integer` | optional \| default: 1 \| min: 1 | Page number, starting at 1. |
+| `limit` | `integer` | optional \| default: 20 \| min: 1, max: 100 | Records per page. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` an array of `collectionCenterId`, `name` and `region`. `meta` contains `total`, `page`, `limit` and `totalPages` (REQ-NF-PERF-1.4, §4.3.2).
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `page` or `limit` out of range or not a number | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### GET /api/v1/collection-centers/:id — No Request Body
+
+_Description:_ Returns the caller's own Collection Center.
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name` and `region`.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `404 Not Found` | `:id` is not the caller's own Collection Center, or does not exist (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### GET /api/v1/collection-centers/:id/staff — Query Parameters
+
+_Description:_ Lists the Staff and Admin accounts of the caller's own Collection Center, ordered by `username` (Appendix E.3). The response never contains a password or its hash.
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `page` | `integer` | optional \| default: 1 \| min: 1 | Page number, starting at 1. |
+| `limit` | `integer` | optional \| default: 20 \| min: 1, max: 100 | Records per page. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` an array of `staffId`, `username`, `role` and `collectionCenterId`. `meta` contains `total`, `page`, `limit` and `totalPages` (REQ-NF-PERF-1.4, §4.3.2).
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `page` or `limit` out of range or not a number | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` is not the caller's own Collection Center, or does not exist (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
 ##### POST /api/v1/intakes — Request Payload
 
 _Description:_ Creates a new Milk Intake Record for a Farmer at a Collection Center, triggering NF/SNF/payout computation (Component 3), a Ledger balance increase (Component 4), and an SMS Receipt dispatch (Component 5).
@@ -1108,6 +1228,8 @@ _HTTP Error Responses (both endpoints):_
 | `portal_credentials_hash`    | `VARCHAR(255)`                       | `NULL`                                                  | Only present if `phone_type = 'SMARTPHONE'` and the Farmer has activated Farmer Portal access, per REQ-FUNC-AUTH.2.                                                                                                                                                                                    |
 | `created_at`                 | `DATETIME`                           | `DEFAULT CURRENT_TIMESTAMP`                             | Audit timestamp for record creation.                                                                                                                                                                                                                                                                   |
 | `updated_at`                 | `DATETIME`                           | `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | Audit timestamp for last modification.                                                                                                                                                                                                                                                                 |
+
+`consent_signature_captured` is TRUE exactly when `consent_timestamp` is not NULL (constraint `chk_farmer_consent_consistency`).
 
 **Indexes:**
 

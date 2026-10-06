@@ -157,3 +157,21 @@ Settles how the first Admin exists (TBD-18 stays open: this is the adopted assum
 - **(f) Advisory lock.** A MySQL advisory lock serializes concurrent instances.
 - **(g) Known gap.** No password change or reset exists for Staff/Admin accounts (TBD-23). It must be solved before
   pilot go-live.
+
+## Addendum 4 (Prompt 5): read side, contact-details update and consent integrity
+
+Settled while adding the Component 2 read routes. No TBD is resolved.
+
+- **(a) Why reads.** REQ-NF-PERF-1.4 (paginated list endpoints) and Appendix E.3 (the `/farmers` and
+  `/collection-centers` views) need them, and the SRS has no read route for Component 2.
+- **(b) No DELETE.** Farmer rows are referenced by Ledger, Intake and Disbursement history, which is append-only, and
+  erasure belongs to the PDPA component. Updating or deleting Collection Centers and Staff accounts is not built.
+- **(c) Farmer detail.** The detail view never contains the account number (masked or not), the ledger balance or any
+  credential. It shows `bankName`, `accountHolderName` and `bankDisbursementEligible` only.
+- **(d) Own center only.** Collection Center reads are limited to the caller's own center (REQ-FUNC-AUTH.3), so a center
+  created through the API is invisible to its creator until it has an Admin. This is the TBD-18 gap, still open.
+- **(e) Contact details.** `PATCH /api/v1/farmers/{farmerId}/contact-details` is an assumption drawn from the word
+  "profile management" in the §3.2 description. It touches only the existing `contact_details` column.
+- **(f) Roles.** Staff and Admin may both call the read routes (TBD-07).
+- **(g) V12.** `chk_farmer_consent_consistency` makes `consent_signature_captured` TRUE exactly when
+  `consent_timestamp` is not NULL, so a half-captured consent can no longer be stored (REQ-FUNC-FARMCC.2).
