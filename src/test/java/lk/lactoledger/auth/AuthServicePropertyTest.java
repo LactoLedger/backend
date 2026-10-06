@@ -16,6 +16,7 @@ import net.jqwik.api.Provide;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** Property tests (jqwik) for the logins. Strength 4 keeps BCrypt fast; all values are fake. */
 class AuthServicePropertyTest {
@@ -30,7 +31,8 @@ class AuthServicePropertyTest {
 	private final AggregatorLoginRepository aggregators = mock(AggregatorLoginRepository.class);
 	private final PortalLoginRepository portal = mock(PortalLoginRepository.class);
 	private final AuthService service = new AuthService(staff, aggregators, portal,
-			mock(PortalSessionRepository.class), tokens, ENCODER, new DummyHash(ENCODER));
+			mock(PortalSessionRepository.class), tokens, ENCODER, new DummyHash(ENCODER),
+			TransactionOperations.withoutTransaction());
 
 	@Provide
 	Arbitrary<String> text() {
