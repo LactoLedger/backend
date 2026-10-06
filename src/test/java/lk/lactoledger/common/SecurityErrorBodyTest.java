@@ -1,9 +1,17 @@
 package lk.lactoledger.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import lk.lactoledger.auth.AuthConfig;
+import lk.lactoledger.auth.AuthenticatedPrincipal;
+import lk.lactoledger.auth.Role;
+import lk.lactoledger.common.security.JwtAuthentication;
+import lk.lactoledger.common.security.ProbeController;
+import lk.lactoledger.common.security.ProbeCounter;
+import lk.lactoledger.common.security.ProbeService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +20,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
-@TestPropertySource(properties = "lactoledger.cors.allowed-origins=http://localhost:5173")
+@WebMvcTest(ProbeController.class)
+@Import({ SecurityConfig.class, AuthConfig.class, GlobalExceptionHandler.class, ProbeCounter.class,
+		ProbeService.class })
+@TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
+		"lactoledger.jwt.secret=fake-error-body-test-secret-at-least-32-bytes", "lactoledger.jwt.expiry-minutes=60" })
 class SecurityErrorBodyTest {
 
 	@Autowired
@@ -25,18 +35,20 @@ class SecurityErrorBodyTest {
 	// Then it is HTTP 401 with exactly the four-field envelope and a string error (ADR-0002 D1, REQ-FUNC-AUTH.5)
 	@Test
 	void reqFuncAuth5_givenNoCredentials_whenProtectedPathRequested_then401WithExactEnvelope() throws Exception {
-		String body = mockMvc.perform(get("/api/v1/anything")).andExpect(status().isUnauthorized()).andReturn()
-				.getResponse().getContentAsString();
+		String body = mockMvc.perform(get("/api/v1/test-probe/farmer")).andExpect(status().isUnauthorized())
+				.andReturn().getResponse().getContentAsString();
 		assertThat(body).isEqualTo(
 				"{\"success\":false,\"data\":null,\"error\":\"Invalid or expired authentication token\",\"meta\":null}");
 	}
 
-	// Given an authenticated caller whose request the chain denies
-	// When the security chain rejects it
+	// Given an authenticated Collection Center Staff caller (a real Role, not a fake one)
+	// When it calls an endpoint that is for Aggregator Management only
 	// Then it is HTTP 403 with exactly the four-field envelope and a string error (ADR-0002 D1, REQ-FUNC-AUTH.6)
 	@Test
-	void reqFuncAuth6_givenAuthenticatedCaller_whenDenied_then403WithExactEnvelope() throws Exception {
-		String body = mockMvc.perform(get("/api/v1/anything").with(user("someone").roles("X")))
+	void reqFuncAuth6_givenStaffCaller_whenAggregatorEndpointCalled_then403WithExactEnvelope() throws Exception {
+		JwtAuthentication staff = new JwtAuthentication(
+				new AuthenticatedPrincipal("staff-1", Role.COLLECTION_CENTER_STAFF, "center-1", null));
+		String body = mockMvc.perform(get("/api/v1/test-probe/aggregator").with(authentication(staff)))
 				.andExpect(status().isForbidden()).andReturn().getResponse().getContentAsString();
 		assertThat(body).isEqualTo(
 				"{\"success\":false,\"data\":null,\"error\":\"Insufficient privileges for this action\",\"meta\":null}");
