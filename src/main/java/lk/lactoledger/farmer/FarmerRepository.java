@@ -1,6 +1,7 @@
 package lk.lactoledger.farmer;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import lk.lactoledger.auth.CallerScope.AggregateScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.CallerScope.FarmerScope;
 import lk.lactoledger.auth.PhoneType;
+import lk.lactoledger.common.Page;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.RowMapper;
@@ -46,6 +48,35 @@ public class FarmerRepository {
 			+ "WHERE farmer_id = :farmerId AND ";
 	private static final String UPDATE_PHONE_TYPE = "UPDATE farmer SET phone_type = :phoneType "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
+
+	private static final String LIST_SELECT = "SELECT farmer_id, mobile_number, phone_type, "
+			+ "consent_signature_captured, consent_timestamp, bank_account_number IS NOT NULL AS bank_on_file, "
+			+ "created_at FROM farmer WHERE collection_center_id = :scopeId";
+	private static final String LIST_COUNT = "SELECT COUNT(*) FROM farmer WHERE collection_center_id = :scopeId";
+	/** Prefix match: the bound value is the escaped prefix plus '%'; the backslash is the escape character. */
+	private static final String SEARCH_PREFIX = " AND mobile_number LIKE :prefix ESCAPE '\\\\'";
+	private static final String PAGING = " LIMIT :limit OFFSET :offset";
+	private static final String DETAIL = "SELECT farmer_id, collection_center_id, mobile_number, phone_type, "
+			+ "contact_details, consent_signature_captured, consent_timestamp, bank_name, "
+			+ "bank_account_holder_name, bank_account_number IS NOT NULL AS bank_on_file FROM farmer "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
+	private static final String UPDATE_CONTACT_DETAILS = "UPDATE farmer SET contact_details = :contactDetails "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
+
+	private static final RowMapper<FarmerListItem> LIST_ROW = (rs, n) -> new FarmerListItem(rs.getString("farmer_id"),
+			rs.getString("mobile_number"), PhoneType.valueOf(rs.getString("phone_type")),
+			rs.getBoolean("consent_signature_captured") && rs.getObject("consent_timestamp") != null,
+			rs.getBoolean("bank_on_file"), rs.getObject("created_at", LocalDateTime.class));
+	private static final RowMapper<FarmerDetail> DETAIL_ROW = (rs, n) -> {
+		PhoneType phoneType = PhoneType.valueOf(rs.getString("phone_type"));
+		LocalDateTime consentTimestamp = rs.getObject("consent_timestamp", LocalDateTime.class);
+		boolean consent = rs.getBoolean("consent_signature_captured");
+		return new FarmerDetail(rs.getString("farmer_id"), rs.getString("collection_center_id"),
+				rs.getString("mobile_number"), phoneType, rs.getString("contact_details"), consent, consentTimestamp,
+				consent && consentTimestamp != null, rs.getString("bank_name"),
+				rs.getString("bank_account_holder_name"), rs.getBoolean("bank_on_file"),
+				phoneType == PhoneType.SMARTPHONE);
+	};
 
 	private static final RowMapper<Farmer> ROW = (rs, n) -> new Farmer(rs.getString("farmer_id"),
 			rs.getString("collection_center_id"), rs.getString("mobile_number"),
@@ -133,6 +164,61 @@ public class FarmerRepository {
 	public int updatePhoneType(CallerScope scope, String farmerId, PhoneType phoneType) {
 		return jdbc.sql(UPDATE_PHONE_TYPE).param("phoneType", phoneType.name()).param("farmerId", farmerId)
 				.param("scopeId", centerId(scope)).update();
+	}
+
+	/**
+	 * One page of the caller's own center's Farmers. {@code search} is an optional, already validated prefix of the
+	 * mobile number (null for none); sort and order choose fixed SQL, never text from the caller.
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public Page<FarmerListItem> findPage(CallerScope scope, String search, FarmerSortField sort, SortDirection order,
+			int page, int limit) {
+		String centerId = centerId(scope);
+		boolean searching = search != null && !search.isEmpty();
+		String filter = searching ? SEARCH_PREFIX : "";
+		JdbcClient.StatementSpec rows = jdbc.sql(LIST_SELECT + filter + orderBy(sort, order) + PAGING)
+				.param("scopeId", centerId).param("limit", limit).param("offset", (long) (page - 1) * limit);
+		JdbcClient.StatementSpec count = jdbc.sql(LIST_COUNT + filter).param("scopeId", centerId);
+		if (searching) {
+			String prefix = escapeLike(search) + "%";
+			rows = rows.param("prefix", prefix);
+			count = count.param("prefix", prefix);
+		}
+		List<FarmerListItem> items = rows.query(LIST_ROW).list();
+		long total = count.query(Long.class).single();
+		return new Page<>(items, total, page, limit);
+	}
+
+	/**
+	 * The detail view of a Farmer of the caller's center. Reads only whether bank details exist, never the account
+	 * number, and never the ledger balance or the Portal credential column.
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public Optional<FarmerDetail> findDetail(CallerScope scope, String farmerId) {
+		return jdbc.sql(DETAIL).param("farmerId", farmerId).param("scopeId", centerId(scope)).query(DETAIL_ROW)
+				.optional();
+	}
+
+	/** Changes contact_details and nothing else. @return rows matched (see updateBankDetails) */
+	public int updateContactDetails(CallerScope scope, String farmerId, String contactDetails) {
+		return jdbc.sql(UPDATE_CONTACT_DETAILS).param("contactDetails", contactDetails).param("farmerId", farmerId)
+				.param("scopeId", centerId(scope)).update();
+	}
+
+	/** Escapes the LIKE wildcards and the escape character, so a prefix only ever matches itself. */
+	static String escapeLike(String prefix) {
+		return prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+	}
+
+	private static String orderBy(FarmerSortField sort, SortDirection order) {
+		return switch (sort) {
+			case MOBILE_NUMBER -> order == SortDirection.ASC ? " ORDER BY mobile_number ASC, farmer_id ASC"
+					: " ORDER BY mobile_number DESC, farmer_id ASC";
+			case CREATED_AT -> order == SortDirection.ASC ? " ORDER BY created_at ASC, farmer_id ASC"
+					: " ORDER BY created_at DESC, farmer_id ASC";
+		};
 	}
 
 	private static String centerId(CallerScope scope) {
