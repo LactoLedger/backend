@@ -5,6 +5,7 @@ import jakarta.validation.ConstraintViolationException;
 
 import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
+import lk.lactoledger.collectioncenter.DuplicateUsernameException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
@@ -59,6 +60,14 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(DuplicateMobileNumberException.class)
 	ResponseEntity<ApiResponse<Void>> duplicateMobileNumber() {
 		return respond(HttpStatus.CONFLICT, DuplicateMobileNumberException.MESSAGE);
+	}
+
+	/**
+	 * Discloses that a username exists. Accepted: creating accounts is Admin-only and the unique index is global.
+	 */
+	@ExceptionHandler(DuplicateUsernameException.class)
+	ResponseEntity<ApiResponse<Void>> duplicateUsername() {
+		return respond(HttpStatus.CONFLICT, DuplicateUsernameException.MESSAGE);
 	}
 
 	/** Missing, other center or no consent: one body for all three (ADR-0006 D6, SRS 4.3.4). */
