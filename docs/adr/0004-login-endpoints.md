@@ -56,8 +56,8 @@ never authenticates anyone. For `FEATURE_PHONE` Farmers the real stored hash is 
 (REQ-FUNC-AUTH.2: reject before checking credentials); the repository query also restricts the hash lookup to
 `phone_type = 'SMARTPHONE'`.
 
-**F7. `farmer_portal_session` row** (Appendix B.8). On a successful portal login, in the same `@Transactional` method
-that issues the token, one row is inserted: random UUID `session_id`, the `farmer_id`, `session_token` = lowercase hex
+**F7. `farmer_portal_session` row** (Appendix B.8). On a successful portal login, after the credentials are verified (outside any
+transaction, so BCrypt never holds a connection; ADR-0005, H4), one transaction issues the token and inserts one row: random UUID `session_id`, the `farmer_id`, `session_token` = lowercase hex
 SHA-256 of the issued JWT (64 characters, never the raw token), `expires_at` = the token's expiry, `created_at` by
 default. If the insert fails, no token is returned (generic 500). The row is an audit record only: the filter never
 looks it up, so the application tier stays stateless (REQ-NF-SCAL-6.1). This is a clarification of B.8, not a schema
