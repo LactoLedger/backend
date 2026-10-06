@@ -87,7 +87,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						notNullDefault("consent_signature_captured", "tinyint(1)", "0"),
 						nullable("consent_timestamp", "datetime"),
 						notNullDefault("ledger_balance", "decimal(15,2)", "0.00"),
-						nullable("bank_name", "varchar(100)"), nullable("bank_account_number", "varchar(50)"),
+						nullable("bank_name", "varchar(100)"), nullable("bank_account_number", "varchar(255)"),
 						nullable("bank_account_holder_name", "varchar(100)"),
 						nullable("contact_details", "varchar(255)"),
 						nullable("portal_credentials_hash", "varchar(255)"), createdAt(), updatedAt()),
@@ -229,11 +229,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-10, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-11, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -302,9 +302,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 10 were applied in order, all successfully
+	// Then versions 1 to 11 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTenSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToElevenSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
