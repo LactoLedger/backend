@@ -36,6 +36,17 @@ public class GlobalExceptionHandler {
 		return respond(HttpStatus.UNAUTHORIZED, "Invalid or expired authentication token");
 	}
 
+	/** Missing, or outside the caller's scope: the same 404 either way (ADR-0005, G5). */
+	@ExceptionHandler(ResourceNotFoundException.class)
+	ResponseEntity<ApiResponse<Void>> resourceNotFound() {
+		return respond(HttpStatus.NOT_FOUND, ResourceNotFoundException.MESSAGE);
+	}
+
+	@ExceptionHandler(InvalidRequestException.class)
+	ResponseEntity<ApiResponse<Void>> outOfRange() {
+		return respond(HttpStatus.BAD_REQUEST, "Invalid request");
+	}
+
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ResponseEntity<ApiResponse<Void>> invalidCredentials(InvalidCredentialsException error) {
