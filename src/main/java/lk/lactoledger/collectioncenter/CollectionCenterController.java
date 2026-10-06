@@ -3,13 +3,19 @@ package lk.lactoledger.collectioncenter;
 import lk.lactoledger.auth.AdminOnlyActions;
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
+import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,6 +30,21 @@ public class CollectionCenterController {
 	public CollectionCenterController(CurrentCaller currentCaller, CollectionCenterService service) {
 		this.currentCaller = currentCaller;
 		this.service = service;
+	}
+
+	// REQ-NF-PERF-1.4, Appendix E.3: the caller's own center only.
+	@GetMapping
+	@RequiresCollectionCenterRole
+	public ApiResponse<List<CollectionCenter>> list(@RequestParam(defaultValue = "1") int page,
+			@RequestParam(defaultValue = "20") int limit) {
+		return ApiResponse.page(service.listCollectionCenters(CallerScope.from(currentCaller.require()), page, limit));
+	}
+
+	@GetMapping("/{collectionCenterId}")
+	@RequiresCollectionCenterRole
+	public ApiResponse<CollectionCenter> get(@PathVariable String collectionCenterId) {
+		return ApiResponse.ok(service.getCollectionCenter(CallerScope.from(currentCaller.require()),
+				collectionCenterId));
 	}
 
 	@PostMapping
