@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.text.ParseException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import javax.crypto.SecretKey;
@@ -59,12 +60,18 @@ public class JwtTokenProvider {
 	}
 
 	public String issue(AuthenticatedPrincipal principal) {
-		Instant now = clock.instant();
+		return issueToken(principal).value();
+	}
+
+	/** Also returns the expiry, truncated to whole seconds because that is what the token itself holds. */
+	public IssuedToken issueToken(AuthenticatedPrincipal principal) {
+		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		Instant expiresAt = now.plus(expiry);
 		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
 				.issuer(ISSUER)
 				.subject(principal.identityId())
 				.issuedAt(now)
-				.expiresAt(now.plus(expiry))
+				.expiresAt(expiresAt)
 				.id(UUID.randomUUID().toString())
 				.claim(CLAIM_ROLE, principal.role().name());
 		if (principal.collectionCenterId() != null) {
@@ -74,7 +81,8 @@ public class JwtTokenProvider {
 			claims.claim(CLAIM_FARMER_ID, principal.farmerId());
 		}
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-		return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+		String value = encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+		return new IssuedToken(value, expiresAt);
 	}
 
 	/** @throws InvalidTokenException for any malformed, forged, expired or inconsistent token */
