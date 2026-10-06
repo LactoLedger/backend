@@ -19,6 +19,7 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.security.BankAccountProtector;
 import lk.lactoledger.common.ResourceNotFoundException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +39,7 @@ class FarmerCCServiceTest {
 	@BeforeEach
 	void setUp() {
 		repository = mock(FarmerRepository.class);
-		service = new FarmerCCService(repository, Clock.fixed(NOW, ZoneOffset.UTC));
+		service = new FarmerCCService(repository, Clock.fixed(NOW, ZoneOffset.UTC), mock(BankAccountProtector.class));
 	}
 
 	private static Farmer farmer(boolean consent, LocalDateTime timestamp) {
