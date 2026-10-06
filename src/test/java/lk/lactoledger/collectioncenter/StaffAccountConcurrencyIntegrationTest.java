@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * REQ-FUNC-FARMCC.6 under concurrency: two parallel creations of one username. Not @Transactional on purpose: the
  * threads need committed rows, so this class deletes what it created. All values are fake.
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-06.
  */
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "BCRYPT_STRENGTH=4")
