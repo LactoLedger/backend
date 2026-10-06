@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * REQ-FUNC-FARMCC.2 under concurrency (ADR-0006 D6: first writer wins). Not @Transactional on purpose: the two
  * threads need committed rows, so this class deletes what it created. Repository level: no HTTP, no security context.
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-02.
  */
 class FarmerConsentConcurrencyIntegrationTest extends AbstractMySqlIntegrationTest {
 
