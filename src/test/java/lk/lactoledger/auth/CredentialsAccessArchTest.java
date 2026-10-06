@@ -22,8 +22,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * ADR-0004: credential columns are read only by the login repositories, and SQL lives only in repositories.
- * ADR-0006 addendum 2 adds one exception: StaffAccountRepository (lk.lactoledger.collectioncenter) may mention
- * credentials_hash, but only to INSERT it, never to SELECT, UPDATE or DELETE.
+ * ADR-0006 addendum 2 and 3 add two exceptions: StaffAccountRepository and BootstrapAdminRepository
+ * (lk.lactoledger.collectioncenter) may mention credentials_hash, but only to INSERT it, never to SELECT, UPDATE or
+ * DELETE.
  */
 class CredentialsAccessArchTest {
 
@@ -33,6 +34,9 @@ class CredentialsAccessArchTest {
 			"AggregatorLoginRepository.java", "PortalLoginRepository.java");
 	private static final String AUTH_DIR = "lk/lactoledger/auth/";
 	private static final String STAFF_ACCOUNT_REPOSITORY = "lk/lactoledger/collectioncenter/StaffAccountRepository.java";
+	private static final String BOOTSTRAP_ADMIN_REPOSITORY = "lk/lactoledger/collectioncenter/BootstrapAdminRepository.java";
+	/** The INSERT-only writers of credentials_hash (ADR-0006 addendum 2 and 3). */
+	private static final Set<String> INSERT_ONLY_WRITERS = Set.of(STAFF_ACCOUNT_REPOSITORY, BOOTSTRAP_ADMIN_REPOSITORY);
 	/**
 	 * The login repositories, the audit-row repository for farmer_portal_session, the Inquiry read repository, the
 	 * Farmer repository (ADR-0006 D4: JdbcClient for Component 2; it never touches the credential columns, see above),
@@ -40,7 +44,8 @@ class CredentialsAccessArchTest {
 	 */
 	private static final Set<String> JDBC_CLIENT_USERS = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
 			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository",
-			"CollectionCenterRepository", "StaffAccountRepository");
+			"CollectionCenterRepository", "StaffAccountRepository", "BootstrapCenterRepository",
+			"BootstrapAdminRepository");
 
 	private static Map<String, String> mainSources() throws IOException {
 		Map<String, String> sources = new TreeMap<>();
@@ -75,7 +80,7 @@ class CredentialsAccessArchTest {
 			String path = e.getKey();
 			String name = path.substring(path.lastIndexOf('/') + 1);
 			boolean login = path.contains(AUTH_DIR) && LOGIN_REPOSITORIES.contains(name);
-			boolean staffInsert = path.equals(STAFF_ACCOUNT_REPOSITORY) && onlyInserts(e.getValue());
+			boolean staffInsert = INSERT_ONLY_WRITERS.contains(path) && onlyInserts(e.getValue());
 			return !(login || staffInsert);
 		}).map(Map.Entry::getKey).toList();
 	}
@@ -105,11 +110,16 @@ class CredentialsAccessArchTest {
 		assertThat(credentialColumnViolations(sources)).contains(STAFF_ACCOUNT_REPOSITORY);
 		sources.put(STAFF_ACCOUNT_REPOSITORY, "// SELECT credentials_hash is never read here\n" + insertOnly);
 		assertThat(credentialColumnViolations(sources)).doesNotContain(STAFF_ACCOUNT_REPOSITORY);
+
+		sources.put(BOOTSTRAP_ADMIN_REPOSITORY, insertOnly);
+		assertThat(credentialColumnViolations(sources)).doesNotContain(BOOTSTRAP_ADMIN_REPOSITORY);
+		sources.put(BOOTSTRAP_ADMIN_REPOSITORY, withSelect);
+		assertThat(credentialColumnViolations(sources)).contains(BOOTSTRAP_ADMIN_REPOSITORY);
 	}
 
 	// Given the main sources
 	// When searching for the credential columns
-	// Then only the three login repositories (auth) and the INSERT-only StaffAccountRepository mention them
+	// Then only the three login repositories (auth) and the two INSERT-only writers mention them
 	@Test
 	void reqFuncAuth1_givenMainSources_whenSearchingCredentialColumns_thenOnlyLoginRepositoriesAndStaffInsert()
 			throws IOException {
@@ -118,7 +128,7 @@ class CredentialsAccessArchTest {
 		assertThat(sources.entrySet().stream().filter(e -> e.getValue().contains(COLUMN)).map(Map.Entry::getKey)
 				.map(k -> k.substring(k.lastIndexOf('/') + 1)).toList())
 				.containsExactlyInAnyOrder("StaffLoginRepository.java", "AggregatorLoginRepository.java",
-						"PortalLoginRepository.java", "StaffAccountRepository.java");
+						"PortalLoginRepository.java", "StaffAccountRepository.java", "BootstrapAdminRepository.java");
 	}
 
 	// Given the main classes
