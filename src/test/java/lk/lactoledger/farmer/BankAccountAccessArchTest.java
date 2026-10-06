@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
  * only FarmerRepository mentions the bank account column, and SMS Receipt code never depends on the phone type.
  * Each rule is a function, shown to fail on fixtures. The behavioural regression test for the last rule arrives with
  * Epic 7 (Appendix F traceability).
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-03, TC-BB-FARMCC-04.
  */
 class BankAccountAccessArchTest {
 
