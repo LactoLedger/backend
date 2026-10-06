@@ -2087,8 +2087,8 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-AUTH.2`    | Farmer Portal Session authentication (smartphone-only)              | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-02`                      | Not Started |
 | `REQ-FUNC-AUTH.3`    | RBAC — Collection Center Admin scope isolation                      | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-03`, `TC-WB-AUTH-01`     | Not Started |
 | `REQ-FUNC-AUTH.4`    | Aggregator Management read-only, macro-scope authentication         | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-04`                      | Not Started |
-| `REQ-FUNC-AUTH.5`    | JWT expiry/malformed-token rejection (401)                          | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-05`                      | Not Started |
-| `REQ-FUNC-AUTH.6`    | Role/action authorization rejection (403)                           | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-06`                      | Not Started |
+| `REQ-FUNC-AUTH.5`    | JWT expiry/malformed-token rejection (401)                          | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-05`                      | In Progress |
+| `REQ-FUNC-AUTH.6`    | Role/action authorization rejection (403)                           | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-06`                      | In Progress |
 | `REQ-FUNC-AUTH.7`    | No generic/undefined role exposure                                  | Component 1 | Y.G.P.C. Thilakarathna | `TC-WB-AUTH-02`                      | Not Started |
 | `REQ-FUNC-FARMCC.1`  | Farmer registration — core attributes                               | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-01`                    | Not Started |
 | `REQ-FUNC-FARMCC.2`  | Non-digital consent capture, digitally logged                       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-02`                    | Not Started |
