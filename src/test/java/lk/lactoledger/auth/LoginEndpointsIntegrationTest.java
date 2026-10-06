@@ -151,7 +151,7 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 	void reqFuncAuth2_tcBbAuth02_givenSmartphoneFarmer_whenLogin_thenFarmerOnlyTokenAndOneFingerprintRow()
 			throws Exception {
 		String number = mobile();
-		String farmerId = db.farmerWithPortal(number, "SMARTPHONE", hash);
+		String farmerId = db.farmerWithPortal(db.center(), number, "SMARTPHONE", hash);
 
 		String response = body(portalLogin(number, PASSWORD), 200);
 
@@ -177,9 +177,9 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqFuncAuth2_tcBbAuth02_givenNotEligibleFarmers_whenLogin_then401ExactBodyAndNoSession() throws Exception {
 		String featureMobile = mobile();
-		String featureId = db.farmerWithPortal(featureMobile, "FEATURE_PHONE", hash);
+		String featureId = db.farmerWithPortal(db.center(), featureMobile, "FEATURE_PHONE", hash);
 		String noHashMobile = mobile();
-		String noHashId = db.farmerWithPortal(noHashMobile, "SMARTPHONE", null);
+		String noHashId = db.farmerWithPortal(db.center(), noHashMobile, "SMARTPHONE", null);
 
 		assertThat(body(portalLogin(featureMobile, PASSWORD), 401)).isEqualTo(MOBILE_401);
 		assertThat(body(portalLogin(noHashMobile, PASSWORD), 401)).isEqualTo(MOBILE_401);
@@ -194,7 +194,7 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqNfRely53_givenSessionInsertFails_whenPortalLogin_then500GenericAndNoToken() throws Exception {
 		String number = mobile();
-		String farmerId = db.farmerWithPortal(number, "SMARTPHONE", hash);
+		String farmerId = db.farmerWithPortal(db.center(), number, "SMARTPHONE", hash);
 		doThrow(new DataAccessResourceFailureException("db down: password=hunter2")).when(sessionRepository)
 				.insert(anyString(), anyString(), anyString(), any());
 
@@ -251,7 +251,7 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqFuncAuth2_givenUnknownMobileOrWrongPassword_whenPortalLogin_thenIdentical401() throws Exception {
 		String number = mobile();
-		db.farmerWithPortal(number, "SMARTPHONE", hash);
+		db.farmerWithPortal(db.center(), number, "SMARTPHONE", hash);
 
 		assertThat(body(portalLogin(mobile(), PASSWORD), 401)).isEqualTo(MOBILE_401);
 		assertThat(body(portalLogin(number, "Wrong-Password-1"), 401)).isEqualTo(MOBILE_401);
@@ -269,7 +269,7 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 		String number = mobile();
 		String farmerPassword = "Farmer-Secret-77";
 		db.staffWithLogin(db.center(), username, "ADMIN", hash);
-		db.farmerWithPortal(number, "SMARTPHONE", encoder.encode(farmerPassword));
+		db.farmerWithPortal(db.center(), number, "SMARTPHONE", encoder.encode(farmerPassword));
 
 		String staffToken = JsonPath.read(body(staffLogin(username, PASSWORD), 200), "$.data.token");
 		String farmerToken = JsonPath.read(body(portalLogin(number, farmerPassword), 200), "$.data.token");
@@ -296,7 +296,7 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 		String number = mobile();
 		db.staffWithLogin(db.center(), staffName, "STAFF", hash);
 		db.aggregatorOfficialWithHash(aggregatorName, hash);
-		db.farmerWithPortal(number, "SMARTPHONE", hash);
+		db.farmerWithPortal(db.center(), number, "SMARTPHONE", hash);
 		String staff = JsonPath.read(body(staffLogin(staffName, PASSWORD), 200), "$.data.token");
 		String aggregator = JsonPath.read(body(aggregatorLogin(aggregatorName, PASSWORD), 200), "$.data.token");
 		String farmer = JsonPath.read(body(portalLogin(number, PASSWORD), 200), "$.data.token");
