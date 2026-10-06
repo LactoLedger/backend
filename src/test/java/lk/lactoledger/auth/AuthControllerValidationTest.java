@@ -23,7 +23,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @WebMvcTest(AuthController.class)
 @Import({ SecurityConfig.class, AuthConfig.class, GlobalExceptionHandler.class })
 @TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
-		"lactoledger.jwt.secret=fake-auth-controller-test-secret-32-bytes!", "lactoledger.jwt.expiry-minutes=60" })
+		"lactoledger.jwt.secret=fake-auth-controller-test-secret-32-bytes!", "lactoledger.jwt.expiry-minutes=60",
+		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" })
 class AuthControllerValidationTest {
 
 	private static final String INVALID_REQUEST = "{\"success\":false,\"data\":null,\"error\":\"Invalid request\","
