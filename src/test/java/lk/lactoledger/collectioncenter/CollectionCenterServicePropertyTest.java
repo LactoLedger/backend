@@ -24,7 +24,7 @@ import net.jqwik.api.Provide;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** Property tests (jqwik) for account creation. All values are fake. */
+/** Property tests (jqwik) for account creation. All values are fake. Traceability (SRS Appendix F): TC-BB-FARMCC-06. */
 class CollectionCenterServicePropertyTest {
 
 	private static final String SAFE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-@+";
