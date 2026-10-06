@@ -81,7 +81,8 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	private static Spec farmerSpec() {
 		return spec("farmer",
-				List.of(notNull("farmer_id", "varchar(36)"), notNull("mobile_number", "varchar(20)"),
+				List.of(notNull("farmer_id", "varchar(36)"), notNull("collection_center_id", "varchar(36)"),
+						notNull("mobile_number", "varchar(20)"),
 						notNull("phone_type", "enum('FEATURE_PHONE','SMARTPHONE')"),
 						notNullDefault("consent_signature_captured", "tinyint(1)", "0"),
 						nullable("consent_timestamp", "datetime"),
@@ -90,7 +91,8 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						nullable("bank_account_holder_name", "varchar(100)"),
 						nullable("contact_details", "varchar(255)"),
 						nullable("portal_credentials_hash", "varchar(255)"), createdAt(), updatedAt()),
-				List.of(pk("farmer_id"), unique("idx_farmer_mobile_number", "mobile_number")),
+				List.of(pk("farmer_id"), idx("idx_farmer_collection_center", "collection_center_id"),
+						unique("idx_farmer_mobile_number", "mobile_number")),
 				Map.of("chk_farmer_ledger_balance", "ledger_balance>=0"),
 				Map.of("phone_type", List.of("FEATURE_PHONE", "SMARTPHONE")), List.of());
 	}
@@ -204,6 +206,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	private static Map<String, String> expectedForeignKeys() {
 		Map<String, String> fks = new TreeMap<>();
 		fks.put("collection_center_staff.collection_center_id", "collection_center.collection_center_id");
+		fks.put("farmer.collection_center_id", "collection_center.collection_center_id");
 		fks.put("milk_intake_record.farmer_id", "farmer.farmer_id");
 		fks.put("milk_intake_record.collection_center_id", "collection_center.collection_center_id");
 		fks.put("ledger_entry.farmer_id", "farmer.farmer_id");
@@ -226,11 +229,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-9, in order, all successful. */
-	static void assertMigrationsOneToNineApplied(Flyway flyway) {
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-10, in order, all successful. */
+	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -299,10 +302,10 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 9 were applied in order, all successfully
+	// Then versions 1 to 10 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToNineSucceeded() {
-		assertMigrationsOneToNineApplied(flyway);
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTenSucceeded() {
+		assertAllMigrationsApplied(flyway);
 	}
 
 	// Given a migrated database
