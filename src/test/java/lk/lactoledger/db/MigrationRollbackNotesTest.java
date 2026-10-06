@@ -155,11 +155,11 @@ class MigrationRollbackNotesTest {
 
 	// Given the migrations on the classpath
 	// When listing them
-	// Then versions 1 to 9 are present
+	// Then versions 1 to 10 are present
 	@Test
-	void givenMigrationsOnClasspath_whenListing_thenNineFilesFoundInVersionOrder() {
+	void givenMigrationsOnClasspath_whenListing_thenTenFilesFoundInVersionOrder() {
 		assertThat(MIGRATIONS.keySet()).extracting(n -> n.substring(0, n.indexOf("__")))
-				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9");
+				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10");
 	}
 
 	// Given each migration file
