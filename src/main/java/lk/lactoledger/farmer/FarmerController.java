@@ -6,8 +6,10 @@ import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -40,6 +42,23 @@ public class FarmerController {
 	@RequiresCollectionCenterRole
 	public ApiResponse<FarmerResponse> recordConsent(@PathVariable String farmerId) {
 		return ApiResponse.ok(FarmerResponse.from(service.recordConsent(scope(), farmerId)));
+	}
+
+	// REQ-FUNC-FARMCC.3. Replaces any existing details; the response carries only the masked account number.
+	@PutMapping("/{farmerId}/bank-details")
+	@RequiresCollectionCenterRole
+	public ApiResponse<BankDetailsView> addBankDetails(@PathVariable String farmerId,
+			@RequestBody BankDetailsRequest request) {
+		return ApiResponse.ok(service.addBankDetails(scope(), farmerId, request.bankName(), request.accountNumber(),
+				request.accountHolderName()));
+	}
+
+	// REQ-FUNC-FARMCC.4.
+	@PatchMapping("/{farmerId}/phone-type")
+	@RequiresCollectionCenterRole
+	public ApiResponse<PhoneTypeView> updatePhoneType(@PathVariable String farmerId,
+			@RequestBody PhoneTypeRequest request) {
+		return ApiResponse.ok(service.updatePhoneType(scope(), farmerId, request.phoneType()));
 	}
 
 	private CallerScope scope() {
