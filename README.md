@@ -165,6 +165,56 @@ Every token carries a role, and every role maps to a data scope (see [ADR-0005](
 - A record that exists but belongs to another center or Farmer gets the same `404 "Resource not found"` as a record that does not exist, so the API does not reveal what exists elsewhere. A wrong role gets `403`.
 - Aggregator Management is read-only: no `POST`, `PUT`, `PATCH` or `DELETE` route may be reserved for it.
 
+## First Collection Center and Admin
+
+No public route creates the first Admin (TBD-18 assumption, [ADR-0006](docs/adr/0006-farmer-collection-center-management.md) D2 and addendum 3). At startup, `FirstAdminBootstrap` creates one Collection Center and its first Admin from four variables, and does nothing when all four are empty:
+
+| Variable | Meaning |
+| --- | --- |
+| `BOOTSTRAP_CENTER_NAME` | Collection Center name (at most 150 characters) |
+| `BOOTSTRAP_CENTER_REGION` | Region (at most 100 characters) |
+| `BOOTSTRAP_ADMIN_USERNAME` | Admin login name (1 to 50 characters, no whitespace) |
+| `BOOTSTRAP_ADMIN_PASSWORD_HASH` | BCrypt hash of the Admin password, never the password itself |
+
+Partly set or invalid values stop startup with a message that names the variables (never their values).
+
+**Produce the hash without storing the password.** The helper asks for the password on a hidden prompt and prints only the hash. First write the classpath once:
+
+```sh
+./mvnw -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+```
+
+Then run it (bash / Git Bash, Linux, macOS):
+
+```sh
+java -cp "$(cat target/cp.txt)" scripts/HashBootstrapPassword.java
+```
+
+PowerShell:
+
+```powershell
+java -cp (Get-Content target\cp.txt) scripts\HashBootstrapPassword.java
+```
+
+The output starts with `$2a$12$`. Never put a real password in a file, a command line or the shell history.
+
+**Quote the hash.** It contains `$` characters. In bash and zsh use single quotes (`export BOOTSTRAP_ADMIN_PASSWORD_HASH='$2a$12$...'`, otherwise `$2a` is expanded to nothing); in PowerShell use single quotes too; in `cmd` plain `set BOOTSTRAP_ADMIN_PASSWORD_HASH=$2a$12$...` is fine. `docker-compose.yml` only starts MySQL and does not pass these variables to the backend, so Compose interpolation does not apply; if you ever add them to a Compose file or a `.env` that Compose reads, write each `$` as `$$`.
+
+**Re-runs.** The runner is idempotent: an existing center with the same name and region is reused, and an existing admin username changes nothing (a warning is logged). The variables can stay set, or be removed after the first start. A second Collection Center needs a second run with different variables. There is no password change or reset for Staff/Admin yet (TBD-23).
+
+## Component 2 endpoints
+
+Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route needs `Authorization: Bearer <token>`.
+
+| Method | Path | Who may call it |
+| --- | --- | --- |
+| `POST` | `/api/v1/farmers` | Collection Center Staff or Admin |
+| `POST` | `/api/v1/farmers/{farmerId}/consent` | Collection Center Staff or Admin |
+| `PUT` | `/api/v1/farmers/{farmerId}/bank-details` | Collection Center Staff or Admin |
+| `PATCH` | `/api/v1/farmers/{farmerId}/phone-type` | Collection Center Staff or Admin |
+| `POST` | `/api/v1/collection-centers` | Collection Center Admin only |
+| `POST` | `/api/v1/collection-centers/{id}/staff` | Collection Center Admin only, own center |
+
 ## Docs
 
 See [`docs/`](docs/).
