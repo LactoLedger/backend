@@ -34,7 +34,13 @@ class DataLayerAuthorizationArchTest {
 
 	/** The four pre-authentication repositories: they run before any caller exists. */
 	static final Set<String> UNSCOPED_REPOSITORIES = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
-			"PortalLoginRepository", "PortalSessionRepository");
+			"PortalLoginRepository", "PortalSessionRepository", "BootstrapCenterRepository", "BootstrapAdminRepository");
+	/**
+	 * Two more pre-authentication repositories: the first-Admin bootstrap runs at startup, before any caller exists
+	 * (ADR-0006 addendum 3, an exception to ADR-0005 G3). Only FirstAdminBootstrap may depend on them.
+	 */
+	static final Set<String> BOOTSTRAP_REPOSITORIES = Set.of("BootstrapCenterRepository", "BootstrapAdminRepository");
+	static final Set<String> BOOTSTRAP_USERS = Set.of("FirstAdminBootstrap");
 	static final Set<String> UNGUARDED_SERVICES = Set.of("AuthService");
 	/** Public routes that mutate state without any role (login). */
 	static final Set<String> AGGREGATOR_WRITE_EXEMPT = Set.of("AuthController");
@@ -127,6 +133,21 @@ class DataLayerAuthorizationArchTest {
 		abstract String read();
 	}
 
+	/** Stands in for the bootstrap repositories in the fixture test below. */
+	@Repository
+	abstract static class BootstrapCenterRepository {
+	}
+
+	@org.springframework.stereotype.Component
+	abstract static class OtherBootstrapUserFixture {
+		private BootstrapCenterRepository repository;
+	}
+
+	@org.springframework.stereotype.Component
+	abstract static class FirstAdminBootstrap {
+		private BootstrapCenterRepository repository;
+	}
+
 	// ---- rules --------------------------------------------------------------------------------------------
 
 	private static boolean isPublicMethod(JavaMethod m) {
@@ -196,6 +217,21 @@ class DataLayerAuthorizationArchTest {
 				.distinct().toList();
 	}
 
+	/** Classes (anonymous classes count as their outer class) outside the allowed ones that depend on a bootstrap repository. */
+	static List<String> bootstrapRepositoryUsers(JavaClasses classes, Set<String> repositories, Set<String> allowed) {
+		return classes.stream().filter(c -> !repositories.contains(topLevelName(c)))
+				.filter(c -> !allowed.contains(topLevelName(c)))
+				.filter(c -> c.getDirectDependenciesFromSelf().stream()
+						.anyMatch(d -> repositories.contains(topLevelName(d.getTargetClass()))))
+				.map(JavaClass::getName).toList();
+	}
+
+	private static String topLevelName(JavaClass c) {
+		// Anonymous classes (Outer$1) count as their outer class; a named nested class keeps its own name.
+		String name = c.getName().replaceAll("(" + java.util.regex.Pattern.quote("$") + "\\d+)+$", "");
+		return name.substring(Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1);
+	}
+
 	private static JavaClasses project() {
 		return new ClassFileImporter().importPackages("lk.lactoledger").that(
 				DescribedPredicate.describe("not an arch fixture",
@@ -230,11 +266,38 @@ class DataLayerAuthorizationArchTest {
 				.containsExactly("RepositoryUsingControllerFixture -> ScopedRepositoryFixture");
 	}
 
+	// Given fixtures: one class that is allowed to use a bootstrap repository and one that is not
+	// When the rule is applied
+	// Then only the other class is reported, and allowing it silences the rule
+	@Test
+	void reqFuncAuth3_givenBootstrapFixtures_whenRuleApplied_thenOnlyNonAllowedUserReported() {
+		JavaClasses fixtures = new ClassFileImporter().importClasses(OtherBootstrapUserFixture.class,
+				FirstAdminBootstrap.class, BootstrapCenterRepository.class);
+		Set<String> repositories = Set.of("BootstrapCenterRepository");
+		assertThat(bootstrapRepositoryUsers(fixtures, repositories, Set.of("FirstAdminBootstrap")))
+				.containsExactly(OtherBootstrapUserFixture.class.getName());
+		assertThat(bootstrapRepositoryUsers(fixtures, repositories,
+				Set.of("FirstAdminBootstrap", "OtherBootstrapUserFixture"))).isEmpty();
+	}
+
 	// ---- the rules hold for the project -------------------------------------------------------------------
+
+	// Given every production class
+	// When looking for dependencies on the two bootstrap repositories
+	// Then only FirstAdminBootstrap has them (ADR-0006 addendum 3)
+	@Test
+	void reqFuncAuth3_givenAllClasses_whenLookingForBootstrapRepositoryUsers_thenOnlyFirstAdminBootstrap() {
+		// Production code only: tests may use the repositories to prepare and check data.
+		JavaClasses classes = new ClassFileImporter()
+				.withImportOption(com.tngtech.archunit.core.importer.ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+				.importPackages("lk.lactoledger");
+		assertThat(classes.contain("lk.lactoledger.collectioncenter.FirstAdminBootstrap")).isTrue();
+		assertThat(bootstrapRepositoryUsers(classes, BOOTSTRAP_REPOSITORIES, BOOTSTRAP_USERS)).isEmpty();
+	}
 
 	// Given every @Repository class
 	// When their public methods are checked
-	// Then each takes a CallerScope, except the four pre-authentication repositories (Invariant 6)
+	// Then each takes a CallerScope, except the six pre-authentication repositories (Invariant 6)
 	@Test
 	void reqFuncAuth3_givenAllRepositories_whenCheckingPublicMethods_thenEachTakesCallerScope() {
 		JavaClasses classes = project();
