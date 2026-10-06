@@ -24,7 +24,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import({ SecurityConfig.class, AuthConfig.class, GlobalExceptionHandler.class, ProbeCounter.class,
 		ProbeService.class })
 @TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
-		"lactoledger.jwt.secret=fake-error-body-test-secret-at-least-32-bytes", "lactoledger.jwt.expiry-minutes=60" })
+		"lactoledger.jwt.secret=fake-error-body-test-secret-at-least-32-bytes", "lactoledger.jwt.expiry-minutes=60",
+		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" })
 class SecurityErrorBodyTest {
 
 	@Autowired
