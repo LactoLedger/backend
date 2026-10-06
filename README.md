@@ -214,6 +214,12 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 | `PATCH` | `/api/v1/farmers/{farmerId}/phone-type` | Collection Center Staff or Admin |
 | `POST` | `/api/v1/collection-centers` | Collection Center Admin only |
 | `POST` | `/api/v1/collection-centers/{id}/staff` | Collection Center Admin only, own center |
+| `GET` | `/api/v1/farmers` | Collection Center Staff or Admin (own center; `page`, `limit`, `search`, `sort`, `order`) |
+| `GET` | `/api/v1/farmers/{farmerId}` | Collection Center Staff or Admin |
+| `PATCH` | `/api/v1/farmers/{farmerId}/contact-details` | Collection Center Staff or Admin |
+| `GET` | `/api/v1/collection-centers` | Collection Center Staff or Admin (own center only) |
+| `GET` | `/api/v1/collection-centers/{id}` | Collection Center Staff or Admin (own center only) |
+| `GET` | `/api/v1/collection-centers/{id}/staff` | Collection Center Staff or Admin (own center only; `page`, `limit`) |
 
 ## Docs
 
