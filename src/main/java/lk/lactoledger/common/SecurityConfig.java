@@ -6,32 +6,39 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import lk.lactoledger.auth.JwtTokenProvider;
+import lk.lactoledger.common.security.JwtAuthenticationFilter;
+import lk.lactoledger.common.security.PublicEndpoints;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import tools.jackson.databind.ObjectMapper;
 
-// JWT + RBAC arrive in the Auth epic. TBD-06 (JWT expiry) stays open.
+// Deny by default: every route needs a verified JWT unless listed in PublicEndpoints (ADR-0003, E5).
+// TBD-06 (JWT expiry) and TBD-07 (Staff vs Admin) stay open.
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
-			AccessDeniedHandler accessDeniedHandler) throws Exception {
+			AccessDeniedHandler accessDeniedHandler, JwtTokenProvider tokenProvider) throws Exception {
 		return http
 				// Stateless API with no cookie auth, so there is no ambient credential for CSRF to abuse.
 				.csrf(AbstractHttpConfigurer::disable)
@@ -41,8 +48,11 @@ public class SecurityConfig {
 				.httpBasic(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(a -> a
-						.requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
-						.anyRequest().denyAll())
+						.requestMatchers(PublicEndpoints.MATCHER).permitAll()
+						.anyRequest().authenticated())
+				// Built here, not a bean, so Boot cannot also register it as a servlet filter (ADR-0003, E7).
+				.addFilterBefore(new JwtAuthenticationFilter(tokenProvider, entryPoint),
+						UsernamePasswordAuthenticationFilter.class)
 				.exceptionHandling(e -> e
 						.authenticationEntryPoint(entryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
@@ -68,13 +78,13 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper objectMapper) {
+	public AuthenticationEntryPoint authenticationEntryPoint(ObjectMapper objectMapper) {
 		return (request, response, ex) -> write(response, objectMapper, HttpStatus.UNAUTHORIZED,
 				"Invalid or expired authentication token");
 	}
 
 	@Bean
-	AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
+	public AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
 		return (request, response, ex) -> write(response, objectMapper, HttpStatus.FORBIDDEN,
 				"Insufficient privileges for this action");
 	}
