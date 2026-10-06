@@ -2,6 +2,7 @@ package lk.lactoledger.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -70,6 +73,53 @@ class DataLayerAuthorizationArchTest {
 		abstract String read();
 	}
 
+	/** Write verb declared through @RequestMapping(method = ...), inside an array that also holds a read verb. */
+	@RestController
+	abstract static class RequestMappingWriteFixture {
+		@RequestMapping(path = "/fixture", method = { RequestMethod.GET, RequestMethod.DELETE })
+		@RequiresAggregatorManagement
+		abstract String write();
+	}
+
+	/** Write verb inherited from a class-level @RequestMapping; the method itself only says GET. */
+	@RestController
+	@RequestMapping(method = RequestMethod.PUT)
+	@RequiresAggregatorManagement
+	abstract static class ClassLevelWriteFixture {
+		@GetMapping("/fixture")
+		abstract String read();
+	}
+
+	/** A read-only @RequestMapping route owned by Aggregator Management must pass. */
+	@RestController
+	abstract static class RequestMappingReadFixture {
+		@RequestMapping(path = "/fixture", method = RequestMethod.GET)
+		@RequiresAggregatorManagement
+		abstract String read();
+	}
+
+	@RestController
+	abstract static class RepositoryUsingControllerFixture {
+		private ScopedRepositoryFixture repository;
+
+		@GetMapping("/fixture")
+		@RequiresFarmer
+		String read() {
+			return repository.find(null, "x");
+		}
+	}
+
+	@RestController
+	abstract static class ServiceOnlyControllerFixture {
+		private GuardedServiceFixture service;
+
+		@GetMapping("/fixture")
+		@RequiresFarmer
+		String read() {
+			return service.read();
+		}
+	}
+
 	@RestController
 	abstract static class AggregatorReadFixture {
 		@GetMapping("/fixture")
@@ -101,15 +151,49 @@ class DataLayerAuthorizationArchTest {
 				.map(m -> m.getOwner().getSimpleName() + "." + m.getName()).toList();
 	}
 
-	/** Routes mapped to POST, PUT, PATCH or DELETE that carry @RequiresAggregatorManagement. */
+	private static final Set<RequestMethod> WRITE_VERBS = EnumSet.of(RequestMethod.POST, RequestMethod.PUT,
+			RequestMethod.PATCH, RequestMethod.DELETE);
+
+	private static boolean hasWriteShortcut(JavaMethod m) {
+		return m.isAnnotatedWith(PostMapping.class) || m.isAnnotatedWith(PutMapping.class)
+				|| m.isAnnotatedWith(PatchMapping.class) || m.isAnnotatedWith(DeleteMapping.class);
+	}
+
+	/** True when a @RequestMapping on the method or on its class lists POST, PUT, PATCH or DELETE (in any array). */
+	private static boolean hasWriteRequestMapping(JavaMethod m) {
+		boolean onMethod = m.isAnnotatedWith(RequestMapping.class)
+				&& declaresWriteVerb(m.getAnnotationOfType(RequestMapping.class).method());
+		boolean onClass = m.getOwner().isAnnotatedWith(RequestMapping.class)
+				&& declaresWriteVerb(m.getOwner().getAnnotationOfType(RequestMapping.class).method());
+		return onMethod || onClass;
+	}
+
+	private static boolean declaresWriteVerb(RequestMethod[] verbs) {
+		return java.util.Arrays.stream(verbs).anyMatch(WRITE_VERBS::contains);
+	}
+
+	/**
+	 * Routes that can handle POST, PUT, PATCH or DELETE (through the shortcut annotations, through
+	 * {@code @RequestMapping(method = ...)} on the method, or inherited from the class) and are reserved for
+	 * Aggregator Management.
+	 */
 	static List<String> aggregatorWriteRoutes(JavaClasses classes, Set<String> exempt) {
 		return classes.stream().filter(c -> !exempt.contains(c.getSimpleName()))
 				.flatMap(c -> c.getMethods().stream())
-				.filter(m -> m.isAnnotatedWith(PostMapping.class) || m.isAnnotatedWith(PutMapping.class)
-						|| m.isAnnotatedWith(PatchMapping.class) || m.isAnnotatedWith(DeleteMapping.class))
+				.filter(m -> m.isMetaAnnotatedWith(RequestMapping.class))
+				.filter(m -> hasWriteShortcut(m) || hasWriteRequestMapping(m))
 				.filter(m -> m.isAnnotatedWith(RequiresAggregatorManagement.class)
 						|| m.getOwner().isAnnotatedWith(RequiresAggregatorManagement.class))
 				.map(m -> m.getOwner().getSimpleName() + "." + m.getName()).toList();
+	}
+
+	/** Controllers (@RestController, test-only ones included) that depend directly on a @Repository class. */
+	static List<String> controllersUsingRepositories(JavaClasses classes) {
+		return classes.stream().filter(c -> c.isAnnotatedWith(RestController.class))
+				.flatMap(c -> c.getDirectDependenciesFromSelf().stream())
+				.filter(d -> d.getTargetClass().isAnnotatedWith(Repository.class))
+				.map(d -> d.getOriginClass().getSimpleName() + " -> " + d.getTargetClass().getSimpleName())
+				.distinct().toList();
 	}
 
 	private static JavaClasses project() {
@@ -121,7 +205,9 @@ class DataLayerAuthorizationArchTest {
 	private static JavaClasses fixtures() {
 		return new ClassFileImporter().importClasses(ScopedRepositoryFixture.class, UnscopedRepositoryFixture.class,
 				GuardedServiceFixture.class, UnguardedServiceFixture.class, AggregatorWriteFixture.class,
-				AggregatorReadFixture.class);
+				AggregatorReadFixture.class, RequestMappingWriteFixture.class, ClassLevelWriteFixture.class,
+				RequestMappingReadFixture.class, RepositoryUsingControllerFixture.class,
+				ServiceOnlyControllerFixture.class);
 	}
 
 	// ---- the rules can fail -------------------------------------------------------------------------------
@@ -136,8 +222,12 @@ class DataLayerAuthorizationArchTest {
 		assertThat(unscopedRepositoryMethods(fixtures, Set.of("UnscopedRepositoryFixture"))).isEmpty();
 		assertThat(unguardedServiceMethods(fixtures, Set.of())).containsExactly("UnguardedServiceFixture.read");
 		assertThat(unguardedServiceMethods(fixtures, Set.of("UnguardedServiceFixture"))).isEmpty();
-		assertThat(aggregatorWriteRoutes(fixtures, Set.of())).containsExactly("AggregatorWriteFixture.write");
-		assertThat(aggregatorWriteRoutes(fixtures, Set.of("AggregatorWriteFixture"))).isEmpty();
+		assertThat(aggregatorWriteRoutes(fixtures, Set.of())).containsExactlyInAnyOrder("AggregatorWriteFixture.write",
+				"RequestMappingWriteFixture.write", "ClassLevelWriteFixture.read");
+		assertThat(aggregatorWriteRoutes(fixtures, Set.of("AggregatorWriteFixture", "RequestMappingWriteFixture",
+				"ClassLevelWriteFixture"))).isEmpty();
+		assertThat(controllersUsingRepositories(fixtures))
+				.containsExactly("RepositoryUsingControllerFixture -> ScopedRepositoryFixture");
 	}
 
 	// ---- the rules hold for the project -------------------------------------------------------------------
@@ -168,5 +258,15 @@ class DataLayerAuthorizationArchTest {
 	@Test
 	void reqFuncAuth4_givenAllRoutes_whenLookingForAggregatorWrites_thenNone() {
 		assertThat(aggregatorWriteRoutes(project(), AGGREGATOR_WRITE_EXEMPT)).isEmpty();
+	}
+
+	// Given every @RestController, test-only ones included
+	// When their direct dependencies are checked
+	// Then none is a @Repository: controllers go through services, where @PreAuthorize and CallerScope apply
+	@Test
+	void reqFuncAuth6_givenAllControllers_whenCheckingDependencies_thenNoneUsesARepositoryDirectly() {
+		JavaClasses classes = project();
+		assertThat(classes.contain("lk.lactoledger.inquiry.InquiryProbeController")).isTrue();
+		assertThat(controllersUsingRepositories(classes)).isEmpty();
 	}
 }
