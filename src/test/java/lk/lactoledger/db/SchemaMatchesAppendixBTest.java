@@ -93,7 +93,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						nullable("portal_credentials_hash", "varchar(255)"), createdAt(), updatedAt()),
 				List.of(pk("farmer_id"), idx("idx_farmer_collection_center", "collection_center_id"),
 						unique("idx_farmer_mobile_number", "mobile_number")),
-				Map.of("chk_farmer_ledger_balance", "ledger_balance>=0"),
+				Map.of("chk_farmer_ledger_balance", "ledger_balance>=0", "chk_farmer_consent_consistency",
+						"consent_signature_captured=0andconsent_timestampisnullor"
+								+ "consent_signature_captured=1andconsent_timestampisnotnull"),
 				Map.of("phone_type", List.of("FEATURE_PHONE", "SMARTPHONE")), List.of());
 	}
 
@@ -229,11 +231,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-11, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-12, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -302,9 +304,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 11 were applied in order, all successfully
+	// Then versions 1 to 12 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToElevenSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTwelveSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
