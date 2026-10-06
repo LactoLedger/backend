@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-/** No Spring context, no database: the repository is a mock, so the role annotations are not exercised here. */
+/** No Spring context, no database: the repository is a mock, so the role annotations are not exercised here. Traceability (SRS Appendix F): TC-BB-FARMCC-01, TC-BB-FARMCC-02, TC-BB-FARMCC-07. */
 class FarmerCCServiceTest {
 
 	private static final Instant NOW = Instant.parse("2026-10-07T04:30:15.789Z");
@@ -46,7 +46,7 @@ class FarmerCCServiceTest {
 		return new Farmer("farmer-1", "center-X", "0771234567", PhoneType.FEATURE_PHONE, consent, timestamp);
 	}
 
-	// ---- FARMCC.7 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.7 / TC-BB-FARMCC-07 -----------------------------------------------------------------------------------------
 
 	// Given a null, empty and whitespace-only mobile number
 	// When a Farmer is registered
@@ -84,7 +84,7 @@ class FarmerCCServiceTest {
 				.isInstanceOf(InvalidRequestException.class);
 	}
 
-	// ---- FARMCC.1 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.1 / TC-BB-FARMCC-01 -----------------------------------------------------------------------------------------
 
 	// Given a mobile number and contact details with surrounding whitespace
 	// When a Farmer is registered by a caller of Collection Center X
@@ -114,7 +114,7 @@ class FarmerCCServiceTest {
 		assertThat(captured.getValue().contactDetails()).isNull();
 	}
 
-	// ---- FARMCC.2 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.2 / TC-BB-FARMCC-02 -----------------------------------------------------------------------------------------
 
 	// Given the server clock reads 04:30:15.789
 	// When consent is recorded
@@ -153,7 +153,7 @@ class FarmerCCServiceTest {
 		assertThatThrownBy(() -> service.recordConsent(scope, "nobody")).isInstanceOf(ResourceNotFoundException.class);
 	}
 
-	// ---- FARMCC.2 gate ------------------------------------------------------------------------------------
+	// ---- FARMCC.2 / TC-BB-FARMCC-02 gate ------------------------------------------------------------------------------------
 
 	// Given no Farmer, a Farmer without consent, a flag without timestamp, and a complete Farmer
 	// When the gate is applied
