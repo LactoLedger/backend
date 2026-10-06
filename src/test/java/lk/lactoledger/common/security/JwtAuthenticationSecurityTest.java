@@ -281,18 +281,43 @@ class JwtAuthenticationSecurityTest {
 
 	// Given a handler that throws with a database-looking message
 	// When it is called with a valid token
-	// Then the generic 500 envelope has no message, class or stack trace, and the log never holds the token
+	// Then the generic 500 envelope has no message, class or stack trace, and the log has the class name and request
+	//      line but never the exception message, the token or the Authorization header (REQ-NF-SEC-3.3)
 	@Test
-	void reqNfRely53_givenHandlerThrows_whenCalled_then500GenericAndLogHasNoToken(CapturedOutput output)
+	void reqNfRely53_givenHandlerThrows_whenCalled_then500GenericAndLogHasNoMessageOrToken(CapturedOutput output)
 			throws Exception {
 		String token = token(STAFF);
 		String response = body(bearer("/api/v1/test-probe/boom", token), 500);
 		assertThat(response).isEqualTo(SERVER_ERROR);
 		assertThat(response).doesNotContain("jdbc", "secret-host", "hunter2", "Exception", "at lk.");
 		assertThat(output.getAll()).contains("Unhandled exception on GET /api/v1/test-probe/boom")
+				.contains("java.lang.RuntimeException").doesNotContain("hunter2", "secret-host", "jdbc:")
 				.doesNotContain(token).doesNotContain("Bearer");
-		output.getAll().lines().filter(l -> l.contains("hunter2"))
-				.forEach(l -> assertThat(l).doesNotContain("Authorization").doesNotContain(token));
+	}
+
+	// Given Spring's own request-shape errors
+	// When they occur for an authenticated caller
+	// Then each keeps its real status with the exact generic envelope, and none writes an error log
+	@Test
+	void reqNfRely53_givenRequestShapeErrors_whenAuthenticated_thenRealStatusGenericEnvelopeAndNoErrorLog(
+			CapturedOutput output) throws Exception {
+		String auth = "Bearer " + token(STAFF);
+		assertThat(body(post("/api/v1/test-probe/echo").header("Authorization", auth).contentType("text/plain")
+				.content("x"), 415)).isEqualTo(envelope("Unsupported media type"));
+		assertThat(body(bearer("/api/v1/test-probe/staff", token(STAFF)).accept("application/xml"), 406))
+				.isEqualTo(envelope("Not acceptable"));
+		assertThat(body(bearer("/api/v1/test-probe/param", token(STAFF)), 400)).isEqualTo(envelope("Invalid request"));
+		assertThat(body(bearer("/api/v1/test-probe/param?n=abc", token(STAFF)), 400))
+				.isEqualTo(envelope("Invalid request"));
+		assertThat(body(post("/api/v1/test-probe/echo").header("Authorization", auth)
+				.contentType("application/json").content("{not json"), 400)).isEqualTo(envelope("Invalid request"));
+		String conflict = body(bearer("/api/v1/test-probe/status", token(STAFF)), 409);
+		assertThat(conflict).isEqualTo(envelope("Invalid request")).doesNotContain("private detail");
+		assertThat(output.getAll()).doesNotContain("Unhandled exception");
+	}
+
+	private static String envelope(String message) {
+		return "{\"success\":false,\"data\":null,\"error\":\"" + message + "\",\"meta\":null}";
 	}
 
 	// Given a service that throws AccessDeniedException inside a handler
