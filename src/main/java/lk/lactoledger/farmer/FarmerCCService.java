@@ -9,6 +9,8 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.Page;
+import lk.lactoledger.common.PageParams;
 import lk.lactoledger.common.ResourceNotFoundException;
 import lk.lactoledger.common.security.BankAccountProtector;
 
@@ -162,6 +164,55 @@ public class FarmerCCService {
 			throw new ResourceNotFoundException();
 		}
 		return new PhoneTypeView(farmerId, newType, newType == PhoneType.SMARTPHONE);
+	}
+
+	/**
+	 * One page of the caller's own center's Farmers (REQ-NF-PERF-1.4, Appendix E.3). {@code search} is an optional
+	 * prefix of the mobile number (at most 20 characters after stripping); sort is mobileNumber or createdAt (default),
+	 * order is asc or desc (default).
+	 *
+	 * @throws InvalidRequestException when page, limit, search, sort or order is invalid
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public Page<FarmerListItem> listFarmers(CallerScope scope, String search, String sort, String order, int page,
+			int limit) {
+		PageParams params = PageParams.of(page, limit);
+		String prefix = search == null || search.isBlank() ? null : search.strip();
+		if (tooLong(prefix, MAX_MOBILE_NUMBER)) {
+			throw new InvalidRequestException();
+		}
+		return repository.findPage(scope, prefix, FarmerSortField.parse(sort), SortDirection.parse(order),
+				params.page(), params.limit());
+	}
+
+	/** @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public FarmerDetail getFarmer(CallerScope scope, String farmerId) {
+		return repository.findDetail(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/**
+	 * Replaces the contact details of a Farmer of the caller's center; blank or null clears them (assumption from
+	 * "profile management" in SRS 3.2, ADR-0006 addendum 4). Changes no other column.
+	 *
+	 * @throws InvalidRequestException when the value is longer than 255 characters
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional
+	public FarmerDetail updateContactDetails(CallerScope scope, String farmerId, String contactDetails) {
+		String contact = contactDetails == null || contactDetails.isBlank() ? null : contactDetails.strip();
+		if (tooLong(contact, MAX_CONTACT_DETAILS)) {
+			throw new InvalidRequestException();
+		}
+		// As in updatePhoneType: zero rows may mean "unchanged", so the re-read decides between that and "not found".
+		repository.updateContactDetails(scope, farmerId, contact);
+		return repository.findDetail(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
 	}
 
 	/**
