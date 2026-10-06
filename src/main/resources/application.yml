@@ -29,6 +29,9 @@ lactoledger:
     expiry-minutes: ${JWT_EXPIRY_MINUTES:60}
   security:
     bcrypt-strength: ${BCRYPT_STRENGTH:12}
+  bank-account:
+    # Base64 of exactly 32 random bytes (AES-256); startup fails otherwise (ADR-0006 D3, TBD-16).
+    encryption-key: ${BANK_ACCOUNT_ENCRYPTION_KEY}
   notify:
     user-id: ${NOTIFY_LK_USER_ID}
     api-key: ${NOTIFY_LK_API_KEY}
