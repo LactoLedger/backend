@@ -54,7 +54,7 @@ class CollectionCenterServicePropertyTest {
 	}
 
 	private CollectionCenterService service(StaffAccountRepository staffAccounts, PasswordEncoder encoder) {
-		return new CollectionCenterService(mock(CollectionCenterRepository.class), staffAccounts, encoder);
+		return new CollectionCenterService(mock(CollectionCenterRepository.class), staffAccounts, mock(StaffDirectoryRepository.class), encoder);
 	}
 
 	// Given any username of 1 to 50 non-space characters and any password of 8 to 72 bytes
