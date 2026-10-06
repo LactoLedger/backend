@@ -8,6 +8,7 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.CallerScope.AggregateScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.CallerScope.FarmerScope;
+import lk.lactoledger.common.Page;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
