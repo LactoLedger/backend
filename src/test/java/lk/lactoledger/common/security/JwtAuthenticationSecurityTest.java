@@ -55,7 +55,8 @@ import jakarta.servlet.Filter;
 @Import({ SecurityConfig.class, AuthConfig.class, GlobalExceptionHandler.class, ProbeCounter.class,
 		ProbeService.class })
 @TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
-		"lactoledger.jwt.secret=" + JwtTestTokens.SECRET, "lactoledger.jwt.expiry-minutes=60" })
+		"lactoledger.jwt.secret=" + JwtTestTokens.SECRET, "lactoledger.jwt.expiry-minutes=60",
+		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" })
 @ExtendWith(OutputCaptureExtension.class)
 class JwtAuthenticationSecurityTest {
 
