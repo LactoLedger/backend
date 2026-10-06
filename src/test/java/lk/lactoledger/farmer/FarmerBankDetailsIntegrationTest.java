@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Bank details, Bank-Disbursement eligibility and the phone-type update on a real MySQL 8.4 (REQ-FUNC-FARMCC.3, .4).
  * Tokens come from the REAL login endpoints. @Transactional: every test rolls back. All values are fake.
  * Seed: Centers X and Y; Admin and Staff at X, Admin at Y; one Portal Farmer; one Aggregator.
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-03, TC-BB-FARMCC-04.
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -162,7 +163,7 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 		runAs(new AuthenticatedPrincipal("s1", Role.COLLECTION_CENTER_STAFF, centerX, null));
 	}
 
-	// ---- FARMCC.3 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.3 / TC-BB-FARMCC-03 -----------------------------------------------------------------------------------------
 
 	// Given a Farmer of Center X with no bank details
 	// When eligibility is asked, bank details are added, and eligibility is asked again
@@ -295,7 +296,7 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(repository.findBankEligibility(new FarmerScope(farmerId), farmerId)).contains(false);
 	}
 
-	// ---- FARMCC.4 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.4 / TC-BB-FARMCC-04 -----------------------------------------------------------------------------------------
 
 	// Given a FEATURE_PHONE Farmer
 	// When the phone type is changed to SMARTPHONE, then back, then to the same value
