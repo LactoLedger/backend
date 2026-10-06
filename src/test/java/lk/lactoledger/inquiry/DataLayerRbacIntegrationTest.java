@@ -106,8 +106,8 @@ class DataLayerRbacIntegrationTest extends AbstractMySqlIntegrationTest {
 		db.staffWithLogin(centerY, unique("sy-"), "STAFF", hash);
 		mobileA = mobile();
 		mobileB = mobile();
-		farmerA = db.farmerWithPortal(mobileA, "SMARTPHONE", hash);
-		farmerB = db.farmerWithPortal(mobileB, "SMARTPHONE", hash);
+		farmerA = db.farmerWithPortal(centerX, mobileA, "SMARTPHONE", hash);
+		farmerB = db.farmerWithPortal(centerY, mobileB, "SMARTPHONE", hash);
 		aggregator = unique("agg-");
 		db.aggregatorOfficialWithHash(aggregator, hash);
 		ia1 = db.inquiryAt(farmerA, centerX, LocalDateTime.of(2026, 10, 1, 8, 0));
