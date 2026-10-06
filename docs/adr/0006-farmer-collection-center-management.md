@@ -1,0 +1,98 @@
+# ADR-0006: Farmer & Collection Center Management decisions (SRS §3.2, Appendix B.1–B.3)
+
+- **Status:** **Accepted — D1 to D8 below. TBD-21 is resolved by D1. TBD-16, TBD-18, TBD-07, TBD-08 and TBD-13 stay open in SRS Appendix G; D2, D3, D4 and D5 record the assumption made for each.**
+- **Date:** 2026-10-07
+- **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
+
+## Context
+
+- Component 2 (REQ-FUNC-FARMCC.1 to .8) is the first component with real write endpoints behind the authorization model
+  of ADR-0002 to ADR-0005. Nine tables already exist (Flyway V1 to V9); the Farmer, Collection_Center and
+  Collection_Center_Staff tables need no new columns except the one decided in D1 and the width change in D3.
+- ADR-0005 G3 says every repository method takes a `CallerScope` and the scope decides the SQL. For a Collection
+  Center caller that means `collection_center_id = :scopeId`. The `farmer` table has no such column (TBD-21), so a
+  Farmer could not be scoped, and an Admin could not register a Farmer "at" a center.
+- SRS §4.3.3 has no endpoint table for Component 2. The paths in D8 are taken from the task description.
+- The `intake` package is empty. The consent gate can therefore only be built as a check that Epic 5 will call, plus a
+  test that proves it.
+
+## Decisions
+
+**D1. Farmer to Collection Center link (resolves TBD-21).** Add `farmer.collection_center_id VARCHAR(36) NOT NULL`,
+`FK -> collection_center(collection_center_id)`, with `INDEX idx_farmer_collection_center (collection_center_id)`, in
+migration `V10`. The value is the registering Admin's own center, taken from the token, never from the request body.
+`knowledge_base.md` §2 (Farmer) gains "registered Collection Center" and SRS Appendix B.1 gains the column, so
+REQ-FUNC-FARMCC.8 is respected (the attribute is added to the knowledge base first). Backfill risk: none before the
+pilot (the table is empty), same reasoning as V8. A Farmer is registered to exactly one center.
+
+**D2. First Collection Center and first Admin (TBD-18 stays open).** Assumption: no public route creates the first
+Admin. An environment-driven, idempotent bootstrap runner (built in Prompt 3) creates one Collection Center and one
+first Admin when its variables are set, and does nothing otherwise. `POST /api/v1/collection-centers` is limited to a
+Collection Center Admin through the Admin-only seam (D5); Aggregator Management stays read-only (ADR-0005 G7); no
+SuperAdmin exists (REQ-FUNC-AUTH.7). Marked as an assumption in code and in Appendix G.
+
+**D3. Bank account number protection (TBD-16 stays open).** Assumption: application-layer AES-256-GCM behind one
+interface, `BankAccountProtector`, which is the only place that encrypts or decrypts. Key from an environment variable
+(`BANK_ACCOUNT_ENCRYPTION_KEY`, 32 bytes, base64), random 12-byte IV per value, stored as text with a version prefix so
+the scheme can change later. The column is widened from `VARCHAR(50)` in a later migration (Prompt 2), and Appendix B.1
+is updated then. The API never returns the full number (last four digits only), and it is never logged. Still open:
+plaintext length and format validation, key rotation.
+
+**D4. Data access for Component 2 (TBD-13, second half).** Spring `JdbcClient` with named, parameterized SQL, the same
+pattern as `InquiryRepository`. No JPA. TBD-13 stays open for the remaining components, as in ADR-0002 D5.
+
+**D5. Staff-account creation is Admin-only (partly decides TBD-07).** One entry is added to the `AdminOnlyActions`
+seam for creating a Collection Center Staff/Admin account, and one entry for creating a Collection Center, enforced
+through a new `@RequiresCollectionCenterAdmin` annotation (Prompt 3). Every other Component 2 action stays open to
+Staff and Admin with identical permissions, as TBD-07 already assumes (Farmer registration, consent, bank details,
+phone type). TBD-07 stays open for everything else.
+
+**D6. Consent capture (REQ-FUNC-FARMCC.2, REQ-FUNC-PDPA.2).**
+- A separate call, `POST /api/v1/farmers/{farmerId}/consent`, records consent. Registration itself creates the Farmer
+  with `consent_signature_captured = false` and `consent_timestamp = NULL`.
+- The timestamp comes from a server-side `Clock`, never from the client, so the log cannot be back-dated.
+- First writer wins: the update is conditional on `consent_signature_captured = FALSE`. A second call changes nothing and
+  returns the original timestamp. This is also safe under two concurrent calls.
+- "Registration complete" means `consent_signature_captured = TRUE` and `consent_timestamp IS NOT NULL`.
+- Intake gate: `FarmerCCService` exposes a check that throws a 404 with `"Farmer not found or registration incomplete"`
+  (SRS §4.3.4) when the Farmer does not exist, belongs to another center, or has no consent. The three cases are
+  indistinguishable. Epic 5 must call it.
+
+**D7. Error contract.**
+- Missing or blank mobile number: 400 with the exact text `Registered mobile number is required`
+  (REQ-FUNC-FARMCC.7), inside the four-field envelope chosen in ADR-0002 D1 (the requirement's two-field example is
+  read as shorthand). Checked in the service, not by bean validation, because bean validation maps to the generic
+  "Invalid request".
+- Duplicate mobile number: 409. This tells a caller that the number exists in the system, possibly at another center.
+  Accepted, because the unique index is global (Appendix B.1); recorded as a known minor disclosure.
+- No mobile number format rule is added: the SRS defines none (REQ-FUNC-FARMCC.8 spirit). Only "required, at most 20
+  characters, unique".
+- Other malformed input stays the generic 400 "Invalid request".
+
+**D8. Endpoint paths (to be added to SRS §4.3.3 in Prompt 4).**
+
+| Method | Path | Caller | Requirement |
+|---|---|---|---|
+| POST | `/api/v1/farmers` | Collection Center Staff/Admin | FARMCC.1, .7 |
+| POST | `/api/v1/farmers/{farmerId}/consent` | Collection Center Staff/Admin | FARMCC.2 |
+| PUT | `/api/v1/farmers/{farmerId}/bank-details` | Collection Center Staff/Admin | FARMCC.3 |
+| PATCH | `/api/v1/farmers/{farmerId}/phone-type` | Collection Center Staff/Admin | FARMCC.4 |
+| POST | `/api/v1/collection-centers` | Collection Center Admin | FARMCC.5 |
+| POST | `/api/v1/collection-centers/{id}/staff` | Collection Center Admin, own center only | FARMCC.6 |
+
+All return the Standard Response Envelope. A caller outside the center gets the generic 404 (ADR-0005 G5).
+
+## What stays open
+
+- **TBD-16** plaintext length/format and key rotation; **TBD-18** how the first Admin really gets provisioned in
+  production; **TBD-07** the Staff/Admin split beyond D5; **TBD-08** single affiliation is enforced as the adopted default;
+  **TBD-13** data access for later components; **TBD-20** Farmer Portal credential issuance (not touched here: phone type
+  only changes eligibility, REQ-FUNC-FARMCC.4).
+- Mobile number format validation and normalization (not specified in the SRS).
+
+## Consequences
+
+- Migration `V10`, then a second one for D3. `SchemaMatchesAppendixBTest`, `DbFixtures` and every test that inserts a
+  `farmer` row must be updated for the new NOT NULL column.
+- Documents to update: `knowledge_base.md` §2, SRS Appendix B.1, Appendix G (TBD-21, TBD-16, TBD-18, TBD-07, TBD-13
+  notes), SRS §4.3.3 (D8 table), Appendix F traceability, OpenAPI.

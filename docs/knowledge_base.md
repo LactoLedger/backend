@@ -162,7 +162,8 @@ tell me directly and I will build a distinct refund feature instead.
 ## 2. Core Entities & Data Structures
 
 - **Entity Name:** Farmer
-  - **Core Attributes:** Unique Farmer ID, registered mobile number, phone type
+  - **Core Attributes:** Unique Farmer ID, registered Collection Center
+    (Collection Center ID), registered mobile number, phone type
     (feature phone / smartphone — determines Farmer Portal eligibility, not
     receipt eligibility, since all Farmers get SMS Receipts), consent record
     (signature + timestamp), cumulative Ledger balance, optional bank account
