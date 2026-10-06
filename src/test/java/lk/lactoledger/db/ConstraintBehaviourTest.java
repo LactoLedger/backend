@@ -42,7 +42,7 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 		assertAllTablesEmpty();
 		db = new DbFixtures(jdbcTemplate);
 		center = db.center();
-		farmer = db.farmer();
+		farmer = db.farmer(center);
 	}
 
 	// ---- helpers ------------------------------------------------------------------------------------------
@@ -160,8 +160,8 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 	// Then 0.00 is accepted and -0.01 is rejected by the CHECK (B.1)
 	@Test
 	void reqNfScal62_givenFarmer_whenLedgerBalanceBoundary_thenZeroAcceptedNegativeRejected() {
-		assertThat(db.farmerWithBalance("0.00")).isNotNull();
-		assertRejected(() -> db.farmerWithBalance("-0.01"), CHECK_VIOLATED);
+		assertThat(db.farmerWithBalance(center, "0.00")).isNotNull();
+		assertRejected(() -> db.farmerWithBalance(center, "-0.01"), CHECK_VIOLATED);
 	}
 
 	// Given a Farmer with a mobile_number
@@ -169,9 +169,23 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 	// Then it is rejected as a duplicate (B.1), while a different number is accepted
 	@Test
 	void reqNfScal62_givenFarmerMobileNumber_whenDuplicateInserted_thenRejected() {
-		db.farmerWithMobile("0771111111");
-		assertRejected(() -> db.farmerWithMobile("0771111111"), DUPLICATE_ENTRY);
-		assertThat(db.farmerWithMobile("0772222222")).isNotNull();
+		db.farmerWithMobile(center, "0771111111");
+		assertRejected(() -> db.farmerWithMobile(center, "0771111111"), DUPLICATE_ENTRY);
+		assertThat(db.farmerWithMobile(center, "0772222222")).isNotNull();
+	}
+
+	// Given a Farmer registered at a Collection Center (B.1, ADR-0006 D1)
+	// When a Farmer is inserted with an unknown or missing collection_center_id
+	// Then the unknown id is rejected by the FK and the missing id by NOT NULL, and the owning center cannot be deleted
+	@Test
+	void reqFuncFarmcc1_givenFarmerCenterLink_whenUnknownOrMissingCenter_thenRejected() {
+		assertRejected(() -> db.farmer(DbFixtures.id()), FK_PARENT_ROW_MISSING);
+		assertRejected(() -> jdbcTemplate.update(
+				"INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type) "
+						+ "VALUES (?, NULL, 'M-null-center', 'FEATURE_PHONE')", DbFixtures.id()),
+				COLUMN_CANNOT_BE_NULL);
+		assertRejected(() -> jdbcTemplate.update("DELETE FROM collection_center WHERE collection_center_id = ?",
+				center), FK_PARENT_ROW_EXISTS);
 	}
 
 	// ---- B.4 ----------------------------------------------------------------------------------------------
@@ -300,7 +314,7 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 		intakeOfFarmer();
 		assertRejected(() -> jdbcTemplate.update("DELETE FROM farmer WHERE farmer_id = ?", farmer),
 				FK_PARENT_ROW_EXISTS);
-		assertThat(jdbcTemplate.update("DELETE FROM farmer WHERE farmer_id = ?", db.farmer())).isEqualTo(1);
+		assertThat(jdbcTemplate.update("DELETE FROM farmer WHERE farmer_id = ?", db.farmer(center))).isEqualTo(1);
 	}
 
 	// Given a Collection Center with staff and one without
