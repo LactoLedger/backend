@@ -1,5 +1,6 @@
 package lk.lactoledger.farmer;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -9,6 +10,7 @@ import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.InvalidRequestException;
 import lk.lactoledger.common.ResourceNotFoundException;
+import lk.lactoledger.common.security.BankAccountProtector;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,13 +24,25 @@ public class FarmerCCService {
 
 	static final int MAX_MOBILE_NUMBER = 20;
 	static final int MAX_CONTACT_DETAILS = 255;
+	static final int MAX_BANK_NAME = 100;
+	static final int MAX_ACCOUNT_NUMBER = 50;
+	static final int MAX_HOLDER_NAME = 100;
+	/**
+	 * VARCHAR(255) holds "v1:" + base64(iv || ciphertext || tag) only up to 150 plaintext bytes; 50 characters can need
+	 * 200 bytes in UTF-8, so the byte size is bounded as well (TBD-16: the plaintext rules are otherwise open).
+	 */
+	static final int MAX_ACCOUNT_NUMBER_BYTES = 150;
+	static final int MASK_MIN_LENGTH = 8;
+	static final int VISIBLE_TAIL = 4;
 
 	private final FarmerRepository repository;
 	private final Clock clock;
+	private final BankAccountProtector protector;
 
-	public FarmerCCService(FarmerRepository repository, Clock clock) {
+	public FarmerCCService(FarmerRepository repository, Clock clock, BankAccountProtector protector) {
 		this.repository = repository;
 		this.clock = clock;
+		this.protector = protector;
 	}
 
 	/**
@@ -86,6 +100,91 @@ public class FarmerCCService {
 		Farmer farmer = repository.findById(scope, farmerId).filter(Farmer::registrationComplete)
 				.orElseThrow(FarmerNotRegisteredException::new);
 		return new RegisteredFarmer(farmer.farmerId(), farmer.collectionCenterId(), farmer.mobileNumber());
+	}
+
+	/**
+	 * Adds or replaces the bank details of a Farmer of the caller's center (REQ-FUNC-FARMCC.3). All three values are
+	 * stripped and required; the account number is encrypted before it reaches the repository. Replacing is atomic;
+	 * removing is not offered. Not gated on consent (open question for the project owner, ADR-0006 D3 addendum).
+	 *
+	 * @throws InvalidRequestException when a value is null, blank or too long
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional
+	public BankDetailsView addBankDetails(CallerScope scope, String farmerId, String bankName, String accountNumber,
+			String accountHolderName) {
+		String bank = requiredText(bankName, MAX_BANK_NAME);
+		String account = requiredText(accountNumber, MAX_ACCOUNT_NUMBER);
+		String holder = requiredText(accountHolderName, MAX_HOLDER_NAME);
+		// No format rule for the account number: the SRS defines none (TBD-16).
+		if (account.getBytes(StandardCharsets.UTF_8).length > MAX_ACCOUNT_NUMBER_BYTES) {
+			throw new InvalidRequestException();
+		}
+		String stored = protector.protect(farmerId, account);
+		if (repository.updateBankDetails(scope, farmerId, bank, stored, holder) == 0) {
+			throw new ResourceNotFoundException();
+		}
+		return new BankDetailsView(farmerId, bank, mask(account), holder, true);
+	}
+
+	/**
+	 * True only when bank account details are on file (Rule 5). A Farmer without them is eligible for Cash
+	 * Disbursement only. Consumed by the Disbursement module (REQ-FUNC-DISB.2, Epic 8).
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public boolean isBankEligible(CallerScope scope, String farmerId) {
+		return repository.findBankEligibility(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/**
+	 * Changes the phone type (REQ-FUNC-FARMCC.4). Setting the same value is a successful no-op. Changing it never
+	 * affects SMS Receipt eligibility (Rule 4) and neither issues nor clears Farmer Portal credentials (TBD-20 open).
+	 *
+	 * @throws InvalidRequestException when newType is null
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional
+	public PhoneTypeView updatePhoneType(CallerScope scope, String farmerId, PhoneType newType) {
+		if (newType == null) {
+			throw new InvalidRequestException();
+		}
+		// Zero rows means missing or out of scope when the driver counts matched rows; if it were configured to count
+		// changed rows, a same-value update would also be 0, so the re-read keeps that case from becoming a 404.
+		if (repository.updatePhoneType(scope, farmerId, newType) == 0 && repository.findById(scope, farmerId).isEmpty()) {
+			throw new ResourceNotFoundException();
+		}
+		return new PhoneTypeView(farmerId, newType, newType == PhoneType.SMARTPHONE);
+	}
+
+	/**
+	 * Assumption, ADR-0006 D3 addendum: the last four characters when the number has at least eight, otherwise
+	 * nothing of it. The fixed-width prefix does not reveal the length.
+	 */
+	static String mask(String accountNumber) {
+		int length = accountNumber.codePointCount(0, accountNumber.length());
+		if (length < MASK_MIN_LENGTH) {
+			return "****";
+		}
+		return "****" + accountNumber.substring(accountNumber.offsetByCodePoints(0, length - VISIBLE_TAIL));
+	}
+
+	private static String requiredText(String value, int max) {
+		if (value == null || value.isBlank()) {
+			throw new InvalidRequestException();
+		}
+		String stripped = value.strip();
+		if (tooLong(stripped, max)) {
+			throw new InvalidRequestException();
+		}
+		return stripped;
 	}
 
 	private static boolean tooLong(String value, int max) {
