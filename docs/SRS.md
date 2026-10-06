@@ -2163,9 +2163,9 @@ _[Wireframe image placeholder]_
 | `REQ-NF-SAFE-2.3`    | Reject Disbursement driving balance negative                        | —           | Y.G.P.C. Thilakarathna | `TC-SAFE-03`                         | Not Started |
 | `REQ-NF-SEC-3.1`     | AES-256 at rest, all PII/financial data                             | —           | Y.G.P.C. Thilakarathna | `TC-SEC-01`                          | Not Started |
 | `REQ-NF-SEC-3.2`     | HTTPS/TLS in transit                                                | —           | Y.G.P.C. Thilakarathna | `TC-SEC-02`                          | Not Started |
-| `REQ-NF-SEC-3.3`     | JWT validation, 401/403 handling                                    | —           | Y.G.P.C. Thilakarathna | `TC-SEC-03`                          | Not Started |
-| `REQ-NF-SEC-3.4`     | Secrets in environment variables only                               | —           | Y.G.P.C. Thilakarathna | `TC-SEC-04`                          | Not Started |
-| `REQ-NF-SEC-3.5`     | CORS whitelist enforcement                                          | —           | Y.G.P.C. Thilakarathna | `TC-SEC-05`                          | Not Started |
+| `REQ-NF-SEC-3.3`     | JWT validation, 401/403 handling                                    | —           | Y.G.P.C. Thilakarathna | `TC-SEC-03`                          | In Progress |
+| `REQ-NF-SEC-3.4`     | Secrets in environment variables only                               | —           | Y.G.P.C. Thilakarathna | `TC-SEC-04`                          | In Progress |
+| `REQ-NF-SEC-3.5`     | CORS whitelist enforcement                                          | —           | Y.G.P.C. Thilakarathna | `TC-SEC-05`                          | In Progress |
 | `REQ-NF-SEC-3.6`     | 21-day DSR window auditability                                      | —           | Y.G.P.C. Thilakarathna | `TC-SEC-06`                          | Not Started |
 | `REQ-NF-USAB-4.1`    | Tablet/smartphone rendering, touch targets                          | —           | Y.G.P.C. Thilakarathna | `TC-USAB-01`                         | Not Started |
 | `REQ-NF-USAB-4.2`    | Inline validation feedback                                          | —           | Y.G.P.C. Thilakarathna | `TC-USAB-02`                         | Not Started |
