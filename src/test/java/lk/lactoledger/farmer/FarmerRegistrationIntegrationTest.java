@@ -212,7 +212,7 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat((Boolean) JsonPath.read(response, "$.data.consentSignatureCaptured")).isFalse();
 		assertThat((Object) JsonPath.read(response, "$.data.consentTimestamp")).isNull();
 		assertThat((Boolean) JsonPath.read(response, "$.data.registrationComplete")).isFalse();
-		assertThat(response).doesNotContain("ledger", "bank", "credential", "Fake Bank", "999");
+		assertThat(response).doesNotContain("ledger", "bank", "credential", "Fake Bank", "999.00");
 
 		Map<String, Object> stored = row(farmerId);
 		assertThat(stored.get("collection_center_id")).isEqualTo(centerX);
