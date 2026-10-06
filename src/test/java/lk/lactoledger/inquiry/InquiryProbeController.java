@@ -8,6 +8,7 @@ import lk.lactoledger.auth.RequiresAggregatorManagement;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.auth.RequiresIndividualRecordAccess;
 import lk.lactoledger.common.ApiResponse;
+import lk.lactoledger.common.Page;
 import lk.lactoledger.common.security.CurrentCaller;
 import lk.lactoledger.common.security.ProbeCounter;
 
