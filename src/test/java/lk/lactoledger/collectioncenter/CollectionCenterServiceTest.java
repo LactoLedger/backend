@@ -62,7 +62,7 @@ class CollectionCenterServiceTest {
 		centers = mock(CollectionCenterRepository.class);
 		staffAccounts = mock(StaffAccountRepository.class);
 		encoder = new RecordingEncoder();
-		service = new CollectionCenterService(centers, staffAccounts, encoder);
+		service = new CollectionCenterService(centers, staffAccounts, mock(StaffDirectoryRepository.class), encoder);
 		when(staffAccounts.insert(any(), any())).thenReturn("staff-1");
 	}
 
