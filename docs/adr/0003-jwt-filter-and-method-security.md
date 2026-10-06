@@ -64,7 +64,7 @@ request method and path only; no headers, body or parameters.
 - Every new endpoint needs an explicit `@Requires...` annotation or a conscious whitelist entry; the build fails otherwise.
 - `AccessDeniedHandler` is now reachable only for URL-level rules (none exist yet); method-security denials inside
   controllers are answered by the advice. Both produce the same 403 body.
-- Exceptions without a specific handler (for example an unsupported media type) currently fall to the generic 500.
+- Spring's own request errors (415, 406, missing or mistyped parameters, `ResponseStatusException`) keep their status with a fixed generic message; only unexpected failures are logged as errors, and the log carries class names and stack frames but never exception messages (ADR-0004, H1 and H2).
 
 ## Confirmation
 

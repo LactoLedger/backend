@@ -1129,6 +1129,8 @@ _Note: A `CONFIRMED` Disbursement's core fields (`farmer_id`, `amount`, `method`
 | `created_at`    | `DATETIME`     | `DEFAULT CURRENT_TIMESTAMP`                | Session creation timestamp.                                                                                                                                        |
 | `expires_at`    | `DATETIME`     | `NOT NULL`                                 | Session expiry. `[TBD — see Appendix G: exact expiry duration not specified in knowledge_base.md, consistent with the JWT-expiry TBD flagged in REQ-FUNC-AUTH.1.]` |
 
+> **Clarification (no schema change):** `session_token` stores the lowercase hex SHA-256 fingerprint of the issued JWT (64 characters), never the raw token. A row is written on each successful Farmer Portal login as an audit record; request authentication does not read it, so the application tier stays stateless (REQ-NF-SCAL-6.1). See docs/adr/0004-login-endpoints.md (F7).
+
 **Indexes:**
 
 - `PRIMARY KEY (session_id)`
@@ -2083,10 +2085,10 @@ _[Wireframe image placeholder]_
 
 | Req. ID              | Requirement Name                                                    | Component   | Responsible Member     | Test Case ID(s)                      | Status      |
 | -------------------- | ------------------------------------------------------------------- | ----------- | ---------------------- | ------------------------------------ | ----------- |
-| `REQ-FUNC-AUTH.1`    | Collection Center Staff/Admin JWT authentication                    | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-01`                      | Not Started |
-| `REQ-FUNC-AUTH.2`    | Farmer Portal Session authentication (smartphone-only)              | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-02`                      | Not Started |
+| `REQ-FUNC-AUTH.1`    | Collection Center Staff/Admin JWT authentication                    | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-01`                      | In Progress |
+| `REQ-FUNC-AUTH.2`    | Farmer Portal Session authentication (smartphone-only)              | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-02`                      | In Progress |
 | `REQ-FUNC-AUTH.3`    | RBAC — Collection Center Admin scope isolation                      | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-03`, `TC-WB-AUTH-01`     | Not Started |
-| `REQ-FUNC-AUTH.4`    | Aggregator Management read-only, macro-scope authentication         | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-04`                      | Not Started |
+| `REQ-FUNC-AUTH.4`    | Aggregator Management read-only, macro-scope authentication         | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-04`                      | In Progress |
 | `REQ-FUNC-AUTH.5`    | JWT expiry/malformed-token rejection (401)                          | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-05`                      | In Progress |
 | `REQ-FUNC-AUTH.6`    | Role/action authorization rejection (403)                           | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-06`                      | In Progress |
 | `REQ-FUNC-AUTH.7`    | No generic/undefined role exposure                                  | Component 1 | Y.G.P.C. Thilakarathna | `TC-WB-AUTH-02`                      | Not Started |
