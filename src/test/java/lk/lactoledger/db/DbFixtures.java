@@ -154,4 +154,13 @@ public final class DbFixtures {
 				+ "VALUES (?, ?, ?, ?)", id, mobile, phoneType, portalHash);
 		return id;
 	}
+
+	/** Inquiry with a chosen submission time, so ordering is deterministic. */
+	public String inquiryAt(String farmerId, String centerId, LocalDateTime submitted) {
+		String id = id();
+		jdbc.update("INSERT INTO inquiry (inquiry_id, farmer_id, collection_center_id, inquiry_text, "
+				+ "submission_timestamp, status) VALUES (?, ?, ?, 'Private test inquiry text', ?, 'OPEN')",
+				id, farmerId, centerId, submitted);
+		return id;
+	}
 }
