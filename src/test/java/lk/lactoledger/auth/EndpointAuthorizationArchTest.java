@@ -25,8 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
  */
 class EndpointAuthorizationArchTest {
 
-	/** Controllers that are open to everyone or to every role by design. Prompt 3 adds AuthController. */
-	static final Set<String> WHITELIST = Set.of("HealthController");
+	/** Controllers that are open to everyone or to every role by design. */
+	static final Set<String> WHITELIST = Set.of("HealthController", "AuthController");
 
 	/** Abstract, so component scanning never registers them; skipped by the real rule. */
 	@RestController
@@ -42,14 +42,49 @@ class EndpointAuthorizationArchTest {
 		abstract String closed();
 	}
 
-	/** Endpoint methods (any Spring mapping annotation) without @PreAuthorize, direct or meta, outside the whitelist. */
+	@RestController
+	abstract static class PermitAllFixture {
+		@GetMapping("/fixture")
+		@PreAuthorize("permitAll()")
+		abstract String open();
+	}
+
+	@RestController
+	@RequiresFarmer
+	abstract static class ClassGuardedFixture {
+		@GetMapping("/fixture")
+		abstract String closed();
+	}
+
+	/**
+	 * Endpoint methods (any Spring mapping annotation) that are not guarded outside the whitelist. A method is
+	 * guarded by @PreAuthorize or a @Requires... annotation on the method or its class, and a direct @PreAuthorize
+	 * whose value is permitAll() does not count.
+	 */
 	static List<String> unguardedEndpoints(JavaClasses classes, Set<String> whitelist) {
 		return classes.stream().filter(c -> c.isAnnotatedWith(RestController.class))
 				.filter(c -> !whitelist.contains(c.getSimpleName()))
 				.flatMap(c -> c.getMethods().stream())
 				.filter(m -> m.isMetaAnnotatedWith(RequestMapping.class))
-				.filter(m -> !m.isMetaAnnotatedWith(PreAuthorize.class))
+				.filter(m -> !isGuarded(m))
 				.map(m -> m.getOwner().getSimpleName() + "." + m.getName()).toList();
+	}
+
+	private static boolean isGuarded(JavaMethod method) {
+		boolean present = method.isMetaAnnotatedWith(PreAuthorize.class)
+				|| method.getOwner().isMetaAnnotatedWith(PreAuthorize.class);
+		return present && !directValue(method).contains("permitAll");
+	}
+
+	/** Expression of a direct @PreAuthorize on the method, else on its class, else empty. */
+	private static String directValue(JavaMethod method) {
+		if (method.isAnnotatedWith(PreAuthorize.class)) {
+			return String.valueOf(method.getAnnotationOfType(PreAuthorize.class).value());
+		}
+		if (method.getOwner().isAnnotatedWith(PreAuthorize.class)) {
+			return String.valueOf(method.getOwner().getAnnotationOfType(PreAuthorize.class).value());
+		}
+		return "";
 	}
 
 	private static JavaClasses project() {
@@ -58,14 +93,16 @@ class EndpointAuthorizationArchTest {
 						(JavaClass c) -> !c.getName().startsWith(EndpointAuthorizationArchTest.class.getName() + "$")));
 	}
 
-	// Given a controller with an unguarded mapping and one with @RequiresFarmer
+	// Given controllers that are unguarded, guarded, permitAll-guarded and class-guarded
 	// When the rule is applied
-	// Then only the unguarded one is reported, and the whitelist silences it (the rule can fail)
+	// Then the unguarded and permitAll ones are reported, the others are not, and the whitelist silences them
 	@Test
-	void reqFuncAuth6_givenFixtureControllers_whenRuleApplied_thenOnlyTheUnguardedOneIsReported() {
-		JavaClasses fixtures = new ClassFileImporter().importClasses(UnguardedFixture.class, GuardedFixture.class);
-		assertThat(unguardedEndpoints(fixtures, Set.of())).containsExactly("UnguardedFixture.open");
-		assertThat(unguardedEndpoints(fixtures, Set.of("UnguardedFixture"))).isEmpty();
+	void reqFuncAuth6_givenFixtureControllers_whenRuleApplied_thenOnlyUnguardedAndPermitAllAreReported() {
+		JavaClasses fixtures = new ClassFileImporter().importClasses(UnguardedFixture.class, GuardedFixture.class,
+				PermitAllFixture.class, ClassGuardedFixture.class);
+		assertThat(unguardedEndpoints(fixtures, Set.of())).containsExactlyInAnyOrder("UnguardedFixture.open",
+				"PermitAllFixture.open");
+		assertThat(unguardedEndpoints(fixtures, Set.of("UnguardedFixture", "PermitAllFixture"))).isEmpty();
 	}
 
 	// Given every @RestController under lk.lactoledger (main and test)
