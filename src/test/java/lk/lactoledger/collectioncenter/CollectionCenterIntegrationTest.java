@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * from the REAL login endpoints, including the one of the account created in the test. @Transactional: every test
  * rolls back. All values are fake. Seed: Centers X and Y; Admin and Staff at X, Admin at Y; one Portal Farmer; one
  * Aggregator Management official.
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-05, TC-BB-FARMCC-06.
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -130,7 +131,7 @@ class CollectionCenterIntegrationTest extends AbstractMySqlIntegrationTest {
 		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
 	}
 
-	// ---- FARMCC.5 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.5 / TC-BB-FARMCC-05 -----------------------------------------------------------------------------------------
 
 	// Given an Admin of Center X
 	// When creating a Collection Center, twice with the same name
@@ -188,7 +189,7 @@ class CollectionCenterIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(count("collection_center")).isEqualTo(before);
 	}
 
-	// ---- FARMCC.6 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.6 / TC-BB-FARMCC-06 -----------------------------------------------------------------------------------------
 
 	// Given an Admin of Center X
 	// When creating an account whose body also carries Center Y as collectionCenterId
