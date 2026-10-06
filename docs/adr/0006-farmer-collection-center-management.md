@@ -12,7 +12,7 @@
 - ADR-0005 G3 says every repository method takes a `CallerScope` and the scope decides the SQL. For a Collection
   Center caller that means `collection_center_id = :scopeId`. The `farmer` table has no such column (TBD-21), so a
   Farmer could not be scoped, and an Admin could not register a Farmer "at" a center.
-- SRS §4.3.3 has no endpoint table for Component 2. The paths in D8 are taken from the task description.
+- SRS §4.3.4 has no endpoint table for Component 2. The paths in D8 are taken from the task description.
 - The `intake` package is empty. The consent gate can therefore only be built as a check that Epic 5 will call, plus a
   test that proves it.
 
@@ -69,7 +69,7 @@ phone type). TBD-07 stays open for everything else.
   characters, unique".
 - Other malformed input stays the generic 400 "Invalid request".
 
-**D8. Endpoint paths (to be added to SRS §4.3.3 in Prompt 4).**
+**D8. Endpoint paths (documented in SRS §4.3.4 in Prompt 4).**
 
 | Method | Path | Caller | Requirement |
 |---|---|---|---|
@@ -95,7 +95,7 @@ All return the Standard Response Envelope. A caller outside the center gets the 
 - Migration `V10`, then a second one for D3. `SchemaMatchesAppendixBTest`, `DbFixtures` and every test that inserts a
   `farmer` row must be updated for the new NOT NULL column.
 - Documents to update: `knowledge_base.md` §2, SRS Appendix B.1, Appendix G (TBD-21, TBD-16, TBD-18, TBD-07, TBD-13
-  notes), SRS §4.3.3 (D8 table), Appendix F traceability, OpenAPI.
+  notes), SRS §4.3.4 (D8 table; §4.3.3 is the database interface), Appendix F traceability, OpenAPI.
 
 ## Addendum (Prompt 2): bank details and phone type
 
@@ -137,3 +137,23 @@ Settled while building REQ-FUNC-FARMCC.5 and .6. TBD-07, TBD-08 and TBD-18 stay 
   `VARCHAR(255)`), not a format rule.
 - **(i) Duplicate names.** Collection Center names may repeat, because Appendix B.2 has no unique constraint.
 - **(j) Scope.** "Collection Center CRUD" in the epic goal exceeds the listed requirements. Only creation is built.
+
+## Addendum 3 (Prompt 4): first-Admin bootstrap runner
+
+Settles how the first Admin exists (TBD-18 stays open: this is the adopted assumption).
+
+- **(a) Pre-hashed password.** The runner takes `BOOTSTRAP_ADMIN_PASSWORD_HASH`, a BCrypt value, never a plaintext
+  password, so no plaintext is ever stored in configuration. This changes the wording of D2.
+- **(b) One center per run.** It finds or creates a Collection Center by name and region and creates that center's
+  first Admin. A second center needs a second run with different variables.
+- **(c) Enabled by configuration.** Disabled when all four variables are empty. Partly set or invalid values stop
+  startup with a message naming the variables, never their values.
+- **(d) Safe re-runs.** Two or more centers with the same name and region stop startup. An existing admin username
+  changes nothing and logs a warning.
+- **(e) Pre-authentication repositories.** `BootstrapCenterRepository` and `BootstrapAdminRepository` take no
+  `CallerScope`: they run before any caller exists. This is a new exception to ADR-0005 G3, used only by
+  `FirstAdminBootstrap` and enforced by an arch test. `BootstrapAdminRepository` is a second INSERT-only writer of
+  `credentials_hash`.
+- **(f) Advisory lock.** A MySQL advisory lock serializes concurrent instances.
+- **(g) Known gap.** No password change or reset exists for Staff/Admin accounts (TBD-23). It must be solved before
+  pilot go-live.

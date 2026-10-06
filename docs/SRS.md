@@ -692,6 +692,135 @@ The Application Tier shall communicate with the MySQL Data Tier exclusively via 
 
 ---
 
+##### POST /api/v1/farmers — Request Payload
+
+_Description:_ Registers a new Farmer at the caller's own Collection Center with consent not yet captured and a Ledger balance of zero (REQ-FUNC-FARMCC.1, REQ-FUNC-FARMCC.7). The Collection Center comes only from the JWT; a `collectionCenterId` (or any other unknown field) in the body is ignored. Callable by Collection Center Staff and Admin alike (TBD-07).
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `mobileNumber` | `string` | required \| trimmed \| max: 20 characters \| unique | Registered mobile number. No format rule exists in this SRS. |
+| `phoneType` | `string` | required \| `FEATURE_PHONE` or `SMARTPHONE` | Decides Farmer Portal eligibility only, never SMS Receipt eligibility. |
+| `contactDetails` | `string` | optional \| trimmed \| max: 255 characters | Profile/contact details; a blank value is stored as `null`. |
+
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope. `data` is the Farmer: `farmerId`, `collectionCenterId`, `mobileNumber`, `phoneType`, `consentSignatureCaptured`, `consentTimestamp` (ISO-8601 UTC, `null` until consent) and `registrationComplete`. It never contains the ledger balance, bank details or credentials.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | Missing, `null`, empty or whitespace-only `mobileNumber` (REQ-FUNC-FARMCC.7) | `{ "success": false, "data": null, "error": "Registered mobile number is required", "meta": null }` |
+| `400 Bad Request` | Missing or unknown `phoneType`, `mobileNumber` longer than 20 or `contactDetails` longer than 255 characters, or an unreadable body | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `409 Conflict` | `mobileNumber` is already registered, at this or another Collection Center (the unique index is global; ADR-0006 D7) | `{ "success": false, "data": null, "error": "Mobile number already registered", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### POST /api/v1/farmers/:id/consent — No Request Body
+
+_Description:_ Digitally logs the physical-signature consent of a Farmer of the caller's own Collection Center, with a server-side UTC timestamp that a client cannot supply (REQ-FUNC-FARMCC.2, REQ-FUNC-PDPA.2). First call wins: a repeat call changes nothing and returns the original record. The Epic 5 Milk Intake endpoint must check this consent before creating a Milk Intake Record.
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope. `data` is the Farmer: `farmerId`, `collectionCenterId`, `mobileNumber`, `phoneType`, `consentSignatureCaptured`, `consentTimestamp` (ISO-8601 UTC, `null` until consent) and `registrationComplete`. It never contains the ledger balance, bank details or credentials.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `404 Not Found` | `:id` does not exist or belongs to another Collection Center (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### PUT /api/v1/farmers/:id/bank-details — Request Payload
+
+_Description:_ Adds bank account details to a Farmer of the caller's own Collection Center, or replaces all three values at once (REQ-FUNC-FARMCC.3). Details can be replaced but not removed. The account number is encrypted before it is stored (ADR-0006 D3, TBD-16 open); a Farmer with details on file becomes eligible for Bank Disbursement.
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `bankName` | `string` | required \| trimmed \| max: 100 characters | Name of the bank. |
+| `accountNumber` | `string` | required \| trimmed \| max: 50 characters and 150 UTF-8 bytes | Bank account number. No format rule exists in this SRS (TBD-16). |
+| `accountHolderName` | `string` | required \| trimmed \| max: 100 characters | Name of the account holder. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `farmerId`, `bankName`, `maskedAccountNumber` (only the last four characters when the number has at least 8 characters, otherwise fully masked), `accountHolderName` and `bankDisbursementEligible` (`true`). Responses never contain the full account number, the stored ciphertext or the ledger balance.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | Any field missing, `null`, blank or over its maximum, or an unreadable body; nothing is written | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` does not exist or belongs to another Collection Center (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### PATCH /api/v1/farmers/:id/phone-type — Request Payload
+
+_Description:_ Changes the phone type of a Farmer of the caller's own Collection Center (REQ-FUNC-FARMCC.4). Setting the current value is a successful no-op. It never affects SMS Receipt eligibility (Rule 4) and neither issues nor clears Farmer Portal credentials (TBD-20 open); an existing Portal token stays valid until it expires (TBD-06).
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `phoneType` | `string` | required \| `FEATURE_PHONE` or `SMARTPHONE` | The new phone type. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `farmerId`, `phoneType` and `farmerPortalEligible` (`true` only for `SMARTPHONE`).
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | Missing, `null` or unknown `phoneType`, or an unreadable body; nothing is written | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` does not exist or belongs to another Collection Center (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Staff or Admin (a Farmer or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### POST /api/v1/collection-centers — Request Payload
+
+_Description:_ Creates a Collection Center record with a system-generated ID, a name and a region, and nothing else (REQ-FUNC-FARMCC.5, REQ-FUNC-FARMCC.8). Collection Center Admin only (ADR-0006 D5). Duplicate names are allowed because Appendix B.2 has no unique constraint.
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `name` | `string` | required \| trimmed \| max: 150 characters | Center name. |
+| `region` | `string` | required \| trimmed \| max: 100 characters | Region of the island-wide network. |
+
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name` and `region`.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `name` or `region` missing, `null`, blank or over its maximum, or an unreadable body | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management are refused; ADR-0006 D5) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### POST /api/v1/collection-centers/:id/staff — Request Payload
+
+_Description:_ Creates a Collection Center Staff or Admin account affiliated exclusively with the caller's own Collection Center (REQ-FUNC-FARMCC.6; single affiliation per TBD-08). `:id` must be the caller's own center; the center is never taken from the body. Collection Center Admin only (ADR-0006 D5). The password is stored only as a BCrypt hash.
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `username` | `string` | required \| 1 to 50 non-whitespace characters \| unique (case-insensitive) | Login identifier; the same rule as the staff login request, so every created account can log in. |
+| `password` | `string` | required \| min: 8 characters \| max: 72 UTF-8 bytes | Initial password. The minimum is an assumption (TBD-23); the maximum is the BCrypt limit. |
+| `role` | `string` | required \| `STAFF` or `ADMIN` | Sub-role of the new account. |
+
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing `staffId`, `username`, `role` and `collectionCenterId`. Responses never contain the password or its hash.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | Invalid `username`, `password` or `role`, or an unreadable body; no account is created | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` is not the caller's own Collection Center, or does not exist (indistinguishable; no hashing happens) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `409 Conflict` | `username` is already in use anywhere in the system (discloses that it exists; accepted for an Admin-only action) | `{ "success": false, "data": null, "error": "Username already in use", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management are refused; ADR-0006 D5) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
 ##### POST /api/v1/intakes — Request Payload
 
 _Description:_ Creates a new Milk Intake Record for a Farmer at a Collection Center, triggering NF/SNF/payout computation (Component 3), a Ledger balance increase (Component 4), and an SMS Receipt dispatch (Component 5).
@@ -2094,14 +2223,14 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-AUTH.5`    | JWT expiry/malformed-token rejection (401)                          | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-05`                      | In Progress |
 | `REQ-FUNC-AUTH.6`    | Role/action authorization rejection (403)                           | Component 1 | Y.G.P.C. Thilakarathna | `TC-BB-AUTH-06`                      | In Progress |
 | `REQ-FUNC-AUTH.7`    | No generic/undefined role exposure                                  | Component 1 | Y.G.P.C. Thilakarathna | `TC-WB-AUTH-02`                      | In Progress |
-| `REQ-FUNC-FARMCC.1`  | Farmer registration — core attributes                               | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-01`                    | Not Started |
-| `REQ-FUNC-FARMCC.2`  | Non-digital consent capture, digitally logged                       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-02`                    | Not Started |
-| `REQ-FUNC-FARMCC.3`  | Optional bank account details / Bank-Disbursement eligibility       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-03`                    | Not Started |
-| `REQ-FUNC-FARMCC.4`  | Phone-type update / Farmer Portal eligibility                       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-04`                    | Not Started |
-| `REQ-FUNC-FARMCC.5`  | Collection Center registration                                      | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-05`                    | Not Started |
-| `REQ-FUNC-FARMCC.6`  | Collection Center Staff/Admin account creation (single-affiliation) | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-06`                    | Not Started |
-| `REQ-FUNC-FARMCC.7`  | Mobile number required at registration                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-07`                    | Not Started |
-| `REQ-FUNC-FARMCC.8`  | No undocumented attribute introduction                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-WB-FARMCC-01`                    | Not Started |
+| `REQ-FUNC-FARMCC.1`  | Farmer registration — core attributes                               | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-01`                    | Done        |
+| `REQ-FUNC-FARMCC.2`  | Non-digital consent capture, digitally logged                       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-02`                    | In Progress |
+| `REQ-FUNC-FARMCC.3`  | Optional bank account details / Bank-Disbursement eligibility       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-03`                    | Done        |
+| `REQ-FUNC-FARMCC.4`  | Phone-type update / Farmer Portal eligibility                       | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-04`                    | In Progress |
+| `REQ-FUNC-FARMCC.5`  | Collection Center registration                                      | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-05`                    | Done        |
+| `REQ-FUNC-FARMCC.6`  | Collection Center Staff/Admin account creation (single-affiliation) | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-06`                    | Done        |
+| `REQ-FUNC-FARMCC.7`  | Mobile number required at registration                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-07`                    | Done        |
+| `REQ-FUNC-FARMCC.8`  | No undocumented attribute introduction                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-WB-FARMCC-01`                    | Done        |
 | `REQ-FUNC-PRICE.1`   | NF computation (Rule 1)                                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-01`, `TC-WB-PRICE-01`   | Not Started |
 | `REQ-FUNC-PRICE.2`   | SNF% computation (Rule 2b)                                          | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-02`, `TC-WB-PRICE-02`   | Not Started |
 | `REQ-FUNC-PRICE.3`   | Double-axis payout computation (Rule 3)                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-03`, `TC-WB-PRICE-03`   | Not Started |
@@ -2206,12 +2335,12 @@ _[Wireframe image placeholder]_
 | TBD-15 | §5.1 (REQ-NF-PERF-1.3)                                                                         | No specific concurrent-user or requests-per-second load target is defined for the "morning rush" (6:00–9:00 AM) traffic-spike scenario the Deep Research Note describes only qualitatively.                                                                                                                                                                                                                                                                        | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1 (needed before load testing)           | Open   |
 | TBD-16 | Appendix B.1 (Farmer table, `bank_account_number`)                                             | Exact field length, format validation, and whether encryption is applied at the application layer vs. database-column-level encryption is unspecified for the bank account number field; Constraint 4 requires AES-256 at rest but does not specify the mechanism. Direction (assumption, still open): application-layer AES-256-GCM behind one `BankAccountProtector`, key from `BANK_ACCOUNT_ENCRYPTION_KEY`, ciphertext bound to the Farmer id, column widened to `VARCHAR(255)` (V11); see ADR-0006 D3 and its Prompt 2 addendum. Still open: plaintext length and format validation (50 characters is only an upper bound), key rotation.                                                                                                                                                                                                 | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
 | TBD-17 | Appendix B.9 (Inquiry table, `status` column)                                                  | knowledge_base.md §2 lists "status" as an Inquiry attribute but does not enumerate its possible values (e.g. `OPEN`/`REPLIED`/`CLOSED`); an ENUM should replace the current `VARCHAR(50)` placeholder once the value set is confirmed.                                                                                                                                                                                                                             | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
-| TBD-18 | §3.1 (REQ-FUNC-AUTH.4); Appendix B.3, B.10 | How Aggregator Management identities are provisioned (who creates them, how the first one exists) is unspecified; the same gap applies to the very first Collection Center Admin, since only an Admin could create further accounts and no creation path is defined (see also TBD-08). Assumption (still open): no public route creates the first Admin; an environment-driven bootstrap does, see ADR-0006 D2. The bootstrap runner is deferred to Prompt 4. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-18 | §3.1 (REQ-FUNC-AUTH.4); Appendix B.3, B.10 | How Aggregator Management identities are provisioned (who creates them, how the first one exists) is unspecified; the same gap applies to the very first Collection Center Admin, since only an Admin could create further accounts and no creation path is defined (see also TBD-08). Assumption (still open): no public route creates the first Admin; an environment-driven bootstrap does, see ADR-0006 D2. The bootstrap runner is deferred to Prompt 4. Assumption (still open): an environment-driven, idempotent runner creates one Collection Center and its first Admin from a pre-hashed BCrypt password (ADR-0006 addendum 3); production provisioning of Aggregator Management identities is still open. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-19 | §3.1 (REQ-FUNC-AUTH.1, .2, .4); login endpoints | No lockout, rate limiting or other brute-force protection is specified for the three login endpoints; the policy (thresholds, lock duration, reset, alerting) is undecided. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-20 | §3.1 (REQ-FUNC-AUTH.2); §3.2 (REQ-FUNC-FARMCC.4); Appendix B.1 (`portal_credentials_hash`) | The Farmer Portal credential issuance flow is unspecified: who sets `farmer.portal_credentials_hash`, when (including when a Farmer's phone type changes to `SMARTPHONE`), how the Farmer learns the initial password, and how it is reset. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-21 | §3.1 (REQ-FUNC-AUTH.3); §3.7 (REQ-FUNC-PORTAL.6, .7); Appendix B.1 | Appendix B.1 has no link between a Farmer and a Collection Center (no `collection_center_id`), while REQ-FUNC-AUTH.3 and REQ-FUNC-PORTAL.6/.7 scope Farmers and Inquiries by the Farmer's "registered" Collection Center. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Component 2 | Resolved (ADR-0006 D1) |
 | TBD-22 | §4.3.3 (API tables); §3.1 (REQ-FUNC-AUTH.5, .6) | The error texts in the §4.3.3 tables ("Authentication required.", "Access Denied: Insufficient privileges.", "Not authorized to access this resource") differ from the standardized bodies of REQ-FUNC-AUTH.5/.6; ADR-0002 D1 chose the AUTH.5/.6 texts and the four-field envelope. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Sprint 1 | Open |
-| TBD-23 | §3.2 (REQ-FUNC-FARMCC.6); Appendix B.3 | Password policy for Collection Center Staff/Admin accounts (minimum length, complexity, expiry, reset) is unspecified; this build requires at least 8 characters and at most 72 UTF-8 bytes as an assumption. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-23 | §3.2 (REQ-FUNC-FARMCC.6); Appendix B.3 | Password policy for Collection Center Staff/Admin accounts (minimum length, complexity, expiry, reset) is unspecified; this build requires at least 8 characters and at most 72 UTF-8 bytes as an assumption. No password change or reset exists for Staff/Admin accounts yet. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
