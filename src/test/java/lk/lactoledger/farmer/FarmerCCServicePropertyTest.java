@@ -21,7 +21,7 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 
-/** Property tests (jqwik) for the mobile number rule of REQ-FUNC-FARMCC.7. All values are fake. */
+/** Property tests (jqwik) for the mobile number rule of REQ-FUNC-FARMCC.7. All values are fake. Traceability (SRS Appendix F): TC-BB-FARMCC-01, TC-BB-FARMCC-07. */
 class FarmerCCServicePropertyTest {
 
 	private static final List<Character> WHITESPACE = whitespaceChars();
