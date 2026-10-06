@@ -6,6 +6,8 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresAggregatorManagement;
 import lk.lactoledger.auth.RequiresIndividualRecordAccess;
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.Page;
+import lk.lactoledger.common.PageParams;
 import lk.lactoledger.common.ResourceNotFoundException;
 
 import org.springframework.stereotype.Service;
@@ -19,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class InquiryQueryService {
-
-	static final int MAX_LIMIT = 100;
 
 	private final InquiryRepository repository;
 
@@ -37,9 +37,7 @@ public class InquiryQueryService {
 	/** @throws InvalidRequestException when page is below 1 or limit is outside 1..100 */
 	@RequiresIndividualRecordAccess
 	public Page<InquiryRow> list(CallerScope scope, int page, int limit) {
-		if (page < 1 || limit < 1 || limit > MAX_LIMIT) {
-			throw new InvalidRequestException();
-		}
+		PageParams.of(page, limit);
 		return repository.findPage(scope, page, limit);
 	}
 
