@@ -11,12 +11,12 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 ## Run locally
 
-The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`. `JWT_SECRET` must be at least 32 bytes or startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real secrets.
+The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`. `JWT_SECRET` must be at least 32 bytes or startup fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real secrets.
 
 ```sh
 CORS_ORIGIN=http://localhost:5173 JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long \
 DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dummy \
-NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy ./mvnw spring-boot:run
+BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \nNOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy ./mvnw spring-boot:run
 ```
 
 On Windows, set the variables first (see below), then run `mvnw spring-boot:run`. See `.env.example` for all keys.
@@ -61,6 +61,7 @@ set DB_USERNAME=your_db_user
 set DB_PASSWORD=your_db_password
 set CORS_ORIGIN=http://localhost:5173
 set JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long
+set BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
 ```
 
 PowerShell:
@@ -71,6 +72,7 @@ $env:DB_USERNAME="your_db_user"
 $env:DB_PASSWORD="your_db_password"
 $env:CORS_ORIGIN="http://localhost:5173"
 $env:JWT_SECRET="dummy"
+$env:BANK_ACCOUNT_ENCRYPTION_KEY="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 ```
 
 macOS/Linux: `export DB_URL=...` with the same values.
