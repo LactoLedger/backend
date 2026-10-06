@@ -31,7 +31,8 @@ class MigrationRollbackNotesTest {
 	private static final Pattern REFERENCES = Pattern.compile("REFERENCES\\s+(\\w+)");
 	private static final Pattern DROP_NOTE = Pattern.compile("^-- DROP TABLE (\\w+);$");
 	private static final Pattern ALTER_TABLE = Pattern.compile("^\\s*ALTER TABLE (\\w+)");
-	private static final Pattern ADD_CLAUSE = Pattern.compile("ADD COLUMN (\\w+)|ADD (?:UNIQUE )?INDEX (\\w+)");
+	private static final Pattern ADD_CLAUSE = Pattern.compile("ADD COLUMN (\\w+)|ADD (?:UNIQUE )?INDEX (\\w+)|MODIFY COLUMN (\\w+)");
+	private static final Pattern ALTER_MODIFY_NOTE = Pattern.compile("^-- ALTER TABLE (\\w+) MODIFY COLUMN (\\w+) .*;$");
 	private static final Pattern ALTER_DROP_NOTE = Pattern
 			.compile("^-- ALTER TABLE (\\w+) DROP (?:COLUMN (?<column>\\w+)|INDEX (?<index>\\w+));$");
 
@@ -110,7 +111,8 @@ class MigrationRollbackNotesTest {
 				Matcher add = ADD_CLAUSE.matcher(statement);
 				while (add.find()) {
 					effects.add(add.group(1) != null ? "COLUMN " + alter.group(1) + "." + add.group(1)
-							: "INDEX " + alter.group(1) + "." + add.group(2));
+							: add.group(3) != null ? "MODIFY " + alter.group(1) + "." + add.group(3)
+									: "INDEX " + alter.group(1) + "." + add.group(2));
 				}
 			}
 		}
@@ -123,8 +125,11 @@ class MigrationRollbackNotesTest {
 		for (String line : rollbackBlock(lines)) {
 			Matcher drop = DROP_NOTE.matcher(line.trim());
 			Matcher alter = ALTER_DROP_NOTE.matcher(line.trim());
+			Matcher modify = ALTER_MODIFY_NOTE.matcher(line.trim());
 			if (drop.matches()) {
 				effects.add("TABLE " + drop.group(1));
+			} else if (modify.matches()) {
+				effects.add("MODIFY " + modify.group(1) + "." + modify.group(2));
 			} else if (alter.matches()) {
 				effects.add(alter.group("column") != null ? "COLUMN " + alter.group(1) + "." + alter.group("column")
 						: "INDEX " + alter.group(1) + "." + alter.group("index"));
@@ -155,11 +160,11 @@ class MigrationRollbackNotesTest {
 
 	// Given the migrations on the classpath
 	// When listing them
-	// Then versions 1 to 10 are present
+	// Then versions 1 to 11 are present
 	@Test
-	void givenMigrationsOnClasspath_whenListing_thenTenFilesFoundInVersionOrder() {
+	void givenMigrationsOnClasspath_whenListing_thenElevenFilesFoundInVersionOrder() {
 		assertThat(MIGRATIONS.keySet()).extracting(n -> n.substring(0, n.indexOf("__")))
-				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10");
+				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11");
 	}
 
 	// Given each migration file
