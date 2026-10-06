@@ -115,6 +115,40 @@ The database tests use Testcontainers (MySQL 8.4). They need Docker Desktop runn
 
 See [`docs/adr/0001-migration-tool.md`](docs/adr/0001-migration-tool.md) for the decision record.
 
+## Login routes
+
+All three are public `POST` routes under `/api/v1/auth` (see [ADR-0004](docs/adr/0004-login-endpoints.md)). Every other route needs `Authorization: Bearer <token>`. Environment: `JWT_SECRET` (at least 32 bytes, startup fails otherwise), `JWT_EXPIRY_MINUTES` (default 60, a placeholder pending TBD-06) and `BCRYPT_STRENGTH` (default 12).
+
+| Route | Body | Who |
+| --- | --- | --- |
+| `POST /api/v1/auth/staff/login` | `{ "username": "...", "password": "..." }` | Collection Center Staff / Admin |
+| `POST /api/v1/auth/portal/login` | `{ "mobileNumber": "...", "password": "..." }` | Farmer with a smartphone and portal credentials |
+| `POST /api/v1/auth/aggregator/login` | `{ "username": "...", "password": "..." }` | Aggregator Management |
+
+Success (HTTP 200, the standard envelope; the values are placeholders):
+
+```json
+{
+  "success": true,
+  "data": {
+    "token": "<jwt>",
+    "tokenType": "Bearer",
+    "expiresAt": "2026-10-06T10:00:00Z",
+    "role": "COLLECTION_CENTER_STAFF"
+  },
+  "error": null,
+  "meta": null
+}
+```
+
+Failure (HTTP 401), the same message for every cause (unknown identity, wrong password, Farmer without a smartphone or without portal credentials):
+
+```json
+{ "success": false, "data": null, "error": "Invalid username or password", "meta": null }
+```
+
+The portal route answers `"Invalid mobile number or password"`. Invalid input gives HTTP 400 `"Invalid request"`. A missing, expired or tampered token on any other route gives HTTP 401 `"Invalid or expired authentication token"`; a valid token with the wrong role gives HTTP 403 `"Insufficient privileges for this action"`. New endpoints are denied to everyone except logged-in callers, and the build fails unless each carries an authorization annotation.
+
 ## Docs
 
 See [`docs/`](docs/).
