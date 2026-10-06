@@ -149,6 +149,20 @@ Failure (HTTP 401), the same message for every cause (unknown identity, wrong pa
 
 The portal route answers `"Invalid mobile number or password"`. Invalid input gives HTTP 400 `"Invalid request"`. A missing, expired or tampered token on any other route gives HTTP 401 `"Invalid or expired authentication token"`; a valid token with the wrong role gives HTTP 403 `"Insufficient privileges for this action"`. New endpoints are denied to everyone except logged-in callers, and the build fails unless each carries an authorization annotation.
 
+## Authorization model
+
+Every token carries a role, and every role maps to a data scope (see [ADR-0005](docs/adr/0005-data-layer-rbac.md)):
+
+| Role | Scope | Sees |
+| --- | --- | --- |
+| Collection Center Staff / Admin | `CenterScope` | only rows of their own Collection Center (Staff and Admin are identical until TBD-07 is decided) |
+| Farmer | `FarmerScope` | only their own rows |
+| Aggregator Management | `AggregateScope` | aggregate, cross-center figures only; never individual records; never a write route |
+
+- The scope is applied in the repository SQL, not only in controllers: a repository method that takes no scope, or a service method with no role annotation, fails the build.
+- A record that exists but belongs to another center or Farmer gets the same `404 "Resource not found"` as a record that does not exist, so the API does not reveal what exists elsewhere. A wrong role gets `403`.
+- Aggregator Management is read-only: no `POST`, `PUT`, `PATCH` or `DELETE` route may be reserved for it.
+
 ## Docs
 
 See [`docs/`](docs/).
