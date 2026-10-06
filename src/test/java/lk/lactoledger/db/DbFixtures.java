@@ -30,21 +30,22 @@ public final class DbFixtures {
 		return id;
 	}
 
-	public String farmer() {
-		return farmerWithMobile("M" + id().substring(0, 12));
+	public String farmer(String centerId) {
+		return farmerWithMobile(centerId, "M" + id().substring(0, 12));
 	}
 
-	public String farmerWithMobile(String mobile) {
+	public String farmerWithMobile(String centerId, String mobile) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type) VALUES (?, ?, 'FEATURE_PHONE')",
-				id, mobile);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type) "
+				+ "VALUES (?, ?, ?, 'FEATURE_PHONE')", id, centerId, mobile);
 		return id;
 	}
 
-	public String farmerWithBalance(String balance) {
+	public String farmerWithBalance(String centerId, String balance) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type, ledger_balance) "
-				+ "VALUES (?, ?, 'FEATURE_PHONE', ?)", id, "M" + id.substring(0, 12), dec(balance));
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
+				+ "ledger_balance) VALUES (?, ?, ?, 'FEATURE_PHONE', ?)", id, centerId, "M" + id.substring(0, 12),
+				dec(balance));
 		return id;
 	}
 
@@ -148,10 +149,10 @@ public final class DbFixtures {
 	}
 
 	/** Farmer with a phone type (FEATURE_PHONE or SMARTPHONE) and an optional portal hash (null for none). */
-	public String farmerWithPortal(String mobile, String phoneType, String portalHash) {
+	public String farmerWithPortal(String centerId, String mobile, String phoneType, String portalHash) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type, portal_credentials_hash) "
-				+ "VALUES (?, ?, ?, ?)", id, mobile, phoneType, portalHash);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
+				+ "portal_credentials_hash) VALUES (?, ?, ?, ?, ?)", id, centerId, mobile, phoneType, portalHash);
 		return id;
 	}
 
