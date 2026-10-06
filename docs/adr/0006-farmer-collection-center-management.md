@@ -115,3 +115,25 @@ Details of D3 and D5 settled while building REQ-FUNC-FARMCC.3 and .4. TBD-16 sta
 - **Phone type.** Changing it never affects SMS Receipt eligibility and neither issues nor clears Farmer Portal
   credentials (TBD-20 stays open). An existing Portal token stays valid until it expires (TBD-06).
 - **Key rotation** is out of scope; the `v1:` prefix leaves room for it.
+
+## Addendum 2 (Prompt 3): Collection Center and Staff/Admin account creation
+
+Settled while building REQ-FUNC-FARMCC.5 and .6. TBD-07, TBD-08 and TBD-18 stay open; TBD-23 is new.
+
+- **(a) Own center only.** `POST /api/v1/collection-centers/{id}/staff` works only when `{id}` is the caller's own center.
+  Any other id, known or unknown, gets the same generic 404 (ADR-0005 G5) before any hashing, and no row is created.
+- **(b) Center from the token.** A `collectionCenterId` in a request body is ignored. The center comes only from the token.
+- **(c) Password rules (assumption, TBD-23).** Required, at least 8 characters, at most 72 UTF-8 bytes (the BCrypt
+  limit, `WithinBcryptLimit`). The username uses the same pattern as the login request, so every created account can
+  log in.
+- **(d) Role.** The request role is `STAFF` or `ADMIN`, mapped through `StaffRole`.
+- **(e) Admin-only seam.** `@RequiresCollectionCenterAdmin(action = "...")` names the action. `AdminOnlyActions` holds
+  `CREATE_COLLECTION_CENTER` and `CREATE_STAFF_ACCOUNT` (D5). An arch test keeps the annotation values and the set in step.
+- **(f) credentials_hash rule.** The three login repositories read it. `StaffAccountRepository` may mention it only in
+  an INSERT, never in a SELECT.
+- **(g) Bootstrap moves to Prompt 4.** Known gap: a Collection Center created through the API has no Admin until the
+  runner provisions one. Open question for the project owner.
+- **(h) 150-byte cap.** The plaintext limit of Prompt 2 is a storage-size rule (the true limit is about 161 bytes for
+  `VARCHAR(255)`), not a format rule.
+- **(i) Duplicate names.** Collection Center names may repeat, because Appendix B.2 has no unique constraint.
+- **(j) Scope.** "Collection Center CRUD" in the epic goal exceeds the listed requirements. Only creation is built.
