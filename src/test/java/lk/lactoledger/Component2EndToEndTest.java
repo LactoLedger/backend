@@ -169,6 +169,18 @@ class Component2EndToEndTest extends AbstractMySqlIntegrationTest {
 		assertThat(call(post("/api/v1/collection-centers/" + centerA + "/staff").contentType("application/json")
 				.content("{\"username\":\"" + unique("x-") + "\",\"password\":\"" + STAFF_PASSWORD
 						+ "\",\"role\":\"ADMIN\"}"), tokenAdminB, 404)).isEqualTo(NOT_FOUND);
+		// Read side (REQ-NF-PERF-1.4): A's list shows the Farmer as registered, B's list is empty, and a contact-details
+		// change by the Staff is visible in the detail
+		String listA = call(get("/api/v1/farmers"), staffToken, 200);
+		assertThat((java.util.List<Boolean>) JsonPath.read(listA,
+				"$.data[?(@.farmerId=='" + farmerId + "')].registrationComplete")).containsExactly(true);
+		String listB = call(get("/api/v1/farmers"), tokenAdminB, 200);
+		assertThat((Integer) JsonPath.read(listB, "$.meta.total")).isZero();
+		call(patch("/api/v1/farmers/" + farmerId + "/contact-details").contentType("application/json")
+				.content("{\"contactDetails\":\"New address 7\"}"), staffToken, 200);
+		String detail = call(get("/api/v1/farmers/" + farmerId), staffToken, 200);
+		assertThat((String) JsonPath.read(detail, "$.data.contactDetails")).isEqualTo("New address 7");
+		assertThat(call(get("/api/v1/farmers/" + farmerId), tokenAdminB, 404)).isEqualTo(NOT_FOUND);
 		assertThat(jdbcTemplate.queryForObject("SELECT phone_type FROM farmer WHERE farmer_id = ?", String.class,
 				farmerId)).isEqualTo("SMARTPHONE");
 	}
