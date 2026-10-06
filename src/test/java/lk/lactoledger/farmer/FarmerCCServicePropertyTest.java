@@ -13,6 +13,7 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.security.BankAccountProtector;
 
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
@@ -68,7 +69,7 @@ class FarmerCCServicePropertyTest {
 	void reqFuncFarmcc7_givenAnyWhitespaceOnlyMobile_whenRegistering_thenAlwaysMobileNumberRequired(
 			@ForAll("whitespaceOnly") String mobile) {
 		FarmerRepository repository = mock(FarmerRepository.class);
-		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC());
+		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC(), mock(BankAccountProtector.class));
 
 		assertThatThrownBy(() -> service.registerFarmer(scope, mobile, PhoneType.SMARTPHONE, null))
 				.isInstanceOf(MobileNumberRequiredException.class);
@@ -82,7 +83,7 @@ class FarmerCCServicePropertyTest {
 	void reqFuncFarmcc1_givenAnyNonBlankMobileUpToTwentyChars_whenRegistering_thenAcceptedAndTrimmed(
 			@ForAll("validCore") String core, @ForAll("padding") String left, @ForAll("padding") String right) {
 		FarmerRepository repository = mock(FarmerRepository.class);
-		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC());
+		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC(), mock(BankAccountProtector.class));
 
 		service.registerFarmer(scope, left + core + right, PhoneType.FEATURE_PHONE, null);
 
@@ -96,7 +97,7 @@ class FarmerCCServicePropertyTest {
 	void reqFuncFarmcc1_givenAnyMobileOverTwentyChars_whenRegistering_thenAlwaysInvalidRequest(
 			@ForAll("tooLongCore") String core) {
 		FarmerRepository repository = mock(FarmerRepository.class);
-		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC());
+		FarmerCCService service = new FarmerCCService(repository, Clock.systemUTC(), mock(BankAccountProtector.class));
 
 		assertThatThrownBy(() -> service.registerFarmer(scope, core, PhoneType.SMARTPHONE, null))
 				.isInstanceOf(InvalidRequestException.class);
