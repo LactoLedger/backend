@@ -96,3 +96,22 @@ All return the Standard Response Envelope. A caller outside the center gets the 
   `farmer` row must be updated for the new NOT NULL column.
 - Documents to update: `knowledge_base.md` §2, SRS Appendix B.1, Appendix G (TBD-21, TBD-16, TBD-18, TBD-07, TBD-13
   notes), SRS §4.3.3 (D8 table), Appendix F traceability, OpenAPI.
+
+## Addendum (Prompt 2): bank details and phone type
+
+Details of D3 and D5 settled while building REQ-FUNC-FARMCC.3 and .4. TBD-16 stays open.
+
+- **Ciphertext bound to the Farmer.** The Farmer id is the AES-GCM associated data, so a stored value copied to another
+  Farmer's row fails to decrypt. Stored form: `v1:` + base64(iv || ciphertext || tag).
+- **Column widened.** `farmer.bank_account_number` becomes `VARCHAR(255)` in migration `V11`.
+- **Plaintext.** At most 50 characters, no format rule (TBD-16 stays open for length and format).
+- **Masked output.** The API returns the last four characters only when the plaintext has at least 8 characters,
+  otherwise a fully masked value. Never the full number or the ciphertext. Assumption.
+- **Replace, not remove.** Bank details can be replaced (all three columns in one update) but not removed in this
+  version. A Farmer with no bank details on file is eligible for Cash Disbursement only (Rule 5).
+- **Not gated on consent.** Bank details can be added before consent is captured. Open question for the project owner.
+- **Eligibility seam.** `FarmerCCService.isBankEligible` is true only when `bank_account_number IS NOT NULL`; the
+  Disbursement module (REQ-FUNC-DISB.2, Epic 8) consumes it. `reveal` has no production caller until Epic 8.
+- **Phone type.** Changing it never affects SMS Receipt eligibility and neither issues nor clears Farmer Portal
+  credentials (TBD-20 stays open). An existing Portal token stays valid until it expires (TBD-06).
+- **Key rotation** is out of scope; the `v1:` prefix leaves room for it.
