@@ -7,70 +7,70 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Test-scope helper that inserts valid parent/child rows with parameterized statements and random ids. */
-final class DbFixtures {
+public final class DbFixtures {
 
 	private final JdbcTemplate jdbc;
 
-	DbFixtures(JdbcTemplate jdbc) {
+	public DbFixtures(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
 	}
 
-	static String id() {
+	public static String id() {
 		return UUID.randomUUID().toString();
 	}
 
-	static BigDecimal dec(String value) {
+	public static BigDecimal dec(String value) {
 		return new BigDecimal(value);
 	}
 
-	String center() {
+	public String center() {
 		String id = id();
 		jdbc.update("INSERT INTO collection_center (collection_center_id, name, region) VALUES (?, ?, ?)",
 				id, "Test Center", "Test Region");
 		return id;
 	}
 
-	String farmer() {
+	public String farmer() {
 		return farmerWithMobile("M" + id().substring(0, 12));
 	}
 
-	String farmerWithMobile(String mobile) {
+	public String farmerWithMobile(String mobile) {
 		String id = id();
 		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type) VALUES (?, ?, 'FEATURE_PHONE')",
 				id, mobile);
 		return id;
 	}
 
-	String farmerWithBalance(String balance) {
+	public String farmerWithBalance(String balance) {
 		String id = id();
 		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type, ledger_balance) "
 				+ "VALUES (?, ?, 'FEATURE_PHONE', ?)", id, "M" + id.substring(0, 12), dec(balance));
 		return id;
 	}
 
-	String staff(String centerId) {
+	public String staff(String centerId) {
 		return staffWithUsername(centerId, "staff-" + id().substring(0, 8));
 	}
 
-	String staffWithUsername(String centerId, String username) {
+	public String staffWithUsername(String centerId, String username) {
 		String id = id();
 		jdbc.update("INSERT INTO collection_center_staff (staff_id, username, collection_center_id, role, "
 				+ "credentials_hash) VALUES (?, ?, ?, 'ADMIN', 'test-hash')", id, username, centerId);
 		return id;
 	}
 
-	String aggregatorOfficial(String username) {
+	public String aggregatorOfficial(String username) {
 		String id = id();
 		jdbc.update("INSERT INTO aggregator_management_official (official_id, username, credentials_hash) "
 				+ "VALUES (?, ?, 'test-hash')", id, username);
 		return id;
 	}
 
-	String intake(String farmerId, String centerId) {
+	public String intake(String farmerId, String centerId) {
 		return intake(farmerId, centerId, "10.00", "4.00");
 	}
 
-	String intake(String farmerId, String centerId, String volume, String fat) {
+	public String intake(String farmerId, String centerId, String volume, String fat) {
 		String id = id();
 		jdbc.update("INSERT INTO milk_intake_record (intake_id, farmer_id, collection_center_id, volume_liters, "
 				+ "lr_clr, fat_percent, snf_percent, nf_value, payout_amount, intake_timestamp) "
@@ -79,11 +79,11 @@ final class DbFixtures {
 		return id;
 	}
 
-	String disbursement(String farmerId, String staffId, String amount, String status) {
+	public String disbursement(String farmerId, String staffId, String amount, String status) {
 		return disbursement(farmerId, staffId, amount, status, "BANK", null);
 	}
 
-	String disbursement(String farmerId, String staffId, String amount, String status, String method,
+	public String disbursement(String farmerId, String staffId, String amount, String status, String method,
 			String reversalOf) {
 		String id = id();
 		jdbc.update("INSERT INTO disbursement (disbursement_id, farmer_id, initiating_staff_id, method, amount, "
@@ -93,7 +93,7 @@ final class DbFixtures {
 		return id;
 	}
 
-	String disbursementWithDefaultStatus(String farmerId, String staffId) {
+	public String disbursementWithDefaultStatus(String farmerId, String staffId) {
 		String id = id();
 		jdbc.update("INSERT INTO disbursement (disbursement_id, farmer_id, initiating_staff_id, method, amount, "
 				+ "disbursement_date, frequency_context) VALUES (?, ?, ?, 'CASH', 1.00, CURRENT_DATE, 'MONTHLY')",
@@ -101,11 +101,11 @@ final class DbFixtures {
 		return id;
 	}
 
-	String ledgerForIntake(String farmerId, String intakeId, String resultingBalance) {
+	public String ledgerForIntake(String farmerId, String intakeId, String resultingBalance) {
 		return ledger(farmerId, "INTAKE_INCREASE", "10.00", resultingBalance, intakeId, null);
 	}
 
-	String ledger(String farmerId, String eventType, String amount, String resultingBalance, String intakeId,
+	public String ledger(String farmerId, String eventType, String amount, String resultingBalance, String intakeId,
 			String disbursementId) {
 		String id = id();
 		jdbc.update("INSERT INTO ledger_entry (ledger_entry_id, farmer_id, event_type, amount, source_intake_id, "
@@ -115,7 +115,7 @@ final class DbFixtures {
 		return id;
 	}
 
-	String smsReceipt(String intakeId) {
+	public String smsReceipt(String intakeId) {
 		String id = id();
 		jdbc.update("INSERT INTO sms_receipt (sms_receipt_id, intake_id, farmer_mobile_number, volume_liters, "
 				+ "lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
@@ -124,11 +124,34 @@ final class DbFixtures {
 		return id;
 	}
 
-	String inquiry(String farmerId, String centerId) {
+	public String inquiry(String farmerId, String centerId) {
 		String id = id();
 		jdbc.update("INSERT INTO inquiry (inquiry_id, farmer_id, collection_center_id, inquiry_text, "
 				+ "submission_timestamp, status) VALUES (?, ?, ?, 'Test inquiry', ?, 'OPEN')",
 				id, farmerId, centerId, LocalDateTime.now());
+		return id;
+	}
+
+	/** Staff row with a real (already encoded) credentials hash; role is the database value STAFF or ADMIN. */
+	public String staffWithLogin(String centerId, String username, String role, String hash) {
+		String id = id();
+		jdbc.update("INSERT INTO collection_center_staff (staff_id, username, collection_center_id, role, "
+				+ "credentials_hash) VALUES (?, ?, ?, ?, ?)", id, username, centerId, role, hash);
+		return id;
+	}
+
+	public String aggregatorOfficialWithHash(String username, String hash) {
+		String id = id();
+		jdbc.update("INSERT INTO aggregator_management_official (official_id, username, credentials_hash) "
+				+ "VALUES (?, ?, ?)", id, username, hash);
+		return id;
+	}
+
+	/** Farmer with a phone type (FEATURE_PHONE or SMARTPHONE) and an optional portal hash (null for none). */
+	public String farmerWithPortal(String mobile, String phoneType, String portalHash) {
+		String id = id();
+		jdbc.update("INSERT INTO farmer (farmer_id, mobile_number, phone_type, portal_credentials_hash) "
+				+ "VALUES (?, ?, ?, ?)", id, mobile, phoneType, portalHash);
 		return id;
 	}
 }
