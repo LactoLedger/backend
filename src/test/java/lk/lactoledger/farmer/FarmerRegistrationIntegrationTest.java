@@ -47,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Farmer registration and the consent gate on a real MySQL 8.4 (REQ-FUNC-FARMCC.1, .2, .7; REQ-FUNC-PDPA.2).
  * Tokens come from the REAL login endpoints; the Clock is a settable test clock. @Transactional: every test rolls back.
  * All values are fake. Seed: Centers X and Y; Admin and Staff at X, Admin at Y; one Portal Farmer; one Aggregator.
+ * Traceability (SRS Appendix F): TC-BB-FARMCC-01, TC-BB-FARMCC-02, TC-BB-FARMCC-07.
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -185,7 +186,7 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		return new AuthenticatedPrincipal("s1", Role.COLLECTION_CENTER_STAFF, centerId, null);
 	}
 
-	// ---- FARMCC.1 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.1 / TC-BB-FARMCC-01 -----------------------------------------------------------------------------------------
 
 	// Given an Admin of Center X
 	// When registering a Farmer with a body that also tries to set another center and a ledger balance
@@ -253,7 +254,7 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(farmerCount()).isEqualTo(before);
 	}
 
-	// ---- FARMCC.7 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.7 / TC-BB-FARMCC-07 -----------------------------------------------------------------------------------------
 
 	// Given a missing, null, empty and blank mobile number
 	// When registering
@@ -313,7 +314,7 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat((Boolean) JsonPath.read(consent(staff, registered, 200), "$.data.registrationComplete")).isTrue();
 	}
 
-	// ---- FARMCC.2 / PDPA.2 --------------------------------------------------------------------------------
+	// ---- FARMCC.2 / TC-BB-FARMCC-02 / PDPA.2 --------------------------------------------------------------------------------
 
 	// Given a registered Farmer and a server clock reading 04:30:15.789
 	// When consent is recorded, the clock moves on, and consent is recorded again
@@ -356,7 +357,7 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(stored.get("consent_timestamp")).isNull();
 	}
 
-	// ---- FARMCC.2 gate ------------------------------------------------------------------------------------
+	// ---- FARMCC.2 / TC-BB-FARMCC-02 gate ------------------------------------------------------------------------------------
 
 	// Given a registered Farmer, then consent, then a Farmer of another center and an unknown id
 	// When the service gate is called directly under a Staff security context
