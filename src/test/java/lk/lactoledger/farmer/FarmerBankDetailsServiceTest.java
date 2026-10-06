@@ -25,7 +25,7 @@ import lk.lactoledger.common.security.BankAccountProtector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** No Spring context, no database: the repository and the protector are mocks (role annotations are not exercised). */
+/** No Spring context, no database: the repository and the protector are mocks (role annotations are not exercised). Traceability (SRS Appendix F): TC-BB-FARMCC-03, TC-BB-FARMCC-04. */
 class FarmerBankDetailsServiceTest {
 
 	private static final String STORED = "v1:stored-by-the-fake-protector";
@@ -48,7 +48,7 @@ class FarmerBankDetailsServiceTest {
 		return service.addBankDetails(scope, "farmer-1", bank, account, holder);
 	}
 
-	// ---- FARMCC.3 validation ------------------------------------------------------------------------------
+	// ---- FARMCC.3 / TC-BB-FARMCC-03 validation ------------------------------------------------------------------------------
 
 	// Given length boundaries for bank name (100), account number (50) and holder name (100)
 	// When bank details are added
@@ -139,7 +139,7 @@ class FarmerBankDetailsServiceTest {
 		assertThatThrownBy(() -> service.isBankEligible(scope, "missing")).isInstanceOf(ResourceNotFoundException.class);
 	}
 
-	// ---- FARMCC.4 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.4 / TC-BB-FARMCC-04 -----------------------------------------------------------------------------------------
 
 	// Given SMARTPHONE and FEATURE_PHONE
 	// When the phone type is updated
