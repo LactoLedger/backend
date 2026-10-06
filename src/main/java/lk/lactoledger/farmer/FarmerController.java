@@ -1,17 +1,21 @@
 package lk.lactoledger.farmer;
 
+import java.util.List;
+
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,6 +63,29 @@ public class FarmerController {
 	public ApiResponse<PhoneTypeView> updatePhoneType(@PathVariable String farmerId,
 			@RequestBody PhoneTypeRequest request) {
 		return ApiResponse.ok(service.updatePhoneType(scope(), farmerId, request.phoneType()));
+	}
+
+	// REQ-NF-PERF-1.4, Appendix E.3. Own center only; the service validates every parameter.
+	@GetMapping
+	@RequiresCollectionCenterRole
+	public ApiResponse<List<FarmerListItem>> list(@RequestParam(defaultValue = "1") int page,
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String search,
+			@RequestParam(required = false) String sort, @RequestParam(required = false) String order) {
+		return ApiResponse.page(service.listFarmers(scope(), search, sort, order, page, limit));
+	}
+
+	@GetMapping("/{farmerId}")
+	@RequiresCollectionCenterRole
+	public ApiResponse<FarmerDetail> get(@PathVariable String farmerId) {
+		return ApiResponse.ok(service.getFarmer(scope(), farmerId));
+	}
+
+	// ADR-0006 addendum 4 (e): an assumption from "profile management" in SRS 3.2.
+	@PatchMapping("/{farmerId}/contact-details")
+	@RequiresCollectionCenterRole
+	public ApiResponse<FarmerDetail> updateContactDetails(@PathVariable String farmerId,
+			@RequestBody ContactDetailsRequest request) {
+		return ApiResponse.ok(service.updateContactDetails(scope(), farmerId, request.contactDetails()));
 	}
 
 	private CallerScope scope() {
