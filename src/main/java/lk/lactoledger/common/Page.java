@@ -1,4 +1,4 @@
-package lk.lactoledger.inquiry;
+package lk.lactoledger.common;
 
 import java.util.List;
 
