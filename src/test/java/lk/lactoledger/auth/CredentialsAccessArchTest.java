@@ -45,7 +45,7 @@ class CredentialsAccessArchTest {
 	private static final Set<String> JDBC_CLIENT_USERS = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
 			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository",
 			"CollectionCenterRepository", "StaffAccountRepository", "BootstrapCenterRepository",
-			"BootstrapAdminRepository");
+			"BootstrapAdminRepository", "StaffDirectoryRepository");
 
 	private static Map<String, String> mainSources() throws IOException {
 		Map<String, String> sources = new TreeMap<>();
