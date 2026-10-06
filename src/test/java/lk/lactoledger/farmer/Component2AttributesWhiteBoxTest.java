@@ -32,7 +32,7 @@ class Component2AttributesWhiteBoxTest {
 			// Farmer
 			"farmerId", "collectionCenterId", "mobileNumber", "phoneType", "contactDetails",
 			"consentSignatureCaptured", "consentTimestamp", "registrationComplete", "bankName", "accountNumber",
-			"accountHolderName", "maskedAccountNumber", "bankDisbursementEligible", "farmerPortalEligible",
+			"accountHolderName", "maskedAccountNumber", "bankDisbursementEligible", "farmerPortalEligible", "createdAt",
 			// Collection Center
 			"name", "region",
 			// Staff/Admin account
@@ -46,6 +46,26 @@ class Component2AttributesWhiteBoxTest {
 	}
 
 	record CleanFixture(String farmerId, String mobileNumber) {
+	}
+
+	/** An output type that leaks a name no Farmer view may carry. */
+	record LeakyFarmerView(String farmerId, String ledgerBalance) {
+	}
+
+	/** Components that no Farmer output type (response, view, detail, list item) may ever carry (ADR-0006 addendum 4). */
+	static final Set<String> FORBIDDEN_IN_VIEWS = Set.of("accountNumber", "ledgerBalance", "credentialsHash",
+			"portalCredentialsHash");
+
+	static boolean isOutputType(Class<?> type) {
+		return type.getSimpleName().matches(".*(Response|View|Detail|ListItem)");
+	}
+
+	/** "Type.component" for every forbidden component in an output type. */
+	static List<String> forbiddenInViews(List<Class<?>> types, Set<String> forbidden) {
+		return types.stream().filter(Class::isRecord).filter(Component2AttributesWhiteBoxTest::isOutputType)
+				.flatMap(t -> Arrays.stream(t.getRecordComponents()).map(RecordComponent::getName)
+						.filter(forbidden::contains).map(n -> t.getSimpleName() + "." + n))
+				.toList();
 	}
 
 	/** "Type.component" for every record component that is not in the allowlist. */
@@ -82,5 +102,25 @@ class Component2AttributesWhiteBoxTest {
 				"BankDetailsRequest", "BankDetailsView", "PhoneTypeView", "CollectionCenter",
 				"CreateCollectionCenterRequest", "CreateStaffRequest", "StaffAccountView");
 		assertThat(unknownComponents(types, ALLOWED)).isEmpty();
+	}
+
+	// Given a fixture view with a ledgerBalance component and a clean fixture
+	// When the negative rule is applied
+	// Then only the leaky view is reported (so the rule can fail)
+	@Test
+	void reqFuncFarmcc8_tcWbFarmcc01_givenFixtureViews_whenNegativeRuleApplied_thenOnlyLeakyViewReported() {
+		assertThat(forbiddenInViews(List.of(LeakyFarmerView.class, CleanFixture.class), FORBIDDEN_IN_VIEWS))
+				.containsExactly("LeakyFarmerView.ledgerBalance");
+	}
+
+	// Given every output type in the farmer and collectioncenter packages
+	// When looking for account number, ledger balance and credential components
+	// Then none exists (the request record BankDetailsRequest may carry accountNumber: it is input, not output)
+	@Test
+	void reqFuncFarmcc8_tcWbFarmcc01_givenComponent2OutputTypes_whenLookingForSecrets_thenNone() {
+		List<Class<?>> types = component2Records();
+		assertThat(types).extracting(Class::getSimpleName).contains("FarmerDetail", "FarmerListItem", "FarmerResponse",
+				"BankDetailsView", "StaffAccountView");
+		assertThat(forbiddenInViews(types, FORBIDDEN_IN_VIEWS)).isEmpty();
 	}
 }
