@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * The three logins (REQ-FUNC-AUTH.1, .2, .4). Business rules only: no HTTP types, no SQL.
@@ -23,10 +23,11 @@ public class AuthService {
 	private final JwtTokenProvider tokens;
 	private final PasswordEncoder encoder;
 	private final DummyHash dummyHash;
+	private final TransactionOperations transactions;
 
 	public AuthService(StaffLoginRepository staff, AggregatorLoginRepository aggregators, PortalLoginRepository portal,
 			PortalSessionRepository sessions, JwtTokenProvider tokens, PasswordEncoder encoder,
-			DummyHash dummyHash) {
+			DummyHash dummyHash, TransactionOperations transactions) {
 		this.staff = staff;
 		this.aggregators = aggregators;
 		this.portal = portal;
@@ -34,6 +35,7 @@ public class AuthService {
 		this.tokens = tokens;
 		this.encoder = encoder;
 		this.dummyHash = dummyHash;
+		this.transactions = transactions;
 	}
 
 	public LoginResponse authenticateStaff(String username, String password) {
@@ -53,12 +55,19 @@ public class AuthService {
 				null));
 	}
 
-	/** One transaction: the session row and the token succeed or fail together (ADR-0004, F7). */
-	@Transactional
+	/**
+	 * Credentials are checked first, with no transaction open, so the slow BCrypt comparison never holds a database
+	 * connection. Only issuing the token and inserting the session row share one transaction: if the insert fails,
+	 * no token is returned and no row exists (ADR-0004, F7; ADR-0005, H4).
+	 */
 	public LoginResponse authenticateFarmerPortal(String mobileNumber, String password) {
 		Optional<PortalLoginRepository.Row> farmer = portal.findByMobileNumber(mobileNumber);
 		verify(password, portalHash(farmer), InvalidCredentialsException.forMobileNumber());
 		String farmerId = farmer.orElseThrow().farmerId();
+		return transactions.execute(status -> issueWithSession(farmerId));
+	}
+
+	private LoginResponse issueWithSession(String farmerId) {
 		IssuedToken token = tokens.issueToken(new AuthenticatedPrincipal(farmerId, Role.FARMER, null, farmerId));
 		sessions.insert(UUID.randomUUID().toString(), farmerId, TokenFingerprint.sha256Hex(token.value()),
 				token.expiresAt());
