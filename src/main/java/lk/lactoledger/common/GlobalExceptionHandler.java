@@ -5,6 +5,9 @@ import jakarta.validation.ConstraintViolationException;
 
 import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
+import lk.lactoledger.farmer.DuplicateMobileNumberException;
+import lk.lactoledger.farmer.FarmerNotRegisteredException;
+import lk.lactoledger.farmer.MobileNumberRequiredException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +48,23 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidRequestException.class)
 	ResponseEntity<ApiResponse<Void>> outOfRange() {
 		return respond(HttpStatus.BAD_REQUEST, "Invalid request");
+	}
+
+	/** REQ-FUNC-FARMCC.7: the fixed text from the requirement, in the standard envelope (ADR-0006 D7). */
+	@ExceptionHandler(MobileNumberRequiredException.class)
+	ResponseEntity<ApiResponse<Void>> mobileNumberRequired() {
+		return respond(HttpStatus.BAD_REQUEST, MobileNumberRequiredException.MESSAGE);
+	}
+
+	@ExceptionHandler(DuplicateMobileNumberException.class)
+	ResponseEntity<ApiResponse<Void>> duplicateMobileNumber() {
+		return respond(HttpStatus.CONFLICT, DuplicateMobileNumberException.MESSAGE);
+	}
+
+	/** Missing, other center or no consent: one body for all three (ADR-0006 D6, SRS 4.3.4). */
+	@ExceptionHandler(FarmerNotRegisteredException.class)
+	ResponseEntity<ApiResponse<Void>> farmerNotRegistered() {
+		return respond(HttpStatus.NOT_FOUND, FarmerNotRegisteredException.MESSAGE);
 	}
 
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
