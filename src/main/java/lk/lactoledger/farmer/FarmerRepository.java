@@ -37,6 +37,15 @@ public class FarmerRepository {
 	private static final String CAPTURE_CONSENT = "UPDATE farmer SET consent_signature_captured = TRUE, "
 			+ "consent_timestamp = :now WHERE farmer_id = :farmerId AND collection_center_id = :scopeId "
 			+ "AND consent_signature_captured = FALSE";
+	/** All three bank columns in one statement, so a replacement is atomic. */
+	private static final String UPDATE_BANK_DETAILS = "UPDATE farmer SET bank_name = :bankName, "
+			+ "bank_account_number = :accountNumber, bank_account_holder_name = :holderName "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
+	/** Only whether a value exists: the ciphertext itself is never loaded. */
+	private static final String BANK_ELIGIBILITY = "SELECT bank_account_number IS NOT NULL AS bank_on_file FROM farmer "
+			+ "WHERE farmer_id = :farmerId AND ";
+	private static final String UPDATE_PHONE_TYPE = "UPDATE farmer SET phone_type = :phoneType "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 
 	private static final RowMapper<Farmer> ROW = (rs, n) -> new Farmer(rs.getString("farmer_id"),
 			rs.getString("collection_center_id"), rs.getString("mobile_number"),
@@ -88,6 +97,41 @@ public class FarmerRepository {
 	 */
 	public int markConsentCaptured(CallerScope scope, String farmerId, LocalDateTime now) {
 		return jdbc.sql(CAPTURE_CONSENT).param("now", now).param("farmerId", farmerId)
+				.param("scopeId", centerId(scope)).update();
+	}
+
+	/**
+	 * Replaces the bank details of a Farmer of the caller's center. With Connector/J's default
+	 * (useAffectedRows=false) the count is rows MATCHED, so 0 means missing or out of scope, never "same values".
+	 *
+	 * @param protectedAccountNumber the output of BankAccountProtector.protect, never the plaintext
+	 * @return the number of rows matched
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public int updateBankDetails(CallerScope scope, String farmerId, String bankName, String protectedAccountNumber,
+			String holderName) {
+		// TBD-16: plaintext length/format validation and key rotation are open; ADR-0006 D3
+		return jdbc.sql(UPDATE_BANK_DETAILS).param("bankName", bankName).param("accountNumber", protectedAccountNumber)
+				.param("holderName", holderName).param("farmerId", farmerId).param("scopeId", centerId(scope)).update();
+	}
+
+	/** Empty when the Farmer does not exist or is outside the scope; true when bank details are on file. */
+	public Optional<Boolean> findBankEligibility(CallerScope scope, String farmerId) {
+		return switch (scope) {
+			case CenterScope center -> jdbc.sql(BANK_ELIGIBILITY + "collection_center_id = :scopeId")
+					.param("farmerId", farmerId).param("scopeId", center.collectionCenterId())
+					.query((rs, n) -> rs.getBoolean("bank_on_file")).optional();
+			case FarmerScope farmer -> jdbc.sql(BANK_ELIGIBILITY + "farmer_id = :scopeId")
+					.param("farmerId", farmerId).param("scopeId", farmer.farmerId())
+					.query((rs, n) -> rs.getBoolean("bank_on_file")).optional();
+			case AggregateScope aggregate -> throw new AccessDeniedException(
+					"Aggregator Management has no access to individual records");
+		};
+	}
+
+	/** Changes phone_type and nothing else. @return rows matched (see updateBankDetails) */
+	public int updatePhoneType(CallerScope scope, String farmerId, PhoneType phoneType) {
+		return jdbc.sql(UPDATE_PHONE_TYPE).param("phoneType", phoneType.name()).param("farmerId", farmerId)
 				.param("scopeId", centerId(scope)).update();
 	}
 
