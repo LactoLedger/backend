@@ -28,7 +28,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** No Spring context, no database: repositories are mocks, the encoder is a recording fake (role annotations not exercised). */
+/** No Spring context, no database: repositories are mocks, the encoder is a recording fake (role annotations not exercised). Traceability (SRS Appendix F): TC-BB-FARMCC-05, TC-BB-FARMCC-06. */
 class CollectionCenterServiceTest {
 
 	private static final String PASSWORD = "Correct-Horse-9";
@@ -70,7 +70,7 @@ class CollectionCenterServiceTest {
 		return service.createStaffAccount(scope, centerId, username, password, role);
 	}
 
-	// ---- FARMCC.5 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.5 / TC-BB-FARMCC-05 -----------------------------------------------------------------------------------------
 
 	// Given name and region boundaries (150/151 and 100/101), and null, blank and whitespace-only values
 	// When a Collection Center is created
@@ -94,7 +94,7 @@ class CollectionCenterServiceTest {
 		}
 	}
 
-	// ---- FARMCC.6 -----------------------------------------------------------------------------------------
+	// ---- FARMCC.6 / TC-BB-FARMCC-06 -----------------------------------------------------------------------------------------
 
 	// Given a path center that is not the caller's, an unknown id, and null
 	// When a staff account is created
