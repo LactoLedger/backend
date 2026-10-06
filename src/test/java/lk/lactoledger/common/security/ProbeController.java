@@ -9,7 +9,12 @@ import lk.lactoledger.auth.RequiresFarmer;
 import lk.lactoledger.common.ApiResponse;
 
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -49,6 +54,27 @@ public class ProbeController {
 	ApiResponse<Void> boom() {
 		counter.hit();
 		throw new RuntimeException("jdbc:mysql://secret-host/db password=hunter2");
+	}
+
+	@GetMapping("/param")
+	@RequiresCollectionCenterRole
+	ApiResponse<Integer> param(@RequestParam int n) {
+		counter.hit();
+		return ApiResponse.ok(n);
+	}
+
+	@PostMapping(value = "/echo", consumes = "application/json")
+	@RequiresCollectionCenterRole
+	ApiResponse<Map<String, Object>> echo(@RequestBody Map<String, Object> body) {
+		counter.hit();
+		return ApiResponse.ok(body);
+	}
+
+	@GetMapping("/status")
+	@RequiresCollectionCenterRole
+	ApiResponse<Void> status() {
+		counter.hit();
+		throw new ResponseStatusException(HttpStatus.CONFLICT, "private detail that must not leak");
 	}
 
 	@GetMapping("/denied")
