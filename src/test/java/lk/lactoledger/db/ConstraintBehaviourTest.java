@@ -174,6 +174,25 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 		assertThat(db.farmerWithMobile(center, "0772222222")).isNotNull();
 	}
 
+	// Given the consent rule of B.1 (REQ-FUNC-FARMCC.2): the flag is TRUE exactly when the timestamp exists
+	// When a Farmer is inserted with flag TRUE and no timestamp, and with flag FALSE and a timestamp
+	// Then both are rejected by chk_farmer_consent_consistency, while flag FALSE without and flag TRUE with a
+	//      timestamp are accepted
+	@Test
+	void reqFuncFarmcc2_givenConsentFlagAndTimestamp_whenInconsistent_thenRejectedByCheck() {
+		String insert = "INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
+				+ "consent_signature_captured, consent_timestamp) VALUES (?, ?, ?, 'FEATURE_PHONE', ?, ?)";
+		java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 10, 7, 4, 30, 15);
+		assertRejected(() -> jdbcTemplate.update(insert, DbFixtures.id(), center, "M-flag-only", true, null),
+				CHECK_VIOLATED);
+		assertRejected(() -> jdbcTemplate.update(insert, DbFixtures.id(), center, "M-time-only", false, at),
+				CHECK_VIOLATED);
+		assertThat(jdbcTemplate.update(insert, DbFixtures.id(), center, "M-neither", false, null)).isEqualTo(1);
+		assertThat(jdbcTemplate.update(insert, DbFixtures.id(), center, "M-both", true, at)).isEqualTo(1);
+		assertRejected(() -> jdbcTemplate.update("UPDATE farmer SET consent_signature_captured = TRUE WHERE "
+				+ "farmer_id = ?", farmer), CHECK_VIOLATED);
+	}
+
 	// Given a Farmer registered at a Collection Center (B.1, ADR-0006 D1)
 	// When a Farmer is inserted with an unknown or missing collection_center_id
 	// Then the unknown id is rejected by the FK and the missing id by NOT NULL, and the owning center cannot be deleted
