@@ -3,22 +3,24 @@ package lk.lactoledger.common;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
+import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.servlet.NoHandlerFoundException;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Global error layer (REQ-NF-RELY-5.3, REQ-NF-SEC-3.3). Every response is the standard envelope with a fixed generic
@@ -34,6 +36,12 @@ public class GlobalExceptionHandler {
 		return respond(HttpStatus.UNAUTHORIZED, "Invalid or expired authentication token");
 	}
 
+	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
+	@ExceptionHandler(InvalidCredentialsException.class)
+	ResponseEntity<ApiResponse<Void>> invalidCredentials(InvalidCredentialsException error) {
+		return respond(HttpStatus.UNAUTHORIZED, error.getMessage());
+	}
+
 	/** Method security throws this inside controllers; without this mapping the catch-all would make it a 500. */
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<ApiResponse<Void>> accessDenied() {
@@ -41,29 +49,44 @@ public class GlobalExceptionHandler {
 	}
 
 	@ExceptionHandler({ MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
-			ConstraintViolationException.class, HttpMessageNotReadableException.class })
+			ConstraintViolationException.class, HttpMessageNotReadableException.class,
+			MethodArgumentTypeMismatchException.class })
 	ResponseEntity<ApiResponse<Void>> invalidRequest() {
 		return respond(HttpStatus.BAD_REQUEST, "Invalid request");
 	}
 
-	@ExceptionHandler({ NoResourceFoundException.class, NoHandlerFoundException.class })
-	ResponseEntity<ApiResponse<Void>> notFound() {
-		return respond(HttpStatus.NOT_FOUND, "Resource not found");
-	}
-
-	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-	ResponseEntity<ApiResponse<Void>> methodNotAllowed() {
-		return respond(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed");
-	}
-
+	/**
+	 * Everything else. Spring's own request errors (404, 405, 406, 415, missing parameters, ResponseStatusException)
+	 * implement ErrorResponse: they keep their status but get a fixed message chosen by status. Anything that is not a
+	 * client-side ErrorResponse is an unexpected failure.
+	 */
 	@ExceptionHandler(Throwable.class)
-	ResponseEntity<ApiResponse<Void>> unexpected(Throwable error, HttpServletRequest request) {
-		// Method and path only: no headers, body or parameters.
-		log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), error);
+	ResponseEntity<ApiResponse<Void>> fallback(Throwable error, HttpServletRequest request) {
+		if (error instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+			return respond(response.getStatusCode(), clientMessage(response.getStatusCode().value()));
+		}
+		return unexpected(error, request);
+	}
+
+	private static String clientMessage(int status) {
+		return switch (status) {
+			case 404 -> "Resource not found";
+			case 405 -> "Method not allowed";
+			case 406 -> "Not acceptable";
+			case 415 -> "Unsupported media type";
+			default -> "Invalid request";
+		};
+	}
+
+	private ResponseEntity<ApiResponse<Void>> unexpected(Throwable error, HttpServletRequest request) {
+		// Class names, method and path only: no exception messages, headers, body or parameters (REQ-NF-SEC-3.3).
+		log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(),
+				ErrorLogging.withoutMessages(error));
 		return respond(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
 	}
 
-	private static ResponseEntity<ApiResponse<Void>> respond(HttpStatus status, String message) {
-		return ResponseEntity.status(status).body(ApiResponse.failure(message));
+	private static ResponseEntity<ApiResponse<Void>> respond(HttpStatusCode status, String message) {
+		// Explicit JSON, so the body is written even when the client's Accept header excludes JSON (406 case).
+		return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(ApiResponse.failure(message));
 	}
 }
