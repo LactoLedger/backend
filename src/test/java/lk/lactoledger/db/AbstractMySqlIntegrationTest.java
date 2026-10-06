@@ -23,6 +23,7 @@ import org.testcontainers.mysql.MySQLContainer;
 		"DB_PASSWORD=placeholder",
 		"CORS_ORIGIN=http://localhost:5173",
 		"JWT_SECRET=test-only-fake-jwt-secret-32-bytes-minimum",
+		"BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 		"NOTIFY_LK_USER_ID=test-user",
 		"NOTIFY_LK_API_KEY=test-api-key"
 })
