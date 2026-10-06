@@ -4,6 +4,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import lk.lactoledger.auth.AuthConfig;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -12,8 +14,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
-@TestPropertySource(properties = "lactoledger.cors.allowed-origins=http://localhost:5173")
+@Import({ SecurityConfig.class, AuthConfig.class })
+@TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
+		"lactoledger.jwt.secret=fake-health-test-secret-at-least-32-bytes", "lactoledger.jwt.expiry-minutes=60" })
 class HealthControllerTest {
 
 	@Autowired
