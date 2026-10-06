@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** No Spring context, no database: repositories are mocks, the encoder and token provider are real. */
 class AuthServiceTest {
@@ -49,7 +50,8 @@ class AuthServiceTest {
 		aggregators = mock(AggregatorLoginRepository.class);
 		portal = mock(PortalLoginRepository.class);
 		sessions = mock(PortalSessionRepository.class);
-		service = new AuthService(staff, aggregators, portal, sessions, tokens, encoder, dummy);
+		service = new AuthService(staff, aggregators, portal, sessions, tokens, encoder, dummy,
+				TransactionOperations.withoutTransaction());
 		org.mockito.Mockito.clearInvocations(encoder);
 	}
 
@@ -211,5 +213,47 @@ class AuthServiceTest {
 
 		assertThatThrownBy(() -> service.authenticateFarmerPortal("0711111111", PASSWORD))
 				.isInstanceOf(IllegalStateException.class);
+	}
+
+	// Given a transaction double that records when its callback is running
+	// When a SMARTPHONE Farmer logs in
+	// Then the BCrypt comparison ran outside the transaction, and token issue plus session insert ran inside it
+	@Test
+	void reqFuncAuth2_h4_givenTransactionDouble_whenPortalLogin_thenPasswordCheckOutsideTransaction() {
+		boolean[] inside = { false };
+		boolean[] comparedInside = { false };
+		boolean[] insertedInside = { false };
+		TransactionOperations recording = new TransactionOperations() {
+			@Override
+			public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> action) {
+				inside[0] = true;
+				try {
+					return action.doInTransaction(new org.springframework.transaction.support.SimpleTransactionStatus());
+				}
+				finally {
+					inside[0] = false;
+				}
+			}
+		};
+		PasswordEncoder watching = spy(realEncoder);
+		org.mockito.Mockito.doAnswer(call -> {
+			comparedInside[0] |= inside[0];
+			return call.callRealMethod();
+		}).when(watching).matches(anyString(), anyString());
+		org.mockito.Mockito.doAnswer(call -> {
+			insertedInside[0] = inside[0];
+			return null;
+		}).when(sessions).insert(anyString(), anyString(), anyString(), any());
+		AuthService recordingService = new AuthService(staff, aggregators, portal, sessions, tokens, watching,
+				new DummyHash(watching), recording);
+		when(portal.findByMobileNumber("0711111111")).thenReturn(Optional.of(
+				new PortalLoginRepository.Row("farmer-1", PhoneType.SMARTPHONE)));
+		when(portal.findPortalCredentialsHash("farmer-1")).thenReturn(Optional.of(realHash));
+
+		recordingService.authenticateFarmerPortal("0711111111", PASSWORD);
+
+		verify(watching, times(1)).matches(PASSWORD, realHash);
+		assertThat(comparedInside[0]).as("BCrypt ran inside the transaction").isFalse();
+		assertThat(insertedInside[0]).as("session insert ran inside the transaction").isTrue();
 	}
 }
