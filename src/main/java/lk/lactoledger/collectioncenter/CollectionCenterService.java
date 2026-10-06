@@ -7,10 +7,13 @@ import lk.lactoledger.auth.AdminOnlyActions;
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
+import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.auth.StaffRole;
 import lk.lactoledger.auth.UsernameLoginRequest;
 import lk.lactoledger.auth.WithinBcryptLimit;
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.Page;
+import lk.lactoledger.common.PageParams;
 import lk.lactoledger.common.ResourceNotFoundException;
 
 import org.springframework.security.access.AccessDeniedException;
@@ -34,12 +37,14 @@ public class CollectionCenterService {
 
 	private final CollectionCenterRepository centers;
 	private final StaffAccountRepository staffAccounts;
+	private final StaffDirectoryRepository directory;
 	private final PasswordEncoder encoder;
 
 	public CollectionCenterService(CollectionCenterRepository centers, StaffAccountRepository staffAccounts,
-			PasswordEncoder encoder) {
+			StaffDirectoryRepository directory, PasswordEncoder encoder) {
 		this.centers = centers;
 		this.staffAccounts = staffAccounts;
+		this.directory = directory;
 		this.encoder = encoder;
 	}
 
@@ -79,6 +84,42 @@ public class CollectionCenterService {
 		String hash = encoder.encode(password);
 		String staffId = staffAccounts.insert(scope, new NewStaffAccount(username, role, hash));
 		return new StaffAccountView(staffId, username, role, center.collectionCenterId());
+	}
+
+	/**
+	 * The Collection Centers visible to the caller: only the own center (REQ-FUNC-AUTH.3), so the total is 1.
+	 *
+	 * @throws InvalidRequestException when page or limit is invalid
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	public Page<CollectionCenter> listCollectionCenters(CallerScope scope, int page, int limit) {
+		PageParams params = PageParams.of(page, limit);
+		return centers.findPage(scope, params.page(), params.limit());
+	}
+
+	/** @throws ResourceNotFoundException when the id is not the caller's own center (indistinguishable from unknown) */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	public CollectionCenter getCollectionCenter(CallerScope scope, String collectionCenterId) {
+		return centers.findById(scope, collectionCenterId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/**
+	 * The Staff/Admin accounts of the caller's own center, by username. No hash or password is ever read.
+	 *
+	 * @throws ResourceNotFoundException when the path center is not the caller's own, before anything is read
+	 * @throws InvalidRequestException when page or limit is invalid
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	public Page<StaffAccountView> listStaffAccounts(CallerScope scope, String collectionCenterId, int page, int limit) {
+		if (!(scope instanceof CenterScope center) || collectionCenterId == null
+				|| !collectionCenterId.equals(center.collectionCenterId())) {
+			throw new ResourceNotFoundException();
+		}
+		PageParams params = PageParams.of(page, limit);
+		return directory.findPage(scope, collectionCenterId, params.page(), params.limit());
 	}
 
 	/** At least 8 characters (assumption, TBD-23) and at most 72 UTF-8 bytes (BCrypt limit). */
