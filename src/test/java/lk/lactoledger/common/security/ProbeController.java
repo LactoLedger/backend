@@ -77,6 +77,20 @@ public class ProbeController {
 		throw new ResponseStatusException(HttpStatus.CONFLICT, "private detail that must not leak");
 	}
 
+	@GetMapping("/not-found")
+	@RequiresCollectionCenterRole
+	ApiResponse<Void> notFound() {
+		counter.hit();
+		throw new lk.lactoledger.common.ResourceNotFoundException();
+	}
+
+	@GetMapping("/invalid")
+	@RequiresCollectionCenterRole
+	ApiResponse<Void> invalid() {
+		counter.hit();
+		throw new lk.lactoledger.common.InvalidRequestException();
+	}
+
 	@GetMapping("/denied")
 	@RequiresCollectionCenterRole
 	ApiResponse<Void> denied() {
