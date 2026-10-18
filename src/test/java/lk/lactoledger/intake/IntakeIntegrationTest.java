@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -192,6 +193,9 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat((BigDecimal) row.get("nf_value")).isEqualByComparingTo("9.1000");
 		assertThat((BigDecimal) row.get("payout_amount")).isEqualByComparingTo("1020.60");
 		LocalDateTime stored = (LocalDateTime) row.get("intake_timestamp");
+		Instant responded = Instant.parse(JsonPath.read(json, "$.data.intakeTimestamp"));
+		assertThat(json).containsPattern("\"intakeTimestamp\":\"[0-9T:-]+Z\"");
+		assertThat(stored).isEqualTo(LocalDateTime.ofInstant(responded, ZoneOffset.UTC));
 		assertThat(stored).isBetween(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(2),
 				LocalDateTime.now(ZoneOffset.UTC).plusMinutes(2));
 
@@ -205,7 +209,7 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(event.fatPercent()).isEqualByComparingTo("4.00");
 		assertThat(event.snf()).isEqualByComparingTo("9.10");
 		assertThat(event.accumulatedBalance()).isEqualByComparingTo("1120.60");
-		assertThat(event.intakeTimestamp()).isEqualTo(stored);
+		assertThat(event.intakeTimestamp()).isEqualTo(responded);
 	}
 
 	// Given a registered Farmer, a Farmer without consent, another center's Farmer, and bad requests
@@ -361,7 +365,7 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 		String otherCenter = support.center();
 		NewIntake intake = new NewIntake(farmer, new BigDecimal("10.00"), new BigDecimal("30.00"),
 				new BigDecimal("4.00"), new BigDecimal("9.10"), new BigDecimal("9.1000"), new BigDecimal("1020.60"),
-				LocalDateTime.now());
+				Instant.now());
 
 		assertThatThrownBy(() -> repository.insert(new lk.lactoledger.auth.CallerScope.FarmerScope(farmer), intake))
 				.isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
@@ -370,5 +374,21 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThatThrownBy(() -> repository.insert(new CenterScope(otherCenter), intake))
 				.isInstanceOf(lk.lactoledger.common.ResourceNotFoundException.class);
 		assertThat(support.intakeCount(farmer)).isZero();
+	}
+
+	// Given an Instant just before midnight UTC
+	// When the repository stores it
+	// Then the DATETIME column holds the UTC wall clock of that Instant, whatever the JVM default zone is
+	@Test
+	void reqFuncPrice6_givenInstantNearMidnightUtc_whenInserting_thenStoredAsUtcWallClock() {
+		String farmer = support.registeredFarmer(center, "0.00");
+		Instant instant = Instant.parse("2026-10-18T23:59:59Z");
+		String intakeId = repository.insert(new CenterScope(center), new NewIntake(farmer, new BigDecimal("10.00"),
+				new BigDecimal("30.00"), new BigDecimal("4.00"), new BigDecimal("9.10"), new BigDecimal("9.1000"),
+				new BigDecimal("1020.60"), instant));
+
+		LocalDateTime stored = jdbcTemplate.queryForObject(
+				"SELECT intake_timestamp FROM milk_intake_record WHERE intake_id = ?", LocalDateTime.class, intakeId);
+		assertThat(stored).isEqualTo(LocalDateTime.of(2026, 10, 18, 23, 59, 59));
 	}
 }
