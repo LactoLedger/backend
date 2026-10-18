@@ -236,7 +236,7 @@ Response `201` (decimals are numbers at column scale: volume, lr, fat, snf and p
 ```json
 { "success": true, "error": null, "meta": null, "data": { "intakeId": "…", "farmerId": "…", "collectionCenterId": "…",
   "volumeLiters": 10.00, "lr": 30.00, "fatPercent": 4.00, "snf": 9.10, "nf": 9.1000, "payoutAmount": 1020.60,
-  "intakeTimestamp": "2026-10-18T04:30:15" } }
+  "intakeTimestamp": "2026-10-18T04:30:15Z" } }
 ```
 
 | Status | When | `error` |
