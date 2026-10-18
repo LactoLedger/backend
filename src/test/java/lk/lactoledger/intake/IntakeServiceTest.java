@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 
@@ -53,8 +52,9 @@ import org.springframework.security.access.AccessDeniedException;
 class IntakeServiceTest {
 
 	private static final CenterScope SCOPE = new CenterScope("center-1");
-	private static final Instant NOW = Instant.parse("2026-10-18T04:30:15.987Z");
-	private static final LocalDateTime NOW_TRUNCATED = LocalDateTime.of(2026, 10, 18, 4, 30, 15);
+	private static final Instant NOW = Instant.parse("2026-10-18T23:59:59.987Z");
+	/** Just before midnight UTC, so a wrong zone conversion or a missing truncation would change the value. */
+	private static final Instant NOW_TRUNCATED = Instant.parse("2026-10-18T23:59:59Z");
 	private static final RegisteredFarmer FARMER = new RegisteredFarmer("farmer-1", "center-1", "0700000000");
 
 	private FarmerCCService farmers;
@@ -155,7 +155,7 @@ class IntakeServiceTest {
 	void reqFuncSms1_givenRecordedIntake_whenPublishing_thenExactlyOneEventWithReceiptContent() {
 		happyStubs();
 
-		service.record(SCOPE, request("10", "30", "4.0"));
+		IntakeResponse response = service.record(SCOPE, request("10", "30", "4.0"));
 
 		ArgumentCaptor<MilkIntakeRecordedEvent> captor = ArgumentCaptor.forClass(MilkIntakeRecordedEvent.class);
 		verify(events).publishEvent(captor.capture());
@@ -170,6 +170,7 @@ class IntakeServiceTest {
 		assertThat(event.snf()).isEqualTo(d("9.10"));
 		assertThat(event.accumulatedBalance()).isEqualTo(d("1520.60"));
 		assertThat(event.intakeTimestamp()).isEqualTo(NOW_TRUNCATED);
+		assertThat(event.intakeTimestamp()).isEqualTo(response.intakeTimestamp());
 		assertThat(event.toString()).isEqualTo("MilkIntakeRecordedEvent");
 	}
 
