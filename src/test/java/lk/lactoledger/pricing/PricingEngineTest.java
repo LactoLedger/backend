@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Worked examples use the placeholder tiers of PricingFixtures: Fat% 0/3.0/3.5/4.0 -> 0.90/1.00/1.05/1.10, SNF%
  * 0/8.0/8.5/9.0 -> 0.90/1.00/1.05/1.10, base rate 90.00 (D2 baseline tiers added).
+ *
+ * Traceability (SRS Appendix F): TC-BB-PRICE-01, TC-WB-PRICE-01, TC-BB-PRICE-02, TC-WB-PRICE-02, TC-BB-PRICE-03, TC-WB-PRICE-03, TC-BB-PRICE-04, TC-WB-PRICE-04, TC-BB-PRICE-05, TC-WB-PRICE-05, TC-BB-PRICE-07, TC-WB-PRICE-06.
  */
 class PricingEngineTest {
 
