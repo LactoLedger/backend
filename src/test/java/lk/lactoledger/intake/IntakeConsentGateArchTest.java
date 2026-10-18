@@ -16,9 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Placeholder for Epic 5 (REQ-FUNC-FARMCC.2, TC-BB-FARMCC-02): no Milk Intake Record without consent. Every @Service or
- * @RestController class in lk.lactoledger.intake must depend on FarmerCCService, whose requireRegisteredFarmer is the
- * consent gate. The intake package is empty today, so the rule passes; it fails on a fixture that skips the gate.
+ * REQ-FUNC-FARMCC.2, TC-BB-FARMCC-02: no Milk Intake Record without consent. The gate is FarmerCCService's
+ * requireRegisteredFarmer, called by the layer that writes (ADR-0007 I2). Rule: every @Service in lk.lactoledger.intake
+ * depends on FarmerCCService; every @RestController there depends on FarmerCCService OR on an intake @Service that
+ * does. Shown to fail on fixtures that skip the gate, directly or through a service.
  */
 class IntakeConsentGateArchTest {
 
@@ -29,19 +30,49 @@ class IntakeConsentGateArchTest {
 		private FarmerCCService farmers;
 	}
 
+	@Service
+	abstract static class UngatedServiceFixture {
+	}
+
 	@RestController
-	abstract static class UngatedControllerFixture {
+	abstract static class ControllerOfGatedServiceFixture {
+		private GatedServiceFixture service;
+	}
+
+	@RestController
+	abstract static class ControllerOfUngatedServiceFixture {
+		private UngatedServiceFixture service;
+	}
+
+	@RestController
+	abstract static class ControllerWithNothingFixture {
+	}
+
+	@RestController
+	abstract static class ControllerWithGateFixture {
+		private FarmerCCService farmers;
 	}
 
 	// ---- rule ---------------------------------------------------------------------------------------------
 
-	/** Intake services and controllers (in the package pattern) with no dependency on FarmerCCService. */
+	private static boolean dependsOn(JavaClass c, java.util.function.Predicate<JavaClass> target) {
+		return c.getDirectDependenciesFromSelf().stream().anyMatch(d -> target.test(d.getTargetClass()));
+	}
+
+	/**
+	 * Intake services with no dependency on FarmerCCService, and intake controllers that depend neither on
+	 * FarmerCCService nor on a gated intake service (in the package pattern).
+	 */
 	static List<String> ungatedIntakeClasses(JavaClasses classes, String packagePattern) {
-		return classes.stream().filter(c -> c.getPackageName().matches(packagePattern))
-				.filter(c -> c.isAnnotatedWith(Service.class) || c.isAnnotatedWith(RestController.class))
-				.filter(c -> c.getDirectDependenciesFromSelf().stream()
-						.noneMatch(d -> d.getTargetClass().isEquivalentTo(FarmerCCService.class)))
+		List<JavaClass> inPackage = classes.stream().filter(c -> c.getPackageName().matches(packagePattern)).toList();
+		List<JavaClass> gatedServices = inPackage.stream().filter(c -> c.isAnnotatedWith(Service.class))
+				.filter(c -> dependsOn(c, t -> t.isEquivalentTo(FarmerCCService.class))).toList();
+		List<String> ungatedServices = inPackage.stream().filter(c -> c.isAnnotatedWith(Service.class))
+				.filter(c -> !gatedServices.contains(c)).map(JavaClass::getName).toList();
+		List<String> ungatedControllers = inPackage.stream().filter(c -> c.isAnnotatedWith(RestController.class))
+				.filter(c -> !dependsOn(c, t -> t.isEquivalentTo(FarmerCCService.class) || gatedServices.contains(t)))
 				.map(JavaClass::getName).toList();
+		return java.util.stream.Stream.concat(ungatedServices.stream(), ungatedControllers.stream()).toList();
 	}
 
 	private static JavaClasses project() {
@@ -49,24 +80,28 @@ class IntakeConsentGateArchTest {
 				.importPackages("lk.lactoledger");
 	}
 
-	// Given a gated service and an ungated controller (fixtures in this package)
+	// Given gated and ungated services and controllers (fixtures in this package)
 	// When the rule is applied
-	// Then only the ungated controller is reported
+	// Then only the ungated service and the controllers that reach no gate are reported
 	@Test
-	void reqFuncFarmcc2_givenFixtures_whenRuleApplied_thenOnlyUngatedClassReported() {
+	void reqFuncFarmcc2_givenFixtures_whenRuleApplied_thenOnlyUngatedClassesReported() {
 		JavaClasses fixtures = new ClassFileImporter().importClasses(GatedServiceFixture.class,
-				UngatedControllerFixture.class);
-		assertThat(ungatedIntakeClasses(fixtures, "lk\\.lactoledger\\.intake"))
-				.containsExactly(UngatedControllerFixture.class.getName());
+				UngatedServiceFixture.class, ControllerOfGatedServiceFixture.class,
+				ControllerOfUngatedServiceFixture.class, ControllerWithNothingFixture.class,
+				ControllerWithGateFixture.class);
+		assertThat(ungatedIntakeClasses(fixtures, "lk\\.lactoledger\\.intake")).containsExactlyInAnyOrder(
+				UngatedServiceFixture.class.getName(), ControllerOfUngatedServiceFixture.class.getName(),
+				ControllerWithNothingFixture.class.getName());
 	}
 
-	// Given every class in lk.lactoledger.intake (empty today)
+	// Given every class in lk.lactoledger.intake
 	// When checking for the consent gate
-	// Then every intake service and controller depends on FarmerCCService (Epic 5 must keep this true)
+	// Then every service depends on FarmerCCService and every controller reaches it directly or through its service
 	@Test
-	void reqFuncFarmcc2_givenIntakePackage_whenCheckingGate_thenEveryClassDependsOnFarmerCCService() {
+	void reqFuncFarmcc2_givenIntakePackage_whenCheckingGate_thenEveryClassReachesFarmerCCService() {
 		JavaClasses classes = project();
 		assertThat(classes.contain("lk.lactoledger.farmer.FarmerCCService")).isTrue();
+		assertThat(classes.contain("lk.lactoledger.intake.IntakeService")).isTrue();
 		assertThat(ungatedIntakeClasses(classes, "lk\\.lactoledger\\.intake.*")).isEmpty();
 	}
 }
