@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -73,7 +73,7 @@ class IntakeControllerTest {
 	private static IntakeResponse created() {
 		return new IntakeResponse("intake-1", "farmer-1", "center-1", new BigDecimal("10.00"),
 				new BigDecimal("30.00"), new BigDecimal("4.00"), new BigDecimal("9.10"), new BigDecimal("9.1000"),
-				new BigDecimal("1020.60"), LocalDateTime.of(2026, 10, 18, 4, 30, 15));
+				new BigDecimal("1020.60"), Instant.parse("2026-10-18T04:30:15Z"));
 	}
 
 	// Given a valid request from a Collection Center Staff caller
@@ -86,7 +86,7 @@ class IntakeControllerTest {
 		String json = send(VALID, Role.COLLECTION_CENTER_STAFF, 201).getResponse().getContentAsString();
 
 		assertThat(json).contains("\"volumeLiters\":10.00", "\"lr\":30.00", "\"fatPercent\":4.00", "\"snf\":9.10",
-				"\"nf\":9.1000", "\"payoutAmount\":1020.60", "\"intakeTimestamp\":\"2026-10-18T04:30:15\"");
+				"\"nf\":9.1000", "\"payoutAmount\":1020.60", "\"intakeTimestamp\":\"2026-10-18T04:30:15Z\"");
 		assertThat(json).doesNotContain("\"volumeLiters\":\"", "\"payoutAmount\":\"", "\"nf\":\"", "E+", "E-");
 		assertThat((Boolean) JsonPath.read(json, "$.success")).isTrue();
 		assertThat((Object) JsonPath.read(json, "$.error")).isNull();
