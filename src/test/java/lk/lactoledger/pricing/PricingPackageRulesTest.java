@@ -21,6 +21,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 /**
  * Invariant 1 / REQ-FUNC-PRICE.1 and the Non-Functional Note: the pricing package uses no floating point, randomness
  * or clock, and keeps clear of the web, JDBC and sibling business packages (REQ-NF-RELY-5.4). Plain JUnit, no Spring.
+ *
+ * Traceability (SRS Appendix F): TC-BB-PRICE-01, TC-WB-PRICE-01, TC-RELY-04.
  */
 class PricingPackageRulesTest {
 
