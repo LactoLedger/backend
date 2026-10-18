@@ -198,7 +198,7 @@
     </build>
 
     <profiles>
-        <!-- Mutation gate for the pricing engine (knowledge_base.md 6b): ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
+        <!-- Mutation gate for the pricing engine (knowledge_base.md 6b) and the Ledger service/arithmetic (6d): ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
         <profile>
             <id>mutation</id>
             <build>
@@ -218,9 +218,20 @@
                         <configuration>
                             <targetClasses>
                                 <param>lk.lactoledger.pricing.*</param>
+                                <!-- Ledger (ADR-0007 L6): LedgerRepository is deliberately NOT targeted. It is
+                                     database-bound SQL glue, covered by the Testcontainers integration tests and the
+                                     JaCoCo report. This exclusion is pre-approved. -->
+                                <param>lk.lactoledger.ledger.LedgerService</param>
+                                <param>lk.lactoledger.ledger.LedgerArithmetic</param>
+                                <param>lk.lactoledger.ledger.LockedLedger</param>
+                                <param>lk.lactoledger.ledger.LedgerEntryResult</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
+                                <!-- Only the fast unit and property tests: no Testcontainers integration tests. -->
+                                <param>lk.lactoledger.ledger.LedgerServiceTest</param>
+                                <param>lk.lactoledger.ledger.LedgerArithmeticTest</param>
+                                <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
