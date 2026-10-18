@@ -2,7 +2,7 @@ package lk.lactoledger.intake;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import lk.lactoledger.auth.CallerScope;
@@ -92,7 +92,7 @@ public class IntakeService {
 
 	/** Every value at its column scale; validation has already guaranteed that rescaling is exact. */
 	private NewIntake toNewIntake(IntakeRequest request, RegisteredFarmer farmer, PricedIntake priced) {
-		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		return new NewIntake(farmer.farmerId(), scaled(request.volumeLiters()), scaled(request.lr()),
 				scaled(request.fatPercent()), scaled(priced.snf()), priced.nf().setScale(NF_SCALE),
 				scaled(priced.payout()), now);
