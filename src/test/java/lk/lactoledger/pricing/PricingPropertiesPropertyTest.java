@@ -15,7 +15,11 @@ import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 
-/** REQ-FUNC-PRICE.5 over configured tables: any valid configuration partitions [0, 100] with no gap or overlap. */
+/**
+ * REQ-FUNC-PRICE.5 over configured tables: any valid configuration partitions [0, 100] with no gap or overlap.
+ *
+ * Traceability (SRS Appendix F): TC-BB-PRICE-05, TC-WB-PRICE-05.
+ */
 class PricingPropertiesPropertyTest {
 
 	@Provide
