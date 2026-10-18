@@ -10,6 +10,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * Traceability (SRS Appendix F): TC-BB-PRICE-04, TC-WB-PRICE-04, TC-BB-PRICE-05, TC-WB-PRICE-05.
+ */
 class TierTableTest {
 
 	private static TierTable table() {
