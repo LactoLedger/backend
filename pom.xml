@@ -31,6 +31,10 @@
         <!-- Not managed by the Spring Boot 4.1.1 BOM (verified in docs/adr/0002-auth-decisions.md); pinned from Maven Central. -->
         <jqwik.version>1.10.1</jqwik.version>
         <archunit.version>1.5.1</archunit.version>
+        <!-- Quality gates (knowledge_base.md 6a/6b). Latest releases on Maven Central, checked 2026-10-18. -->
+        <jacoco.version>0.8.15</jacoco.version>
+        <pitest.version>1.30.1</pitest.version>
+        <pitest-junit5.version>1.2.3</pitest-junit5.version>
     </properties>
     <dependencies>
         <dependency>
@@ -169,7 +173,66 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Coverage report at target/site/jacoco/jacoco.xml after `test` (feeds the CRAP check). -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Mutation gate for the pricing engine (knowledge_base.md 6b): ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
+        <profile>
+            <id>mutation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>${pitest.version}</version>
+                        <dependencies>
+                            <!-- Runs any JUnit Platform engine, so the jqwik properties count. -->
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>${pitest-junit5.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <targetClasses>
+                                <param>lk.lactoledger.pricing.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>lk.lactoledger.pricing.*</param>
+                            </targetTests>
+                            <mutationThreshold>80</mutationThreshold>
+                            <outputFormats>
+                                <outputFormat>HTML</outputFormat>
+                                <outputFormat>XML</outputFormat>
+                            </outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
