@@ -2353,24 +2353,24 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-FARMCC.6`  | Collection Center Staff/Admin account creation (single-affiliation) | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-06`                    | Done        |
 | `REQ-FUNC-FARMCC.7`  | Mobile number required at registration                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-BB-FARMCC-07`                    | Done        |
 | `REQ-FUNC-FARMCC.8`  | No undocumented attribute introduction                              | Component 2 | Y.G.P.C. Thilakarathna | `TC-WB-FARMCC-01`                    | Done        |
-| `REQ-FUNC-PRICE.1`   | NF computation (Rule 1)                                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-01`, `TC-WB-PRICE-01`   | Not Started |
-| `REQ-FUNC-PRICE.2`   | SNF% computation (Rule 2b)                                          | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-02`, `TC-WB-PRICE-02`   | Not Started |
-| `REQ-FUNC-PRICE.3`   | Double-axis payout computation (Rule 3)                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-03`, `TC-WB-PRICE-03`   | Not Started |
-| `REQ-FUNC-PRICE.4`   | Environment-configurable pricing values                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-04`, `TC-WB-PRICE-04`   | Not Started |
-| `REQ-FUNC-PRICE.5`   | Tier-boundary partition (no gaps/overlaps)                          | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-05`, `TC-WB-PRICE-05`   | Not Started |
-| `REQ-FUNC-PRICE.6`   | Milk Intake Record attribute completeness                           | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-06`                     | Not Started |
-| `REQ-FUNC-PRICE.7`   | Invalid/missing measurement rejection                               | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-07`, `TC-WB-PRICE-06`   | Not Started |
-| `REQ-FUNC-PRICE.8`   | Ledger increase + SMS event emission on Intake                      | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-08`, `TC-WB-PRICE-07`   | Not Started |
+| `REQ-FUNC-PRICE.1`   | NF computation (Rule 1)                                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-01`, `TC-WB-PRICE-01`   | Done        |
+| `REQ-FUNC-PRICE.2`   | SNF% computation (Rule 2b)                                          | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-02`, `TC-WB-PRICE-02`   | In Progress |
+| `REQ-FUNC-PRICE.3`   | Double-axis payout computation (Rule 3)                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-03`, `TC-WB-PRICE-03`   | Done        |
+| `REQ-FUNC-PRICE.4`   | Environment-configurable pricing values                             | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-04`, `TC-WB-PRICE-04`   | Done        |
+| `REQ-FUNC-PRICE.5`   | Tier-boundary partition (no gaps/overlaps)                          | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-05`, `TC-WB-PRICE-05`   | Done        |
+| `REQ-FUNC-PRICE.6`   | Milk Intake Record attribute completeness                           | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-06`                     | Done        |
+| `REQ-FUNC-PRICE.7`   | Invalid/missing measurement rejection                               | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-07`, `TC-WB-PRICE-06`   | Done        |
+| `REQ-FUNC-PRICE.8`   | Ledger increase + SMS event emission on Intake                      | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-08`, `TC-WB-PRICE-07`   | Done        |
 | `REQ-FUNC-LEDGER.1`  | Ledger record attribute completeness                                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-01`                    | Not Started |
-| `REQ-FUNC-LEDGER.2`  | Balance increase — Intake-only trigger (Invariant 2)                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-02`, `TC-WB-LEDGER-01` | Not Started |
+| `REQ-FUNC-LEDGER.2`  | Balance increase — Intake-only trigger (Invariant 2)                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-02`, `TC-WB-LEDGER-01` | In Progress |
 | `REQ-FUNC-LEDGER.3`  | Balance decrease — CONFIRMED Disbursement only (Invariants 2, 5)    | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-03`, `TC-WB-LEDGER-02` | Not Started |
 | `REQ-FUNC-LEDGER.4`  | Non-negative balance at every intermediate state (Invariant 4)      | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-04`, `TC-WB-LEDGER-03` | Not Started |
-| `REQ-FUNC-LEDGER.5`  | Single Ledger-mutation module (DRY)                                 | Component 4 | Y.G.P.C. Thilakarathna | `TC-WB-LEDGER-04`                    | Not Started |
+| `REQ-FUNC-LEDGER.5`  | Single Ledger-mutation module (DRY)                                 | Component 4 | Y.G.P.C. Thilakarathna | `TC-WB-LEDGER-04`                    | In Progress |
 | `REQ-FUNC-LEDGER.6`  | Unauthorized mutation rejection                                     | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-05`                    | Not Started |
-| `REQ-FUNC-LEDGER.7`  | Append-only, replayable mutation history                            | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-06`                    | Not Started |
-| `REQ-FUNC-SMS.1`     | Exactly one SMS Receipt per Intake (Invariant 3)                    | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-01`, `TC-WB-SMS-01`       | Not Started |
+| `REQ-FUNC-LEDGER.7`  | Append-only, replayable mutation history                            | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-06`                    | In Progress |
+| `REQ-FUNC-SMS.1`     | Exactly one SMS Receipt per Intake (Invariant 3)                    | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-01`, `TC-WB-SMS-01`       | In Progress |
 | `REQ-FUNC-SMS.2`     | SMS Receipt to all Farmers regardless of phone type                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-02`                       | Not Started |
-| `REQ-FUNC-SMS.3`     | Non-blocking, async SMS Receipt dispatch                            | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-03`, `TC-WB-SMS-02`       | Not Started |
+| `REQ-FUNC-SMS.3`     | Non-blocking, async SMS Receipt dispatch                            | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-03`, `TC-WB-SMS-02`       | In Progress |
 | `REQ-FUNC-SMS.4`     | Inquiry-reply SMS dispatch, persisted + sent                        | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-04`                       | Not Started |
 | `REQ-FUNC-SMS.5`     | Inquiry-reply Portal visibility (additive)                          | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-05`                       | Not Started |
 | `REQ-FUNC-SMS.6`     | Non-blocking Inquiry-reply dispatch                                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-06`                       | Not Started |
@@ -2407,7 +2407,7 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PDPA.9`    | Data-minimization — bank details                                    | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-09`                      | Not Started |
 | `REQ-FUNC-PDPA.10`   | Data-minimization — Farmer Portal analytics (Constraint 8a)         | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-10`, `TC-WB-PDPA-02`     | Not Started |
 | `REQ-NF-PERF-1.1`    | SMS dispatch latency (<5s)                                          | —           | Y.G.P.C. Thilakarathna | `TC-PERF-01`                         | Not Started |
-| `REQ-NF-PERF-1.2`    | Non-blocking Intake response                                        | —           | Y.G.P.C. Thilakarathna | `TC-PERF-02`                         | Not Started |
+| `REQ-NF-PERF-1.2`    | Non-blocking Intake response                                        | —           | Y.G.P.C. Thilakarathna | `TC-PERF-02`                         | In Progress |
 | `REQ-NF-PERF-1.3`    | Concurrent "morning rush" load (TBD target)                         | —           | Y.G.P.C. Thilakarathna | `TC-PERF-03`                         | Not Started |
 | `REQ-NF-PERF-1.4`    | Paginated GET list responses                                        | —           | Y.G.P.C. Thilakarathna | `TC-PERF-04`                         | Not Started |
 | `REQ-NF-PERF-1.5`    | Indexing on frequent-lookup columns                                 | —           | Y.G.P.C. Thilakarathna | `TC-PERF-05`                         | Not Started |
