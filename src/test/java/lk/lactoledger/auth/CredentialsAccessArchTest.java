@@ -40,12 +40,13 @@ class CredentialsAccessArchTest {
 	/**
 	 * The login repositories, the audit-row repository for farmer_portal_session, the Inquiry read repository, the
 	 * Farmer repository (ADR-0006 D4: JdbcClient for Component 2; it never touches the credential columns, see above),
-	 * and the two Collection Center write repositories (ADR-0006 addendum 2).
+	 * the two Collection Center write repositories (ADR-0006 addendum 2), and the Ledger repository (ADR-0007; it
+	 * touches no credential column).
 	 */
 	private static final Set<String> JDBC_CLIENT_USERS = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
 			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository",
 			"CollectionCenterRepository", "StaffAccountRepository", "BootstrapCenterRepository",
-			"BootstrapAdminRepository", "StaffDirectoryRepository");
+			"BootstrapAdminRepository", "StaffDirectoryRepository", "LedgerRepository");
 
 	private static Map<String, String> mainSources() throws IOException {
 		Map<String, String> sources = new TreeMap<>();
