@@ -221,13 +221,42 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 | `GET` | `/api/v1/collection-centers/{id}` | Collection Center Staff or Admin (own center only) |
 | `GET` | `/api/v1/collection-centers/{id}/staff` | Collection Center Staff or Admin (own center only; `page`, `limit`) |
 
+## Intake endpoint
+
+`POST /api/v1/intakes` records one Milk Intake (SRS §4.3.4, [ADR-0007](docs/adr/0007-milk-intake-and-pricing-engine.md)). Collection Center Staff or Admin only; `collectionCenterId` must be the caller's own center. It prices the Intake (NF, SNF, payout), checks the Farmer's consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction. The SMS Receipt consumer is not built yet (Epic 7).
+
+Request (decimals are JSON numbers; `nf`, `snf`, `payoutAmount` and timestamps sent by a client are ignored):
+
+```json
+{ "farmerId": "…", "collectionCenterId": "…", "volumeLiters": 10, "lr": 30, "fatPercent": 4.0 }
+```
+
+Response `201` (decimals are numbers at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp; no balance, no mobile number):
+
+```json
+{ "success": true, "error": null, "meta": null, "data": { "intakeId": "…", "farmerId": "…", "collectionCenterId": "…",
+  "volumeLiters": 10.00, "lr": 30.00, "fatPercent": 4.00, "snf": 9.10, "nf": 9.1000, "payoutAmount": 1020.60,
+  "intakeTimestamp": "2026-10-18T04:30:15" } }
+```
+
+| Status | When | `error` |
+| --- | --- | --- |
+| 201 | Intake recorded | — |
+| 400 | A measurement is missing, negative, zero volume, over-scale, fat above 100, or the JSON is malformed | `Invalid or missing intake measurement` |
+| 400 | `farmerId` is blank | `Invalid request` |
+| 401 | Missing or invalid token | `Invalid or expired authentication token` |
+| 403 | Caller is not Staff/Admin, or the body's center is not the caller's | `Insufficient privileges for this action` |
+| 404 | Farmer missing, in another center, or without consent | `Farmer not found or registration incomplete` |
+
+The `Idempotency-Key` and `X-Recorded-At` headers the PWA plans to send are **ignored** (no error, no effect). **A retry after an unknown outcome can therefore create a duplicate Intake, Ledger increase and SMS Receipt** until idempotency is built (ADR-0007 I7).
+
 ## Pricing configuration
 
 The Rule 3 base rate and the Fat% and SNF% tiers come from `PRICING_*` environment variables (`PRICING_BASE_RATE_PER_LITER`, and `PRICING_FAT_TIER_<n>_MIN` / `_MULTIPLIER` and `PRICING_SNF_TIER_<n>_MIN` / `_MULTIPLIER` for n = 0 to 3). See `.env.example`. There are no defaults: a missing, blank or invalid value stops startup, and a tier table without a baseline tier (minimum 0, tier 0) or with duplicate minimums is refused. The values in `.env.example` are illustrative placeholders, not DAPH data (TBD-02, TBD-04); replace them before production. Four tiers per axis are wired in `application.yml`; a fifth needs two more variables and one more entry.
 
-## Quality gates (pricing engine)
+## Quality gates (pricing, ledger, intake)
 
-JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold 80, scoped to `lk.lactoledger.pricing.*`) is not part of the default build. Run it with:
+JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold 80, scoped to `lk.lactoledger.pricing.*`, `LedgerService`, `LedgerArithmetic`, `LockedLedger`, `LedgerEntryResult`, `IntakeService`, `IntakeRequest`, `IntakeResponse` and `MilkIntakeRecordedEvent`; the repositories and the controller are covered by integration and web tests instead) is not part of the default build. Run it with:
 
 ```bash
 ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
