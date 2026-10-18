@@ -14,7 +14,11 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
-/** REQ-FUNC-PRICE.4: application.yml and .env.example name exactly the same PRICING_* variables, none with a default. */
+/**
+ * REQ-FUNC-PRICE.4: application.yml and .env.example name exactly the same PRICING_* variables, none with a default.
+ *
+ * Traceability (SRS Appendix F): TC-BB-PRICE-04, TC-WB-PRICE-04.
+ */
 class PricingEnvContractTest {
 
 	private static final Pattern YML_VARIABLE = Pattern.compile("\\$\\{(PRICING_[A-Z0-9_]+)(:[^}]*)?}");
