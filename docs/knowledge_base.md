@@ -318,6 +318,8 @@ tell me directly and I will build a distinct refund feature instead.
   PRICING_BASE_RATE_PER_LITER=90.00        # LKR, example placeholder
 
   # Fat% tiers (example placeholder structure — adjust count/values freely)
+  PRICING_FAT_TIER_0_MIN=0.0
+  PRICING_FAT_TIER_0_MULTIPLIER=0.90
   PRICING_FAT_TIER_1_MIN=3.0
   PRICING_FAT_TIER_1_MULTIPLIER=0.95
   PRICING_FAT_TIER_2_MIN=3.5
@@ -326,6 +328,8 @@ tell me directly and I will build a distinct refund feature instead.
   PRICING_FAT_TIER_3_MULTIPLIER=1.08
 
   # SNF% tiers (example placeholder structure — adjust count/values freely)
+  PRICING_SNF_TIER_0_MIN=0.0
+  PRICING_SNF_TIER_0_MULTIPLIER=0.90
   PRICING_SNF_TIER_1_MIN=8.0
   PRICING_SNF_TIER_1_MULTIPLIER=0.97
   PRICING_SNF_TIER_2_MIN=8.5
@@ -338,6 +342,9 @@ tell me directly and I will build a distinct refund feature instead.
   only to exercise the tier logic in code/tests, not sourced from any DAPH
   circular. The real base rate and tier boundaries/multipliers must come from
   DAPH's actual published rate table before this goes to production.
+
+  D2 (TBD-02 assumption): each axis must include a baseline tier with minimum 0
+  so every valid Fat% and SNF% resolves to a tier.
 
 - **Rule 4 — SMS Receipt triggered per Intake, not batched (confirmed):** Every
   Milk Intake Record generates an itemized SMS Receipt immediately.
