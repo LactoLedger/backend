@@ -221,6 +221,16 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 | `GET` | `/api/v1/collection-centers/{id}` | Collection Center Staff or Admin (own center only) |
 | `GET` | `/api/v1/collection-centers/{id}/staff` | Collection Center Staff or Admin (own center only; `page`, `limit`) |
 
+## Quality gates (pricing engine)
+
+JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold 80, scoped to `lk.lactoledger.pricing.*`) is not part of the default build. Run it with:
+
+```bash
+./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
+```
+
+The report is in `target/pit-reports/`. If Maven fails with "Error occurred in starting fork" on Windows only because a `cmd.exe` AutoRun script (such as an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
+
 ## Docs
 
 See [`docs/`](docs/).
