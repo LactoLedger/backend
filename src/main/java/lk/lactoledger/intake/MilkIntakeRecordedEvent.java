@@ -1,7 +1,7 @@
 package lk.lactoledger.intake;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Exactly one per Milk Intake Record, published inside the Intake transaction (ADR-0007 I3, REQ-FUNC-PRICE.8). It
@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  */
 public record MilkIntakeRecordedEvent(String intakeId, String farmerId, String mobileNumber, BigDecimal volumeLiters,
 		BigDecimal lr, BigDecimal fatPercent, BigDecimal snf, BigDecimal accumulatedBalance,
-		LocalDateTime intakeTimestamp) {
+		Instant intakeTimestamp) {
 
 	@Override
 	public String toString() {
