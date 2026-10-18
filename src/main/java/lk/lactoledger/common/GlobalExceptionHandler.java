@@ -9,6 +9,7 @@ import lk.lactoledger.collectioncenter.DuplicateUsernameException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
+import lk.lactoledger.pricing.IntakeValidationException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,6 +75,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(FarmerNotRegisteredException.class)
 	ResponseEntity<ApiResponse<Void>> farmerNotRegistered() {
 		return respond(HttpStatus.NOT_FOUND, FarmerNotRegisteredException.MESSAGE);
+	}
+
+	/** REQ-FUNC-PRICE.7: the fixed text from the requirement; it never holds a measurement value. */
+	@ExceptionHandler(IntakeValidationException.class)
+	ResponseEntity<ApiResponse<Void>> invalidIntake() {
+		return respond(HttpStatus.BAD_REQUEST, IntakeValidationException.MESSAGE);
 	}
 
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
