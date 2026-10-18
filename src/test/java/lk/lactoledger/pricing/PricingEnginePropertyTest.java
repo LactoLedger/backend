@@ -26,6 +26,8 @@ import net.jqwik.api.Provide;
  * <p>
  * Valid LR is generated up to 3000.00 so that the derived SNF always fits snf_percent; larger LRs are covered by the
  * rejection examples in PricingEngineTest.
+ *
+ * Traceability (SRS Appendix F): TC-BB-PRICE-01, TC-WB-PRICE-01, TC-BB-PRICE-03, TC-WB-PRICE-03, TC-BB-PRICE-05, TC-WB-PRICE-05, TC-BB-PRICE-06, TC-BB-PRICE-07, TC-WB-PRICE-06.
  */
 class PricingEnginePropertyTest {
 
