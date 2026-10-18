@@ -105,7 +105,7 @@ only `farmerId, collectionCenterId, volumeLiters, lr, fatPercent`; `nf`, `snf`, 
 a client are ignored (INV-01). The response `data` has exactly `intakeId, farmerId, collectionCenterId, volumeLiters, lr,
 fatPercent, snf, nf, payoutAmount, intakeTimestamp` (REQ-FUNC-PRICE.6: no balance, no mobile number). Decimals are JSON
 numbers in both directions at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp (for example `1020.60`,
-`9.1000`). `intakeTimestamp` is the server clock in UTC, to the second, ISO-8601 without an offset.
+`9.1000`). `intakeTimestamp` is the server clock, to the second, an ISO-8601 UTC `Instant` that ends in `Z` (for example `2026-10-18T04:30:15Z`). It is stored in the DATETIME column as the UTC wall clock and converted at the repository edge, as `PortalSessionRepository` does; Jackson 3 writes an `Instant` as that string by default, so no configuration was added. The event carries the same `Instant`.
 
 **I5. Errors,** all in the four-field envelope with the ADR-0002 D1 texts: 400 "Invalid or missing intake measurement",
 400 "Invalid request" (blank ids), 401 and 403 from the security layer, 403 for a center mismatch, 404 "Farmer not found
