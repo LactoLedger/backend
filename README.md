@@ -221,6 +221,10 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 | `GET` | `/api/v1/collection-centers/{id}` | Collection Center Staff or Admin (own center only) |
 | `GET` | `/api/v1/collection-centers/{id}/staff` | Collection Center Staff or Admin (own center only; `page`, `limit`) |
 
+## Pricing configuration
+
+The Rule 3 base rate and the Fat% and SNF% tiers come from `PRICING_*` environment variables (`PRICING_BASE_RATE_PER_LITER`, and `PRICING_FAT_TIER_<n>_MIN` / `_MULTIPLIER` and `PRICING_SNF_TIER_<n>_MIN` / `_MULTIPLIER` for n = 0 to 3). See `.env.example`. There are no defaults: a missing, blank or invalid value stops startup, and a tier table without a baseline tier (minimum 0, tier 0) or with duplicate minimums is refused. The values in `.env.example` are illustrative placeholders, not DAPH data (TBD-02, TBD-04); replace them before production. Four tiers per axis are wired in `application.yml`; a fifth needs two more variables and one more entry.
+
 ## Quality gates (pricing engine)
 
 JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold 80, scoped to `lk.lactoledger.pricing.*`) is not part of the default build. Run it with:
