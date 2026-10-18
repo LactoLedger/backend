@@ -1,0 +1,99 @@
+package lk.lactoledger.intake;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import lk.lactoledger.auth.AuthenticatedPrincipal;
+import lk.lactoledger.auth.Role;
+import lk.lactoledger.common.security.JwtAuthentication;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/**
+ * Test-only helpers for the Intake integration tests: committed rows, a staff security context and cleanup, because
+ * these tests commit real transactions and the shared container must stay empty for the schema tests. Fake values only.
+ */
+final class IntakeTestSupport {
+
+	private final JdbcTemplate jdbc;
+	private final List<String> centers = new ArrayList<>();
+	private final List<String> farmers = new ArrayList<>();
+
+	IntakeTestSupport(JdbcTemplate jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	static JwtAuthentication staffOf(String centerId) {
+		return new JwtAuthentication(new AuthenticatedPrincipal("staff-" + UUID.randomUUID(),
+				Role.COLLECTION_CENTER_STAFF, centerId, null));
+	}
+
+	static void actAsStaff(String centerId) {
+		SecurityContextHolder.getContext().setAuthentication(staffOf(centerId));
+	}
+
+	static void clearSecurity() {
+		SecurityContextHolder.clearContext();
+	}
+
+	String center() {
+		String id = UUID.randomUUID().toString();
+		jdbc.update("INSERT INTO collection_center (collection_center_id, name, region) VALUES (?, 'Test', 'Test')",
+				id);
+		centers.add(id);
+		return id;
+	}
+
+	/** A Farmer whose consent is captured (the gate passes). */
+	String registeredFarmer(String centerId, String balance) {
+		return farmer(centerId, balance, true);
+	}
+
+	String farmerWithoutConsent(String centerId) {
+		return farmer(centerId, "0.00", false);
+	}
+
+	private String farmer(String centerId, String balance, boolean consent) {
+		String id = UUID.randomUUID().toString();
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
+				+ "consent_signature_captured, consent_timestamp, ledger_balance) "
+				+ "VALUES (?, ?, ?, 'FEATURE_PHONE', ?, ?, ?)", id, centerId, "M" + id.substring(0, 12), consent,
+				consent ? LocalDateTime.now() : null, new BigDecimal(balance));
+		farmers.add(id);
+		return id;
+	}
+
+	String mobileOf(String farmerId) {
+		return jdbc.queryForObject("SELECT mobile_number FROM farmer WHERE farmer_id = ?", String.class, farmerId);
+	}
+
+	BigDecimal balance(String farmerId) {
+		return jdbc.queryForObject("SELECT ledger_balance FROM farmer WHERE farmer_id = ?", BigDecimal.class,
+				farmerId);
+	}
+
+	int intakeCount(String farmerId) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM milk_intake_record WHERE farmer_id = ?", Integer.class,
+				farmerId);
+	}
+
+	int entryCount(String farmerId) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ?", Integer.class, farmerId);
+	}
+
+	void cleanUp() {
+		for (String farmer : farmers) {
+			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
+			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
+			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
+		}
+		centers.forEach(c -> jdbc.update("DELETE FROM collection_center WHERE collection_center_id = ?", c));
+		farmers.clear();
+		centers.clear();
+		clearSecurity();
+	}
+}
