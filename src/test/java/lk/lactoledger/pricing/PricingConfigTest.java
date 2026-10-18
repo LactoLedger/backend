@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+/**
+ * Traceability (SRS Appendix F): TC-BB-PRICE-02, TC-WB-PRICE-02, TC-BB-PRICE-04, TC-WB-PRICE-04, TC-BB-PRICE-05, TC-WB-PRICE-05.
+ */
 class PricingConfigTest {
 
 	private static final String P = "lactoledger.pricing.";
