@@ -12,6 +12,9 @@ import lk.lactoledger.pricing.PricingProperties.TierEntry;
 
 import org.junit.jupiter.api.Test;
 
+/**
+ * Traceability (SRS Appendix F): TC-BB-PRICE-04, TC-WB-PRICE-04, TC-BB-PRICE-05, TC-WB-PRICE-05.
+ */
 class PricingPropertiesTest {
 
 	private static TierEntry entry(String min, String multiplier) {
