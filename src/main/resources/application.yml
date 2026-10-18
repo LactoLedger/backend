@@ -42,3 +42,26 @@ lactoledger:
   notify:
     user-id: ${NOTIFY_LK_USER_ID}
     api-key: ${NOTIFY_LK_API_KEY}
+  pricing:
+    # Rule 3 (REQ-FUNC-PRICE.4). Illustrative placeholders, not DAPH data (TBD-02, TBD-04). No defaults: a missing
+    # variable must stop startup. Tier 0 of each axis is the baseline tier with minimum 0 (D2, TBD-02 assumption).
+    # The tier count is fixed by these lists; adding a tier means two more variables and one more entry here.
+    base-rate-per-liter: ${PRICING_BASE_RATE_PER_LITER}
+    fat-tiers:
+      - min-threshold: ${PRICING_FAT_TIER_0_MIN}
+        multiplier: ${PRICING_FAT_TIER_0_MULTIPLIER}
+      - min-threshold: ${PRICING_FAT_TIER_1_MIN}
+        multiplier: ${PRICING_FAT_TIER_1_MULTIPLIER}
+      - min-threshold: ${PRICING_FAT_TIER_2_MIN}
+        multiplier: ${PRICING_FAT_TIER_2_MULTIPLIER}
+      - min-threshold: ${PRICING_FAT_TIER_3_MIN}
+        multiplier: ${PRICING_FAT_TIER_3_MULTIPLIER}
+    snf-tiers:
+      - min-threshold: ${PRICING_SNF_TIER_0_MIN}
+        multiplier: ${PRICING_SNF_TIER_0_MULTIPLIER}
+      - min-threshold: ${PRICING_SNF_TIER_1_MIN}
+        multiplier: ${PRICING_SNF_TIER_1_MULTIPLIER}
+      - min-threshold: ${PRICING_SNF_TIER_2_MIN}
+        multiplier: ${PRICING_SNF_TIER_2_MULTIPLIER}
+      - min-threshold: ${PRICING_SNF_TIER_3_MIN}
+        multiplier: ${PRICING_SNF_TIER_3_MULTIPLIER}
