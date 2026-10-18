@@ -1,0 +1,246 @@
+package lk.lactoledger.ledger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import lk.lactoledger.auth.CallerScope.AggregateScope;
+import lk.lactoledger.auth.CallerScope.CenterScope;
+import lk.lactoledger.auth.CallerScope.FarmerScope;
+import lk.lactoledger.auth.Role;
+import lk.lactoledger.common.ResourceNotFoundException;
+import lk.lactoledger.db.AbstractMySqlIntegrationTest;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The Ledger increase path on a real MySQL 8.4 (REQ-FUNC-LEDGER.2, .5, .7; ADR-0007 L2 to L5). Not @Transactional:
+ * each step runs in its own committed TransactionTemplate, and the class deletes what it created. Fake values only.
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-06, TC-WB-LEDGER-01, TC-WB-LEDGER-04.
+ */
+class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
+
+	@Autowired
+	private LedgerService service;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private LedgerTestSupport support;
+	private TransactionTemplate tx;
+	private String center;
+
+	@BeforeEach
+	void setUp() {
+		support = new LedgerTestSupport(jdbcTemplate);
+		tx = new TransactionTemplate(transactionManager);
+		center = support.center();
+		LedgerTestSupport.actAsStaff(center);
+	}
+
+	@AfterEach
+	void cleanUp() {
+		support.cleanUp();
+	}
+
+	private LedgerEntryResult lockAndApply(String farmer, String intake, String amount) {
+		return tx.execute(status -> {
+			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
+			return service.applyIntakeIncrease(ledger, intake, new BigDecimal(amount));
+		});
+	}
+
+	// Given a Farmer with balance B = 100.00 and an Intake with payout X = 25.50
+	// When the increase is applied in a transaction
+	// Then the stored balance is exactly B + X, and one INTAKE_INCREASE entry exists with the expected columns
+	@Test
+	void reqFuncLedger2_givenFarmerAndIntake_whenIncreaseApplied_thenBalanceIsBPlusXAndOneEntry() {
+		String farmer = support.farmer(center, "100.00");
+		String intake = support.intake(farmer, center, "25.50");
+
+		LedgerEntryResult result = lockAndApply(farmer, intake, "25.50");
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("125.50");
+		assertThat(result.resultingBalance()).isEqualByComparingTo("125.50");
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT * FROM ledger_entry WHERE farmer_id = ?",
+				farmer);
+		assertThat(rows).hasSize(1);
+		Map<String, Object> row = rows.get(0);
+		assertThat(row.get("ledger_entry_id")).isEqualTo(result.ledgerEntryId());
+		assertThat(row.get("event_type")).isEqualTo("INTAKE_INCREASE");
+		assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("25.50");
+		assertThat(row.get("source_intake_id")).isEqualTo(intake);
+		assertThat(row.get("source_disbursement_id")).isNull();
+		assertThat((BigDecimal) row.get("resulting_balance")).isEqualByComparingTo("125.50");
+		assertThat(row.get("created_at")).isNotNull();
+	}
+
+	// Given a new Farmer (balance 0.00) and three Intakes applied one after another
+	// When the history is replayed from zero
+	// Then the replayed balance equals the stored balance, and each entry's resulting balance is the running total
+	@Test
+	void reqFuncLedger7_givenSeveralIncreases_whenReplayingHistoryFromZero_thenEqualsStoredBalance() {
+		String farmer = support.farmer(center, "0.00");
+		String[] amounts = { "10.10", "0.00", "250.35" };
+		for (String amount : amounts) {
+			lockAndApply(farmer, support.intake(farmer, center, amount), amount);
+		}
+
+		BigDecimal replayed = BigDecimal.ZERO;
+		List<Map<String, Object>> history = jdbcTemplate.queryForList(
+				"SELECT amount, resulting_balance FROM ledger_entry WHERE farmer_id = ? ORDER BY resulting_balance, amount DESC",
+				farmer);
+		assertThat(history).hasSize(3);
+		for (Map<String, Object> entry : history) {
+			replayed = replayed.add((BigDecimal) entry.get("amount"));
+			assertThat((BigDecimal) entry.get("resulting_balance")).isEqualByComparingTo(replayed);
+		}
+		assertThat(replayed).isEqualByComparingTo(support.balance(farmer)).isEqualByComparingTo("260.45");
+	}
+
+	// Given no surrounding transaction
+	// When the Ledger is locked or an increase is applied
+	// Then both fail (propagation MANDATORY) and nothing is written
+	@Test
+	void reqFuncLedger2_givenNoTransaction_whenUsingLedger_thenFails() {
+		String farmer = support.farmer(center, "5.00");
+		String intake = support.intake(farmer, center, "1.00");
+
+		assertThatThrownBy(() -> service.lockLedger(new CenterScope(center), farmer))
+				.isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+		LockedLedger forged = new LockedLedger(new CenterScope(center), farmer, new BigDecimal("5.00"));
+		assertThatThrownBy(() -> service.applyIntakeIncrease(forged, intake, BigDecimal.ONE))
+				.isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+		assertThat(support.balance(farmer)).isEqualByComparingTo("5.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given an increase applied inside a transaction
+	// When an exception follows in the same transaction
+	// Then the balance and the entries are exactly as before (atomicity)
+	@Test
+	void reqFuncLedger2_givenExceptionAfterApply_whenTransactionRollsBack_thenBalanceAndEntriesUnchanged() {
+		String farmer = support.farmer(center, "40.00");
+		String intake = support.intake(farmer, center, "9.99");
+
+		assertThatThrownBy(() -> tx.execute(status -> {
+			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
+			service.applyIntakeIncrease(ledger, intake, new BigDecimal("9.99"));
+			throw new IllegalStateException("simulated failure after apply");
+		})).isInstanceOf(IllegalStateException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("40.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given an Intake that already has its INTAKE_INCREASE
+	// When a second increase is applied for the same Intake
+	// Then it is rejected and nothing changes (exactly one increase per Intake)
+	@Test
+	void reqFuncLedger2_givenIntakeAlreadyApplied_whenAppliedAgain_thenRejectedAndNothingChanges() {
+		String farmer = support.farmer(center, "0.00");
+		String intake = support.intake(farmer, center, "30.00");
+		lockAndApply(farmer, intake, "30.00");
+
+		assertThatThrownBy(() -> lockAndApply(farmer, intake, "30.00")).isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerService.DUPLICATE_INTAKE);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("30.00");
+		assertThat(support.entryCount(farmer)).isEqualTo(1);
+	}
+
+	// Given an Intake that belongs to another Farmer
+	// When it is applied to this Farmer's Ledger
+	// Then it is rejected and the transaction leaves balance and entries unchanged
+	@Test
+	void reqFuncLedger5_givenIntakeOfOtherFarmer_whenApplying_thenRejectedAndNothingChanges() {
+		String farmer = support.farmer(center, "10.00");
+		String other = support.farmer(center, "10.00");
+		String foreignIntake = support.intake(other, center, "5.00");
+
+		assertThatThrownBy(() -> lockAndApply(farmer, foreignIntake, "5.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.INTAKE_NOT_FOR_FARMER);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("10.00");
+		assertThat(support.balance(other)).isEqualByComparingTo("10.00");
+		assertThat(support.entryCount(farmer) + support.entryCount(other)).isZero();
+	}
+
+	// Given a Farmer of another Collection Center
+	// When this center's staff lock that Farmer's Ledger
+	// Then ResourceNotFoundException (the same as for a missing Farmer) and nothing changes
+	@Test
+	void reqFuncLedger5_givenFarmerOfOtherCenter_whenLocking_thenNotFoundAndNothingChanges() {
+		String otherCenter = support.center();
+		String farmer = support.farmer(otherCenter, "70.00");
+
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new CenterScope(center), farmer)))
+				.isInstanceOf(ResourceNotFoundException.class);
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new CenterScope(center), "no-such-farmer")))
+				.isInstanceOf(ResourceNotFoundException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("70.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given a Farmer scope or an Aggregate scope, and a caller who is a Farmer
+	// When they try to use the Ledger
+	// Then they are refused and nothing changes
+	@Test
+	void reqFuncLedger5_givenWrongScopeOrRole_whenUsingLedger_thenRefused() {
+		String farmer = support.farmer(center, "20.00");
+
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new FarmerScope(farmer), farmer)))
+				.isInstanceOf(AccessDeniedException.class);
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new AggregateScope(), farmer)))
+				.isInstanceOf(AccessDeniedException.class);
+
+		LedgerTestSupport.actAs(Role.FARMER, null, farmer);
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new CenterScope(center), farmer)))
+				.isInstanceOf(AccessDeniedException.class);
+		LedgerTestSupport.actAs(Role.AGGREGATOR_MANAGEMENT, null, null);
+		assertThatThrownBy(() -> tx.execute(status -> service.lockLedger(new CenterScope(center), farmer)))
+				.isInstanceOf(AccessDeniedException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("20.00");
+	}
+
+	// Given a Farmer near the column maximum
+	// When an increase would overflow DECIMAL(15,2)
+	// Then it is rejected before any write
+	@Test
+	void reqFuncLedger2_givenOverflowingIncrease_whenApplying_thenRejectedBeforeWrite() {
+		String farmer = support.farmer(center, "9999999999999.99");
+		String intake = support.intake(farmer, center, "0.01");
+
+		assertThatThrownBy(() -> lockAndApply(farmer, intake, "0.01")).isInstanceOf(IllegalStateException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("9999999999999.99");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given the schema as it is (no change was needed)
+	// When a negative balance is written, or an entry points to a missing Intake
+	// Then the CHECK and the foreign key still refuse it
+	@Test
+	void reqFuncLedger7_givenSchemaUnchanged_whenWritingInvalidRows_thenCheckAndForeignKeyHold() {
+		String farmer = support.farmer(center, "1.00");
+
+		assertThatThrownBy(() -> jdbcTemplate.update("UPDATE farmer SET ledger_balance = -0.01 WHERE farmer_id = ?",
+				farmer)).hasMessageContaining("chk_farmer_ledger_balance");
+		assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO ledger_entry (ledger_entry_id, farmer_id, "
+				+ "event_type, amount, source_intake_id, resulting_balance, created_at) "
+				+ "VALUES (UUID(), ?, 'INTAKE_INCREASE', 1.00, 'missing-intake', 2.00, NOW())", farmer))
+				.isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(support.balance(farmer)).isEqualByComparingTo("1.00");
+	}
+}
