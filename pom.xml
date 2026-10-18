@@ -225,6 +225,13 @@
                                 <param>lk.lactoledger.ledger.LedgerArithmetic</param>
                                 <param>lk.lactoledger.ledger.LockedLedger</param>
                                 <param>lk.lactoledger.ledger.LedgerEntryResult</param>
+                                <!-- Intake (ADR-0007): IntakeRepository (database-bound SQL glue) and IntakeController
+                                     (thin web glue) are deliberately NOT targeted. They are covered by the integration
+                                     and web tests and the JaCoCo report. This exclusion is pre-approved. -->
+                                <param>lk.lactoledger.intake.IntakeService</param>
+                                <param>lk.lactoledger.intake.IntakeRequest</param>
+                                <param>lk.lactoledger.intake.IntakeResponse</param>
+                                <param>lk.lactoledger.intake.MilkIntakeRecordedEvent</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -232,6 +239,7 @@
                                 <param>lk.lactoledger.ledger.LedgerServiceTest</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmeticTest</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
+                                <param>lk.lactoledger.intake.IntakeServiceTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
