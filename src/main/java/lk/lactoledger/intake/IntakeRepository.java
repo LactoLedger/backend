@@ -1,5 +1,7 @@
 package lk.lactoledger.intake;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import lk.lactoledger.auth.CallerScope;
@@ -40,7 +42,7 @@ public class IntakeRepository {
 		int inserted = jdbc.sql(INSERT).param("intakeId", intakeId).param("volume", intake.volumeLiters())
 				.param("lr", intake.lr()).param("fat", intake.fatPercent()).param("snf", intake.snf())
 				.param("nf", intake.nf()).param("payout", intake.payoutAmount())
-				.param("timestamp", intake.intakeTimestamp()).param("farmerId", intake.farmerId())
+				.param("timestamp", LocalDateTime.ofInstant(intake.intakeTimestamp(), ZoneOffset.UTC)).param("farmerId", intake.farmerId())
 				.param("scopeId", centerId(scope)).update();
 		if (inserted != 1) {
 			throw new ResourceNotFoundException();
