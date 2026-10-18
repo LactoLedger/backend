@@ -397,7 +397,7 @@ At a high level, LactoLedger performs the following major functional categories:
 | `REQ-FUNC-PRICE.1` | The system shall compute NF for every Milk Intake Record using the exact formula defined in **Rule 1**: `NF = (0.25 × LR) + (0.22 × Fat%) + 0.72`, where LR is the entered Lactometer Reading and Fat% is the entered Gerber test result. This computation shall be pure and deterministic per Invariant 1 — identical LR/Fat% inputs must always yield an identical NF result, and no code path may write a manually-overridden NF value without an accompanying, auditable override record.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Milk Intake Record with LR = 30 and Fat% = 4.0`<br>`When NF is computed`<br>`Then NF = (0.25 × 30) + (0.22 × 4.0) + 0.72 = 9.10`<br>`And recomputing NF for the same LR and Fat% always yields 9.10`                                                                                                                                                                                                                       | [High]   |
 | `REQ-FUNC-PRICE.2` | The system shall compute SNF% for every Milk Intake Record using the formula defined in **Rule 2b**: `SNF% = (CLR ÷ 4) + (0.22 × Fat%) + 0.72`, where CLR is the Corrected Lactometer Reading and Fat% is the entered Gerber test result. **`[TBD — see Appendix G: Rule 2b is Blocked pending confirmation of whether the entered "LR" field is already a CLR, or whether a separate temperature-correction step must run first. This requirement's implementation must not silently assume LR = CLR; it must be built against a clearly-labeled, swappable input until this is resolved, per knowledge_base.md §4 "Blocked pending open items."]`**<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Milk Intake Record with a CLR value and Fat% = 4.0`<br>`When SNF% is computed`<br>`Then SNF% = (CLR ÷ 4) + (0.22 × 4.0) + 0.72`<br>`And the system logs whether the input used was treated as raw LR or as CLR, pending resolution of the open CLR-vs-LR question` | [High]   |
 | `REQ-FUNC-PRICE.3` | The system shall determine the final payout for every Milk Intake Record using **Rule 2a**'s principle (compensation is driven by Fat% and SNF% quality, not volume alone) as implemented via **Rule 3**'s exact structure: `payout = volume_liters × base_rate_per_liter × fat_multiplier(Fat%) × snf_multiplier(SNF%)`, where `fat_multiplier` and `snf_multiplier` are tier-lookup functions over configurable Fat%/SNF% thresholds.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Milk Intake Record with volume = 10 liters, a resolved Fat% tier multiplier, and a resolved SNF% tier multiplier`<br>`When payout is computed`<br>`Then payout = volume × base_rate_per_liter × fat_multiplier × snf_multiplier`<br>`And payout is monotonically non-decreasing as fat_multiplier or snf_multiplier increases, for a fixed volume`                                                                                                                               | [High]   |
-| `REQ-FUNC-PRICE.4` | The system shall treat the `PRICING_BASE_RATE_PER_LITER` value and all Fat%/SNF% tier thresholds and multipliers referenced in Rule 3 as **environment-configurable values**, never hardcoded into application logic. **`[TBD — see Appendix G: Rule 3 is Blocked pending real DAPH base-rate and tier data; the currently-configured values (e.g. PRICING_BASE_RATE_PER_LITER=90.00, tier thresholds at Fat% 3.0/3.5/4.0 and SNF% 8.0/8.5/9.0) are illustrative placeholders only, not DAPH-sourced, and must be replaced before production use without altering the tier-lookup logic itself.]`**<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given the system's configured pricing environment variables`<br>`When the payout calculation runs`<br>`Then it reads base rate and tier values from configuration, never from a hardcoded constant in the pricing logic`                                                                                                     | [High]   |
+| `REQ-FUNC-PRICE.4` | The system shall treat the `PRICING_BASE_RATE_PER_LITER` value and all Fat%/SNF% tier thresholds and multipliers referenced in Rule 3 as **environment-configurable values**, never hardcoded into application logic. **`[TBD — see Appendix G: Rule 3 is Blocked pending real DAPH base-rate and tier data; the currently-configured values (e.g. PRICING_BASE_RATE_PER_LITER=90.00, tier thresholds at Fat% 3.0/3.5/4.0 and SNF% 8.0/8.5/9.0) are illustrative placeholders only, not DAPH-sourced, and must be replaced before production use without altering the tier-lookup logic itself. Each tier table also has a baseline tier at minimum 0 (D2, TBD-02 assumption), so every valid Fat%/SNF% resolves to a tier.]`**<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given the system's configured pricing environment variables`<br>`When the payout calculation runs`<br>`Then it reads base rate and tier values from configuration, never from a hardcoded constant in the pricing logic`                                                                                                     | [High]   |
 | `REQ-FUNC-PRICE.5` | The system shall ensure Fat%/SNF% tier boundaries defined in Rule 3's configuration partition the input space without gaps or overlaps — every valid Fat%/SNF% value must resolve to exactly one tier multiplier, including values falling exactly on a tier's minimum threshold.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given Fat% tier boundaries at 3.0, 3.5, and 4.0 with corresponding multipliers`<br>`When a Milk Intake Record has Fat% = 3.5 exactly`<br>`Then the system applies the Tier 2 multiplier (whose minimum threshold is 3.5), not Tier 1`<br>`And every possible Fat%/SNF% input resolves to exactly one tier, never zero and never more than one`                                                                                                                                                                                                                                                                                                 | [High]   |
 | `REQ-FUNC-PRICE.6` | The system shall record, for every Milk Intake Record, the Farmer ID, Collection Center ID, volume (liters), LR/CLR, Fat%, computed SNF, timestamp, computed NF value, and computed payout amount, per knowledge_base.md §2's Milk Intake Record entity attributes. No additional attributes shall be added without a knowledge_base.md update.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a successfully created Milk Intake Record`<br>`When its stored attributes are inspected`<br>`Then exactly the fields listed in knowledge_base.md §2 are present, with no additional undocumented fields`                                                                                                                                                                                                                                                                                                                                                                   | [Medium] |
 | `REQ-FUNC-PRICE.7` | The system shall reject Milk Intake Record creation if volume, LR/CLR, or Fat% is missing, non-numeric, or negative, returning a standardized JSON error body `{ "success": false, "error": "Invalid or missing intake measurement" }`, and shall not perform any NF/SNF/payout computation, Ledger mutation, or SMS Receipt dispatch for a rejected Intake.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given an attempt to create a Milk Intake Record with a negative Fat% value`<br>`When the request is submitted`<br>`Then the system rejects the request before computing NF, SNF, or payout`<br>`And no Ledger balance change or SMS Receipt event occurs as a result`                                                                                                                                                                                                                                                                                               | [High]   |
@@ -950,19 +950,25 @@ _Description:_ Creates a new Milk Intake Record for a Farmer at a Collection Cen
 | `farmerId`           | `string`  | required                       | Unique Farmer ID of the Farmer delivering milk, per knowledge_base.md §2's Milk Intake Record entity.                      |
 | `collectionCenterId` | `string`  | required                       | Unique Collection Center ID where the Intake was recorded.                                                                 |
 | `volumeLiters`       | `decimal` | required \| min: 0 (exclusive) | Volume of milk delivered, in liters.                                                                                       |
-| `lr`                 | `decimal` | required                       | Lactometer Reading (LR) — per Rule 1; treated as CLR pending resolution of the open ambiguity flagged in REQ-FUNC-PRICE.2. |
+| `lr`                 | `decimal` | required                       | Lactometer Reading (LR) — per Rule 1; treated as CLR pending resolution of the open ambiguity flagged in REQ-FUNC-PRICE.2. Stored in `lr_clr` (TBD-01). |
 | `fatPercent`         | `decimal` | required \| min: 0, max: 100   | Fat% (Gerber test result).                                                                                                 |
 
-_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing the newly created Milk Intake Record, including its computed `nf`, `snf`, and `payoutAmount` fields.
+_Binding:_ Only the five fields above are bound. Any other field (including `nf`, `snf`, `payoutAmount` and any timestamp) is ignored, so a client cannot override a computed value (INV-01). Decimals are JSON numbers with at most 2 decimals. The Collection Center must be the caller's own (REQ-FUNC-AUTH.3).
+
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing exactly `intakeId`, `farmerId`, `collectionCenterId`, `volumeLiters`, `lr`, `fatPercent`, `snf`, `nf`, `payoutAmount` and `intakeTimestamp`. Decimals are JSON numbers at the Appendix B.4 column scales: `volumeLiters`, `lr`, `fatPercent`, `snf` and `payoutAmount` with 2 decimals, `nf` with 4. `intakeTimestamp` is the server time as ISO-8601 UTC with `Z` (for example `2026-10-18T04:30:15Z`). The response never contains the Ledger balance or the Farmer's mobile number.
+
+_Optional headers:_ `Idempotency-Key` and `X-Recorded-At` are optional, currently ignored, and PROPOSED (ADR-0007 I7, TBD-24, TBD-25); a retry after an unknown outcome can create a duplicate Intake.
 
 _HTTP Error Responses:_
 
-| Status Code        | Condition                                                                                                                    | Error Body                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `400 Bad Request`  | Missing/negative/non-numeric `volumeLiters`, `lr`, or `fatPercent`, per REQ-FUNC-PRICE.7                                     | `{ "success": false, "error": "Invalid or missing intake measurement" }`       |
-| `404 Not Found`    | `farmerId` or `collectionCenterId` does not exist, or Farmer has no logged consent record (REQ-FUNC-FARMCC.2)                | `{ "success": false, "error": "Farmer not found or registration incomplete" }` |
-| `401 Unauthorized` | Missing or invalid JWT                                                                                                       | `{ "success": false, "error": "Authentication required." }`                    |
-| `403 Forbidden`    | Caller is not a Collection Center Staff/Admin, or is affiliated with a different Collection Center than `collectionCenterId` | `{ "success": false, "error": "Access Denied: Insufficient privileges." }`     |
+| Status Code        | Condition                                                                                                                                                   | Error Body                                                                                                 |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `400 Bad Request`  | Missing, negative, zero (volume), over-scale, out-of-range or non-numeric `volumeLiters`, `lr` or `fatPercent`, or malformed JSON, per REQ-FUNC-PRICE.7    | `{ "success": false, "data": null, "error": "Invalid or missing intake measurement", "meta": null }`        |
+| `400 Bad Request`  | Blank `farmerId`                                                                                                                                            | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }`                              |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples)                     | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }`      |
+| `403 Forbidden`    | A Farmer or Aggregator Management token, a `collectionCenterId` that is not the caller's own, or a missing or blank `collectionCenterId`                    | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }`      |
+| `404 Not Found`    | The Farmer does not exist, belongs to another Collection Center, or has no logged consent record (REQ-FUNC-FARMCC.2); the three causes are indistinguishable | `{ "success": false, "data": null, "error": "Farmer not found or registration incomplete", "meta": null }`  |
+
 
 ---
 
@@ -1510,6 +1516,8 @@ END FUNCTION
 | Repeated computation on identical inputs      | Must yield an identical result every time (Invariant 1) — no hidden state, randomness, or time-dependence permitted in either function.                                                                                  |
 | Whether `lrClrInput` is raw LR or already CLR | **Unresolved** — see Appendix G; this specification's Rule 2b implementation assumes the input is already CLR, consistent with the formula's literal definition, but this is explicitly flagged as pending confirmation. |
 
+**Implementation notes (ADR-0007):** NF is rounded HALF_UP to 4 decimals, SNF% to 2 decimals, and the payout is rounded once, at the end, to 2 decimals (the column scales of B.4). The SNF tier lookup uses the rounded 2-decimal SNF%, so a stored record reproduces its own payout. Inputs with more decimals than their column, or that overflow it, are rejected, not truncated; an SNF% above 999.99 is rejected. The CLR comes from the `ClrSource` seam, which currently returns the entered LR unchanged (TBD-01).
+
 ---
 
 #### C.2 PricingEngine — Double-Axis Tiered Payout Calculation
@@ -1533,6 +1541,8 @@ END FUNCTION
 CONFIG PRICING_BASE_RATE_PER_LITER = EnvVar("PRICING_BASE_RATE_PER_LITER")  // e.g. 90.00 (placeholder)
 CONFIG FAT_TIERS = EnvVar("PRICING_FAT_TIER_*")   // ordered list of (min_threshold, multiplier) pairs
 CONFIG SNF_TIERS = EnvVar("PRICING_SNF_TIER_*")   // ordered list of (min_threshold, multiplier) pairs
+// Variables: PRICING_FAT_TIER_<n>_MIN / _MULTIPLIER and PRICING_SNF_TIER_<n>_MIN / _MULTIPLIER, n = 0..3.
+// Tier 0 is the baseline tier at minimum 0 (D2, TBD-02 assumption), so every valid input resolves to a tier.
 
 
 FUNCTION FatMultiplier(fatPercent: Decimal, fatTiers: List<TierConfig>) -> Decimal:
@@ -1608,6 +1618,8 @@ END FUNCTION
 | Fat%/SNF% value falls below the lowest configured tier      | Rejected with an exception — tier coverage must have no gaps, per REQ-FUNC-PRICE.5; if this occurs in practice it indicates a tier-configuration error, not a valid business state.          |
 | `volume_liters` zero or negative                            | Rejected in Step 1 before any tier lookup occurs.                                                                                                                                            |
 | Base rate / tier values are placeholders                    | Explicitly flagged in the CONFIGURATION block comments; this algorithm's logic must not change when real DAPH values replace the placeholders — only the environment-variable values change. |
+
+**Implementation notes (ADR-0007):** NF is rounded HALF_UP to 4 decimals, SNF% to 2 decimals, and the payout is rounded once, at the end, to 2 decimals (the column scales of B.4). The SNF tier lookup uses the rounded 2-decimal SNF%, so a stored record reproduces its own payout. Inputs with more decimals than their column, or that overflow it, are rejected, not truncated; an SNF% above 999.99 is rejected. The CLR comes from the `ClrSource` seam, which currently returns the entered LR unchanged (TBD-01).
 
 ---
 
@@ -1793,7 +1805,8 @@ flowchart TB
     subgraph AppTier["Application Tier — Business Services"]
         AuthService["Authentication & RBAC Service"]
         FarmerCCService["Farmer & Collection Center Management Service"]
-        PricingEngine["Pricing Engine<br/>(NF / SNF / Payout — Rules 1-3)"]
+        IntakeService["Milk Intake Service<br/>(consent gate, order of steps)"]
+        PricingEngine["Pricing Engine<br/>(NF / SNF / Payout — Rules 1-3, pure)"]
         LedgerService["Ledger Service<br/>(single mutation module)"]
         DisbursementService["Disbursement Lifecycle Service"]
         InquiryService["Inquiry Management Service"]
@@ -1810,7 +1823,7 @@ flowchart TB
 
     StaffPWA -- "HTTPS / JSON + JWT" --> AuthService
     StaffPWA -- "HTTPS / JSON + JWT" --> FarmerCCService
-    StaffPWA -- "HTTPS / JSON + JWT" --> PricingEngine
+    StaffPWA -- "HTTPS / JSON + JWT" --> IntakeService
     StaffPWA -- "HTTPS / JSON + JWT" --> DisbursementService
     StaffPWA -- "HTTPS / JSON + JWT" --> InquiryService
 
@@ -1820,9 +1833,11 @@ flowchart TB
 
     AggregatorUI -- "HTTPS / JSON + JWT (read-only, aggregate)" --> AuthService
 
-    PricingEngine -- "increases balance" --> LedgerService
+    IntakeService -- "prices the Intake" --> PricingEngine
+    IntakeService -- "consent gate" --> FarmerCCService
+    IntakeService -- "increases balance (lock, then apply)" --> LedgerService
     DisbursementService -- "decreases balance on CONFIRMED" --> LedgerService
-    PricingEngine -- "emits Milk-Intake-Recorded event" --> NotificationService
+    IntakeService -- "emits Milk-Intake-Recorded event (async consumer, Epic 7)" --> NotificationService
     InquiryService -- "emits Inquiry-Reply event" --> NotificationService
 
     NotificationService -- "async, non-blocking dispatch" --> SMSGateway
@@ -1831,7 +1846,7 @@ flowchart TB
 
     AuthService --> Datastore
     FarmerCCService --> Datastore
-    PricingEngine --> Datastore
+    IntakeService --> Datastore
     LedgerService --> Datastore
     DisbursementService --> Datastore
     InquiryService --> Datastore
@@ -2006,18 +2021,24 @@ _Consistency note: This ERD mirrors Appendix B exactly, including the `LEDGER_EN
 
 ```mermaid
 classDiagram
+    class IntakeService {
+        +record(scope, request) IntakeResponse
+        -requireOwnCenter(scope, collectionCenterId) void
+        -requireFarmerId(farmerId) void
+    }
+
     class PricingEngine {
-        +ComputeNF(lrClr, fatPercent) Decimal
-        +ComputeSNF(lrClr, fatPercent) Decimal
-        +ComputePayout(volume, fatPercent, snfPercent) Decimal
-        -FatMultiplier(fatPercent, tiers) Decimal
-        -SnfMultiplier(snfPercent, tiers) Decimal
+        +computeNF(lr, fatPercent) Decimal
+        +computeSNF(lr, fatPercent) Decimal
+        +computePayout(volume, fatPercent, snfPercent) Decimal
+        +price(volume, lr, fatPercent) PricedIntake
+        +fatMultiplier(fatPercent) Decimal
+        +snfMultiplier(snfPercent) Decimal
     }
 
     class LedgerService {
-        +GetBalance(farmerId) Decimal
-        +ApplyMutation(farmerId, eventType, amount, sourceId) LedgerEntry
-        -ValidateNonNegative(farmerId, amount) Boolean
+        +lockLedger(scope, farmerId) LockedLedger
+        +applyIntakeIncrease(ledger, intakeId, amount) LedgerEntryResult
     }
 
     class DisbursementLifecycleService {
@@ -2054,8 +2075,10 @@ classDiagram
     }
 
     DisbursementLifecycleService --> LedgerService : invokes on CONFIRMED
-    PricingEngine --> LedgerService : invokes on Intake creation
-    PricingEngine --> NotificationService : triggers SMS Receipt
+    IntakeService --> PricingEngine : price
+    IntakeService --> FarmerCollectionCenterService : consent gate
+    IntakeService --> LedgerService : lockLedger, applyIntakeIncrease
+    IntakeService ..> NotificationService : MilkIntakeRecordedEvent (async, Epic 7)
     InquiryManagementService --> NotificationService : triggers reply SMS
     InquiryManagementService --> AuthenticationRBACService : scope check
     DisbursementLifecycleService --> AuthenticationRBACService : scope check
@@ -2441,9 +2464,9 @@ _[Wireframe image placeholder]_
 | TBD ID | Location in SRS                                                                                | Description of Unknown                                                                                                                                                                                                                                                                                                                                                                                                                                             | Owner                                                                                            | Target Resolution Date                                              | Status |
 | ------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | ------ |
 | TBD-01 | §1.4; knowledge_base.md §0                                                                     | Whether the Proposal's "LR" field is already a Corrected Lactometer Reading (CLR), or whether a separate temperature-correction step must run before Rule 2b's SNF formula is applied. Blocks final confirmation of Rule 2b and REQ-FUNC-PRICE.2.                                                                                                                                                                                                                  | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
-| TBD-02 | §2.8 (BR-03); §3.3 (REQ-FUNC-PRICE.4); knowledge_base.md §3, Rule 3                            | `PRICING_BASE_RATE_PER_LITER` and all Fat%/SNF% tier thresholds/multipliers are illustrative placeholders, not sourced from a real DAPH circular. Real DAPH base-rate and tier data are required before production use.                                                                                                                                                                                                                                            | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
+| TBD-02 | §2.8 (BR-03); §3.3 (REQ-FUNC-PRICE.4); knowledge_base.md §3, Rule 3                            | `PRICING_BASE_RATE_PER_LITER` and all Fat%/SNF% tier thresholds/multipliers are illustrative placeholders, not sourced from a real DAPH circular. Real DAPH base-rate and tier data are required before production use. Assumption (D2, ADR-0007): each tier table also has a baseline tier at minimum 0, so every valid Fat% and SNF% resolves to a tier.                                                                                                                                                                                                                                            | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
 | TBD-03 | §2.8 (BR-07); §3.6 (REQ-FUNC-DISB.8); Appendix C.3; Appendix D.5; knowledge_base.md §3, Rule 7 | Whether a Reversal Disbursement requires approval from a supervisor-level identity above the initiating Collection Center Admin, or whether the currently-adopted self-approved Reversal is acceptable as final design. If approval is added, Invariant 8's state machine will need an additional state and a corresponding new invariant.                                                                                                                         | Y.G.P.C. Thilakarathna (project owner), in consultation with supervisor (Ms. Induni Jayathilaka) | TBD — assign before Sprint 1                                        | Open   |
-| TBD-04 | §3.3 (REQ-FUNC-PRICE.4); §2.8 (BR-03)                                                          | Real DAPH base-rate values and tier boundary/multiplier data are needed to replace the illustrative Rule 3 configuration before this goes to production. (Distinct from TBD-02: TBD-02 covers the _structural_ placeholder-vs-real-data risk; TBD-04 tracks the specific _sourcing action_ of obtaining DAPH's published rate table.)                                                                                                                              | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
+| TBD-04 | §3.3 (REQ-FUNC-PRICE.4); §2.8 (BR-03)                                                          | Real DAPH base-rate values and tier boundary/multiplier data are needed to replace the illustrative Rule 3 configuration before this goes to production. (Distinct from TBD-02: TBD-02 covers the _structural_ placeholder-vs-real-data risk; TBD-04 tracks the specific _sourcing action_ of obtaining DAPH's published rate table.) Assumption (D2, ADR-0007): the real data must keep a baseline tier at minimum 0 on each axis.                                                                                                                              | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
 | TBD-05 | §1.4 (Out-of-Scope); Deep Research Note Phase 2/Month 6                                        | The Agentic AI chatbot / natural-language balance-inquiry module described in the Deep Research Note is not present in knowledge_base.md's Core Entities or Enterprise Business Rules. Needs supervisor confirmation on whether this is genuinely out of scope for this SRS version, or whether knowledge_base.md requires an update to bring it in scope — noting this would also constitute the scope expansion already flagged in knowledge_base.md §0, item 2. | Y.G.P.C. Thilakarathna (project owner), in consultation with supervisor                          | TBD — assign before Sprint 1                                        | Open   |
 | TBD-06 | §3.1 (REQ-FUNC-AUTH.1); Appendix B.8                                                           | Exact JWT / Farmer Portal Session token expiry duration is not specified in knowledge_base.md.                                                                                                                                                                                                                                                                                                                                                                     | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
 | TBD-07 | §3.1 (REQ-FUNC-AUTH.6); Appendix B.3                                                           | Whether "Collection Center Staff" and "Collection Center Admin" carry distinct permission sets, or are functionally identical — knowledge_base.md's Glossary names them together without enumerating a Staff-vs-Admin permission split. Partly decided (still open): creating a Collection Center or a Staff/Admin account is Admin-only; everything else stays identical, see ADR-0006 D5. Two Admin-only actions are now enforced (creating a Collection Center and creating a Staff/Admin account, ADR-0006 D5); everything else stays identical for Staff and Admin. | Y.G.P.C. Thilakarathna (project owner)                                                           | TBD — assign before Sprint 1                                        | Open   |
@@ -2463,6 +2486,8 @@ _[Wireframe image placeholder]_
 | TBD-21 | §3.1 (REQ-FUNC-AUTH.3); §3.7 (REQ-FUNC-PORTAL.6, .7); Appendix B.1 | Appendix B.1 has no link between a Farmer and a Collection Center (no `collection_center_id`), while REQ-FUNC-AUTH.3 and REQ-FUNC-PORTAL.6/.7 scope Farmers and Inquiries by the Farmer's "registered" Collection Center. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Component 2 | Resolved (ADR-0006 D1) |
 | TBD-22 | §4.3.3 (API tables); §3.1 (REQ-FUNC-AUTH.5, .6) | The error texts in the §4.3.3 tables ("Authentication required.", "Access Denied: Insufficient privileges.", "Not authorized to access this resource") differ from the standardized bodies of REQ-FUNC-AUTH.5/.6; ADR-0002 D1 chose the AUTH.5/.6 texts and the four-field envelope. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Sprint 1 | Open |
 | TBD-23 | §3.2 (REQ-FUNC-FARMCC.6); Appendix B.3 | Password policy for Collection Center Staff/Admin accounts (minimum length, complexity, expiry, reset) is unspecified; this build requires at least 8 characters and at most 72 UTF-8 bytes as an assumption. No password change or reset exists for Staff/Admin accounts yet. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-24 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | How long idempotency keys for `POST /api/v1/intakes` are retained (the replay window). Idempotency is PROPOSED by the PWA and **not implemented**; until it is, a retry after an unknown outcome can create a duplicate Intake. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-25 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | The acceptable window for a client-supplied `X-Recorded-At` (maximum age and maximum future skew) before it is treated as implausible and ignored. The header is currently ignored; **not implemented**. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
