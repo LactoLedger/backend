@@ -15,9 +15,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The only place a Farmer's Ledger changes (REQ-FUNC-LEDGER.5, Invariant 3). Increase path only (ADR-0007 L1). Both
- * methods run inside the caller's transaction (L2) and follow lock-then-apply (L3): lockLedger first, then the
- * caller's own inserts, then applyIntakeIncrease. Messages are fixed and carry no id, amount or balance.
+ * The only place a Farmer's Ledger changes (REQ-FUNC-LEDGER.5, Invariant 3): the Intake increase (ADR-0007 L1) and the
+ * Disbursement decrease. The lock and apply methods run inside the caller's transaction (L2) and follow
+ * lock-then-apply (L3): lockLedger first, then the caller's own inserts, then applyIntakeIncrease or
+ * applyDisbursementDecrease. Messages are fixed and carry no id, amount or balance.
  */
 @Service
 public class LedgerService {
@@ -25,6 +26,9 @@ public class LedgerService {
 	static final String DUPLICATE_INTAKE = "A ledger entry already exists for this intake";
 	static final String INTAKE_NOT_FOR_FARMER = "Intake does not exist for this farmer";
 	static final String INTAKE_ID_REQUIRED = "Intake id is required";
+	static final String DUPLICATE_DISBURSEMENT = "A ledger entry already exists for this disbursement";
+	static final String DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER = "Disbursement is not a confirmed disbursement of this farmer for this amount";
+	static final String DISBURSEMENT_ID_REQUIRED = "Disbursement id is required";
 	static final String WRITE_FAILED = "Ledger balance update did not match the locked farmer";
 
 	private final LedgerRepository repository;
@@ -61,6 +65,7 @@ public class LedgerService {
 	@RequiresCollectionCenterRole
 	@Transactional(propagation = Propagation.MANDATORY)
 	public LedgerEntryResult applyIntakeIncrease(LockedLedger ledger, String intakeId, BigDecimal amount) {
+		LedgerEventType.requireSupported(LedgerEventType.INTAKE_INCREASE);
 		if (intakeId == null || intakeId.isBlank()) {
 			throw new IllegalArgumentException(INTAKE_ID_REQUIRED);
 		}
@@ -85,5 +90,65 @@ public class LedgerService {
 				newBalance, now) != 1) {
 			throw new IllegalStateException(INTAKE_NOT_FOR_FARMER);
 		}
+	}
+
+	/**
+	 * Applies the one DISBURSEMENT_DECREASE of a CONFIRMED Disbursement (REQ-FUNC-LEDGER.3, .4; INV-05). Contract: the
+	 * Disbursement row must already be saved as CONFIRMED in the same transaction (SRS Appendix C.3, step 3 then 4).
+	 * The non-negative check here, under the lock, is the authoritative one. A Reversal Disbursement is refused;
+	 * the Reversal increase path is deferred to Component 6.
+	 *
+	 * @param amount the Disbursement's positive amount; the entry stores it negated
+	 * @throws IllegalArgumentException when the disbursement id or the amount is invalid
+	 * @throws InsufficientLedgerBalanceException when the amount is greater than the locked balance
+	 * @throws IllegalStateException when an entry for this Disbursement exists, the ledger was already applied, or the
+	 *         Disbursement is not this Farmer's CONFIRMED, non-Reversal Disbursement of this amount
+	 */
+	@RequiresCollectionCenterRole
+	@Transactional(propagation = Propagation.MANDATORY)
+	public LedgerEntryResult applyDisbursementDecrease(LockedLedger ledger, String disbursementId,
+			BigDecimal amount) {
+		LedgerEventType.requireSupported(LedgerEventType.DISBURSEMENT_DECREASE);
+		if (disbursementId == null || disbursementId.isBlank()) {
+			throw new IllegalArgumentException(DISBURSEMENT_ID_REQUIRED);
+		}
+		BigDecimal validAmount = LedgerArithmetic.normaliseDecreaseAmount(amount);
+		BigDecimal newBalance = LedgerArithmetic.decrease(ledger.balance(), validAmount);
+		if (repository.existsEntryForDisbursement(ledger.scope(), ledger.farmerId(), disbursementId)) {
+			throw new IllegalStateException(DUPLICATE_DISBURSEMENT);
+		}
+		ledger.consume();
+		String entryId = UUID.randomUUID().toString();
+		writeDecrease(ledger, entryId, disbursementId, validAmount, newBalance);
+		return new LedgerEntryResult(entryId, newBalance);
+	}
+
+	private void writeDecrease(LockedLedger ledger, String entryId, String disbursementId, BigDecimal amount,
+			BigDecimal newBalance) {
+		if (repository.updateBalance(ledger.scope(), ledger.farmerId(), newBalance) != 1) {
+			throw new IllegalStateException(WRITE_FAILED);
+		}
+		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+		if (repository.insertDisbursementDecrease(ledger.scope(), entryId, ledger.farmerId(), disbursementId,
+				amount, newBalance, now) != 1) {
+			throw new IllegalStateException(DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+		}
+	}
+
+	/**
+	 * Read-only pre-check for Disbursement creation (REQ-FUNC-LEDGER.4): whether {@code amount} is more than the
+	 * Farmer's current balance. Not authoritative: it takes no lock and ignores other open Disbursements; the check
+	 * in {@link #applyDisbursementDecrease} under the lock decides.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws IllegalArgumentException when the amount is not a valid Disbursement amount
+	 */
+	// SUPPORTS: a plain read that works inside a caller's transaction and outside one (MANDATORY would force one).
+	@RequiresCollectionCenterRole
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public boolean wouldGoNegative(CallerScope scope, String farmerId, BigDecimal amount) {
+		BigDecimal validAmount = LedgerArithmetic.normaliseDecreaseAmount(amount);
+		BigDecimal balance = repository.readBalance(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+		return LedgerArithmetic.wouldGoNegative(balance, validAmount);
 	}
 }
