@@ -61,6 +61,31 @@ final class LedgerArithmetic {
 		return balance.compareTo(amount) < 0;
 	}
 
+	/**
+	 * Whether the replayed history sum equals the stored balance, whatever scale each is written in. The only such
+	 * comparison in the code base (REQ-FUNC-LEDGER.5, .7). The stored balance must be a valid balance; the replayed sum
+	 * only needs to be a number with at most 2 decimals, because a negative or oversized sum is exactly the divergence
+	 * an audit exists to report, not an error.
+	 *
+	 * @throws IllegalStateException when either value is null, has more than 2 decimals, or the stored one is invalid
+	 */
+	static boolean balancesMatch(BigDecimal replayed, BigDecimal stored) {
+		return atScaleTwo(replayed).compareTo(normaliseBalance(stored)) == 0;
+	}
+
+	/** The value at scale 2 without any range check, or IllegalStateException when null or over-scale. */
+	static BigDecimal atScaleTwo(BigDecimal value) {
+		if (value == null) {
+			throw new IllegalStateException(INVALID_BALANCE);
+		}
+		try {
+			return value.setScale(SCALE);
+		}
+		catch (ArithmeticException tooManyDecimals) {
+			throw new IllegalStateException(INVALID_BALANCE);
+		}
+	}
+
 	/** The amount at scale 2, or IllegalArgumentException when it is not a valid decrease amount (zero is not). */
 	static BigDecimal normaliseDecreaseAmount(BigDecimal amount) {
 		if (amount == null || amount.signum() <= 0) {
