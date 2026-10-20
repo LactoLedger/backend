@@ -15,7 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Test-only helpers for the Ledger integration tests: a staff security context (the service carries a role
- * annotation), Intake rows with a chosen payout, and cleanup, because these tests commit real transactions and the
+ * annotation), Intake and Disbursement rows, and cleanup, because these tests commit real transactions and the
  * shared container must stay empty for the schema tests. Fake values only.
  */
 final class LedgerTestSupport {
@@ -23,6 +23,7 @@ final class LedgerTestSupport {
 	private final JdbcTemplate jdbc;
 	private final List<String> centers = new ArrayList<>();
 	private final List<String> farmers = new ArrayList<>();
+	private final List<String> staff = new ArrayList<>();
 
 	LedgerTestSupport(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
@@ -69,6 +70,34 @@ final class LedgerTestSupport {
 		return id;
 	}
 
+	String staff(String centerId) {
+		String id = UUID.randomUUID().toString();
+		jdbc.update("INSERT INTO collection_center_staff (staff_id, username, collection_center_id, role, "
+				+ "credentials_hash) VALUES (?, ?, ?, 'STAFF', 'fake-hash')", id, "u" + id.substring(0, 12),
+				centerId);
+		staff.add(id);
+		return id;
+	}
+
+	/** Inserts a Disbursement in the given status (not a Reversal); joins an open transaction like intake(). */
+	String disbursement(String farmerId, String staffId, String status, String amount) {
+		return disbursement(farmerId, staffId, status, amount, null);
+	}
+
+	/** As above; a non-null reversalOf makes it a Reversal Disbursement of that one. */
+	String disbursement(String farmerId, String staffId, String status, String amount, String reversalOf) {
+		String id = UUID.randomUUID().toString();
+		jdbc.update("INSERT INTO disbursement (disbursement_id, farmer_id, initiating_staff_id, method, amount, "
+				+ "disbursement_date, frequency_context, status, reversal_of_disbursement_id) "
+				+ "VALUES (?, ?, ?, 'CASH', ?, '2026-10-18', 'WEEKLY', ?, ?)", id, farmerId, staffId,
+				new BigDecimal(amount), status, reversalOf);
+		return id;
+	}
+
+	void setStatus(String disbursementId, String status) {
+		jdbc.update("UPDATE disbursement SET status = ? WHERE disbursement_id = ?", status, disbursementId);
+	}
+
 	BigDecimal balance(String farmerId) {
 		return jdbc.queryForObject("SELECT ledger_balance FROM farmer WHERE farmer_id = ?", BigDecimal.class,
 				farmerId);
@@ -81,11 +110,16 @@ final class LedgerTestSupport {
 	void cleanUp() {
 		for (String farmer : farmers) {
 			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
+			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ? AND reversal_of_disbursement_id IS NOT NULL",
+					farmer);
+			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
 		}
+		staff.forEach(st -> jdbc.update("DELETE FROM collection_center_staff WHERE staff_id = ?", st));
 		centers.forEach(c -> jdbc.update("DELETE FROM collection_center WHERE collection_center_id = ?", c));
 		farmers.clear();
+		staff.clear();
 		centers.clear();
 		clearSecurity();
 	}
