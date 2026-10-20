@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Invariant 3 / REQ-FUNC-LEDGER.5 / REQ-NF-SAFE-2.1: nothing outside lk.lactoledger.ledger may mention the balance
  * column or the history table. A text scan of every main source file outside the Ledger package: no code line
- * (comments excluded) may contain either name. Plain JUnit: no Spring context, no container.
+ * (comments excluded) may contain either name. This covers every path in the module, the Intake increase, the
+ * Disbursement decrease and the read-only audit alike, because they all live in the ledger package. Plain JUnit: no Spring context, no container.
  * Traceability (SRS Appendix F): TC-WB-LEDGER-04.
  */
 class LedgerWriteGuardTest {
