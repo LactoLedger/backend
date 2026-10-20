@@ -2403,13 +2403,13 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PRICE.6`   | Milk Intake Record attribute completeness                           | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-06`                     | Done        |
 | `REQ-FUNC-PRICE.7`   | Invalid/missing measurement rejection                               | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-07`, `TC-WB-PRICE-06`   | Done        |
 | `REQ-FUNC-PRICE.8`   | Ledger increase + SMS event emission on Intake                      | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-08`, `TC-WB-PRICE-07`   | Done        |
-| `REQ-FUNC-LEDGER.1`  | Ledger record attribute completeness                                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-01`                    | Not Started |
-| `REQ-FUNC-LEDGER.2`  | Balance increase — Intake-only trigger (Invariant 2)                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-02`, `TC-WB-LEDGER-01` | In Progress |
-| `REQ-FUNC-LEDGER.3`  | Balance decrease — CONFIRMED Disbursement only (Invariants 2, 5)    | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-03`, `TC-WB-LEDGER-02` | Not Started |
-| `REQ-FUNC-LEDGER.4`  | Non-negative balance at every intermediate state (Invariant 4)      | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-04`, `TC-WB-LEDGER-03` | Not Started |
-| `REQ-FUNC-LEDGER.5`  | Single Ledger-mutation module (DRY)                                 | Component 4 | Y.G.P.C. Thilakarathna | `TC-WB-LEDGER-04`                    | In Progress |
-| `REQ-FUNC-LEDGER.6`  | Unauthorized mutation rejection                                     | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-05`                    | Not Started |
-| `REQ-FUNC-LEDGER.7`  | Append-only, replayable mutation history                            | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-06`                    | In Progress |
+| `REQ-FUNC-LEDGER.1`  | Ledger record attribute completeness                                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-01`                    | Done        |
+| `REQ-FUNC-LEDGER.2`  | Balance increase — Intake-only trigger (Invariant 2)                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-02`, `TC-WB-LEDGER-01` | Done        |
+| `REQ-FUNC-LEDGER.3`  | Balance decrease — CONFIRMED Disbursement only (Invariants 2, 5)    | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-03`, `TC-WB-LEDGER-02` | In Progress |
+| `REQ-FUNC-LEDGER.4`  | Non-negative balance at every intermediate state (Invariant 4)      | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-04`, `TC-WB-LEDGER-03` | In Progress |
+| `REQ-FUNC-LEDGER.5`  | Single Ledger-mutation module (DRY)                                 | Component 4 | Y.G.P.C. Thilakarathna | `TC-WB-LEDGER-04`                    | Done        |
+| `REQ-FUNC-LEDGER.6`  | Unauthorized mutation rejection                                     | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-05`                    | In Progress |
+| `REQ-FUNC-LEDGER.7`  | Append-only, replayable mutation history                            | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-06`                    | Done        |
 | `REQ-FUNC-SMS.1`     | Exactly one SMS Receipt per Intake (Invariant 3)                    | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-01`, `TC-WB-SMS-01`       | In Progress |
 | `REQ-FUNC-SMS.2`     | SMS Receipt to all Farmers regardless of phone type                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-02`                       | Not Started |
 | `REQ-FUNC-SMS.3`     | Non-blocking, async SMS Receipt dispatch                            | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-03`, `TC-WB-SMS-02`       | In Progress |
