@@ -60,6 +60,11 @@ final class LedgerTestSupport {
 		return id;
 	}
 
+	/** Registers a Farmer created elsewhere (for example by the registration service) for cleanup. */
+	void track(String farmerId) {
+		farmers.add(farmerId);
+	}
+
 	/** Inserts through the caller's JdbcTemplate, so it joins an open transaction on the same DataSource. */
 	String intake(String farmerId, String centerId, String payout) {
 		String id = UUID.randomUUID().toString();
