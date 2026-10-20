@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
  * REQ-FUNC-LEDGER.2 (exact increase), REQ-FUNC-LEDGER.5 (all arithmetic in one pure class), Invariant 4 shape
  * (balance never negative). Plain JUnit: no Spring, no database. Fake values only.
  * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-WB-LEDGER-01,
- * TC-WB-LEDGER-03, TC-WB-LEDGER-04.
+ * TC-BB-LEDGER-06, TC-WB-LEDGER-03, TC-WB-LEDGER-04.
  */
 class LedgerArithmeticTest {
 
@@ -157,6 +157,40 @@ class LedgerArithmeticTest {
 		assertThat(LedgerArithmetic.wouldGoNegative(d("499.99"), d("500.00"))).isTrue();
 		assertThat(LedgerArithmetic.wouldGoNegative(d("500.01"), d("500.00"))).isFalse();
 		assertThat(LedgerArithmetic.wouldGoNegative(d("500.00"), d("600.00"))).isTrue();
+	}
+
+	// Given a replayed sum and a stored balance written at different scales
+	// When they are compared
+	// Then equal values match (0 vs 0.00), and one cent apart does not, in either direction
+	@Test
+	void reqFuncLedger7_givenEqualValuesAtDifferentScales_whenComparing_thenMatchAndOneCentApartDoesNot() {
+		assertThat(LedgerArithmetic.balancesMatch(d("0"), d("0.00"))).isTrue();
+		assertThat(LedgerArithmetic.balancesMatch(d("120.5"), d("120.50"))).isTrue();
+		assertThat(LedgerArithmetic.balancesMatch(d("1E+2"), d("100.00"))).isTrue();
+		assertThat(LedgerArithmetic.balancesMatch(d("120.50"), d("120.51"))).isFalse();
+		assertThat(LedgerArithmetic.balancesMatch(d("120.51"), d("120.50"))).isFalse();
+	}
+
+	// Given a replayed sum that is negative or too large (corrupt history)
+	// When it is compared with a valid stored balance
+	// Then it is reported as a mismatch, not thrown (the audit exists to find this)
+	@Test
+	void reqFuncLedger7_givenNegativeOrOversizedReplay_whenComparing_thenMismatchNotError() {
+		assertThat(LedgerArithmetic.balancesMatch(d("-0.01"), d("0.00"))).isFalse();
+		assertThat(LedgerArithmetic.balancesMatch(d("10000000000000.00"), MAX)).isFalse();
+	}
+
+	// Given a null or over-scale value, or an invalid stored balance
+	// When they are compared
+	// Then they are rejected as illegal state with the fixed message, like the other balance checks
+	@Test
+	void reqFuncLedger7_givenInvalidValues_whenComparing_thenIllegalState() {
+		BigDecimal[][] pairs = { { null, d("1.00") }, { d("1.00"), null }, { d("1.001"), d("1.00") },
+				{ d("1.00"), d("1.001") }, { d("1.00"), d("-0.01") }, { d("1.00"), d("10000000000000.00") } };
+		for (BigDecimal[] pair : pairs) {
+			assertThatThrownBy(() -> LedgerArithmetic.balancesMatch(pair[0], pair[1]))
+					.isInstanceOf(IllegalStateException.class).hasMessage(LedgerArithmetic.INVALID_BALANCE);
+		}
 	}
 
 	// Given an invalid stored balance (null, negative, over scale, too large)
