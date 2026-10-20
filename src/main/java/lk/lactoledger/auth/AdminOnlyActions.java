@@ -4,9 +4,10 @@ import java.util.Set;
 
 /**
  * Seam for TBD-07 (SRS Appendix G, REQ-FUNC-AUTH.6): which actions only a Collection Center Admin may perform.
- * ADR-0006 D5 lists two: creating a Collection Center and creating a Staff/Admin account. Every other action stays
- * open to Staff and Admin with identical permissions until the project owner decides the rest of TBD-07.
- * VIEW_LEDGER_AUDIT is a later assumption (the Ledger balance-replay audit). Each entry is enforced through {@link RequiresCollectionCenterAdmin}.
+ * ADR-0006 D5 lists two: creating a Collection Center and creating a Staff/Admin account. A third,
+ * VIEW_LEDGER_AUDIT (the Ledger balance-replay audit), is an ASSUMPTION under TBD-07 (see ADR-0008 D7), not a
+ * decision. Every other action stays open to Staff and Admin with identical permissions until the project owner
+ * decides the rest of TBD-07. Each entry is enforced through {@link RequiresCollectionCenterAdmin}.
  */
 public final class AdminOnlyActions {
 
