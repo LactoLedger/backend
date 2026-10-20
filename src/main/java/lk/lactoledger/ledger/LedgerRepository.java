@@ -54,6 +54,16 @@ public class LedgerRepository {
 			+ "WHERE le.source_disbursement_id = :disbursementId AND le.farmer_id = :farmerId "
 			+ "AND f.collection_center_id = :scopeId FOR UPDATE OF le";
 
+	/**
+	 * The stored balance and the sum of all entry amounts in ONE statement, so one snapshot answers both. No lock: an
+	 * audit must not block Intake. No entries sum to 0.00. No row when the Farmer is missing or out of scope.
+	 */
+	private static final String READ_BALANCES = "SELECT f.ledger_balance AS stored_balance, "
+			+ "COALESCE(SUM(le.amount), 0.00) AS replayed_balance FROM farmer f "
+			+ "LEFT JOIN ledger_entry le ON le.farmer_id = f.farmer_id "
+			+ "WHERE f.farmer_id = :farmerId AND f.collection_center_id = :scopeId "
+			+ "GROUP BY f.farmer_id, f.ledger_balance";
+
 	private final JdbcClient jdbc;
 
 	public LedgerRepository(JdbcClient jdbc) {
@@ -140,6 +150,19 @@ public class LedgerRepository {
 	public boolean existsEntryForDisbursement(CallerScope scope, String farmerId, String disbursementId) {
 		return !jdbc.sql(ENTRY_FOR_DISBURSEMENT).param("disbursementId", disbursementId).param("farmerId", farmerId)
 				.param("scopeId", centerId(scope)).query(String.class).list().isEmpty();
+	}
+
+	/**
+	 * Replayed sum and stored balance of the Farmer, without a lock. Empty when the Farmer does not exist or is
+	 * outside the scope; the two cases are indistinguishable.
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public Optional<LedgerBalances> readBalances(CallerScope scope, String farmerId) {
+		return jdbc.sql(READ_BALANCES).param("farmerId", farmerId).param("scopeId", centerId(scope))
+				.query((rs, row) -> new LedgerBalances(rs.getBigDecimal("replayed_balance"),
+						rs.getBigDecimal("stored_balance")))
+				.optional();
 	}
 
 	private static String centerId(CallerScope scope) {
