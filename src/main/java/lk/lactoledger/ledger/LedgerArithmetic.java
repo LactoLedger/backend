@@ -14,6 +14,7 @@ final class LedgerArithmetic {
 	static final String INVALID_AMOUNT = "Amount must be a non-negative number with at most 2 decimals that fits DECIMAL(15,2)";
 	static final String INVALID_BALANCE = "Stored balance is not a valid Ledger balance";
 	static final String BALANCE_OVERFLOW = "Resulting balance does not fit DECIMAL(15,2)";
+	static final String INVALID_DECREASE_AMOUNT = "Amount must be a positive number with at most 2 decimals that fits DECIMAL(15,2)";
 
 	private LedgerArithmetic() {
 	}
@@ -32,6 +33,45 @@ final class LedgerArithmetic {
 			throw new IllegalStateException(BALANCE_OVERFLOW);
 		}
 		return result;
+	}
+
+	/**
+	 * The balance after a DISBURSEMENT_DECREASE of {@code amount} (REQ-FUNC-LEDGER.3, .4). The result has scale 2 and
+	 * is never negative: reaching exactly zero is allowed.
+	 *
+	 * @throws IllegalArgumentException when the amount is null, zero, negative, has more than 2 decimals or does not fit
+	 * @throws IllegalStateException when the balance is not a valid stored balance
+	 * @throws InsufficientLedgerBalanceException when the amount is greater than the balance
+	 */
+	static BigDecimal decrease(BigDecimal balance, BigDecimal amount) {
+		BigDecimal validAmount = normaliseDecreaseAmount(amount);
+		BigDecimal validBalance = normaliseBalance(balance);
+		if (wouldGoNegative(validBalance, validAmount)) {
+			throw new InsufficientLedgerBalanceException();
+		}
+		return validBalance.subtract(validAmount);
+	}
+
+	/**
+	 * Whether taking {@code amount} from {@code balance} would leave less than zero. The only balance comparison in
+	 * the code base (REQ-FUNC-LEDGER.5): the creation-time pre-check and the real decrease both use it. Both
+	 * arguments must already be valid.
+	 */
+	static boolean wouldGoNegative(BigDecimal balance, BigDecimal amount) {
+		return balance.compareTo(amount) < 0;
+	}
+
+	/** The amount at scale 2, or IllegalArgumentException when it is not a valid decrease amount (zero is not). */
+	static BigDecimal normaliseDecreaseAmount(BigDecimal amount) {
+		if (amount == null || amount.signum() <= 0) {
+			throw new IllegalArgumentException(INVALID_DECREASE_AMOUNT);
+		}
+		try {
+			return normaliseAmount(amount);
+		}
+		catch (IllegalArgumentException invalid) {
+			throw new IllegalArgumentException(INVALID_DECREASE_AMOUNT);
+		}
 	}
 
 	/** The amount at scale 2, or IllegalArgumentException when it is not a valid increase amount (zero is valid). */
