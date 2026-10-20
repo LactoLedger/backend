@@ -159,6 +159,20 @@ public class LedgerService {
 	}
 
 	/**
+	 * The Farmer's current Ledger balance (REQ-FUNC-LEDGER.1), read without a lock at scale 2.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws IllegalStateException when the stored balance is not a valid Ledger balance
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public LedgerBalanceView getBalance(CallerScope scope, String farmerId) {
+		BigDecimal balance = repository.readBalance(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+		return new LedgerBalanceView(farmerId, LedgerArithmetic.normaliseBalance(balance));
+	}
+
+	/**
 	 * Replays the Farmer's Ledger history from zero (the sum of every entry amount, REQ-FUNC-LEDGER.7) and compares it
 	 * with the stored balance. Read-only and lock-free. A mismatch is a result (consistent = false), not an error; it
 	 * is logged once as a fixed warning.
