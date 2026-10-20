@@ -17,7 +17,7 @@ import net.jqwik.api.constraints.IntRange;
  * Property tests (jqwik) for the Ledger decrease over the whole DECIMAL(15,2) domain, with boundary values (amount equal
  * to the balance, one cent over it). They assert relations, not a copy of the implementation (REQ-FUNC-LEDGER.3, .4,
  * Invariant 4). Money is held in cents until the call under test.
- * Traceability (SRS Appendix F): TC-BB-LEDGER-04, TC-WB-LEDGER-03.
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-04, TC-BB-LEDGER-06, TC-WB-LEDGER-03.
  */
 class LedgerDecreasePropertyTest {
 
@@ -81,6 +81,31 @@ class LedgerDecreasePropertyTest {
 			assertThat(balance.signum()).isGreaterThanOrEqualTo(0);
 		}
 		assertThat(balance).isEqualByComparingTo(acceptedSum);
+	}
+
+	// Given any sequence of accepted increases and decreases
+	// When the signed amounts are summed (the replay) and compared with the final balance
+	// Then they match, and a stored balance changed by any non-zero delta (up or down) does not match
+	@Property(tries = 500)
+	void reqFuncLedger7_givenAnyAcceptedSequence_whenReplayed_thenSumEqualsBalanceAndAnyDeltaMismatches(
+			@ForAll("steps") List<Step> steps, @ForAll @IntRange(min = 1, max = 100_000) int deltaCents) {
+		BigDecimal balance = cents(0);
+		BigDecimal replayed = BigDecimal.ZERO;
+		for (Step step : steps) {
+			BigDecimal amount = amountFor(step, balance);
+			if (step.kind() == Kind.INCREASE) {
+				balance = LedgerArithmetic.increase(balance, amount);
+				replayed = replayed.add(amount);
+			}
+			else if (amount.signum() > 0 && !LedgerArithmetic.wouldGoNegative(balance, amount)) {
+				balance = LedgerArithmetic.decrease(balance, amount);
+				replayed = replayed.subtract(amount);
+			}
+		}
+		assertThat(LedgerArithmetic.balancesMatch(replayed, balance)).isTrue();
+		BigDecimal delta = cents(deltaCents);
+		assertThat(LedgerArithmetic.balancesMatch(replayed, balance.add(delta))).isFalse();
+		assertThat(LedgerArithmetic.balancesMatch(replayed.add(delta), balance)).isFalse();
 	}
 
 	private static BigDecimal amountFor(Step step, BigDecimal balance) {
