@@ -34,7 +34,7 @@ import org.springframework.security.access.AccessDeniedException;
  * LedgerService with a mocked repository: no database, no Spring (REQ-FUNC-LEDGER.2 to .6; ADR-0007 L2 to L5).
  * Fake ids and amounts only.
  * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-05,
- * TC-BB-LEDGER-06, TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03.
+ * TC-BB-LEDGER-01, TC-BB-LEDGER-06, TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03.
  */
 class LedgerServiceTest {
 
@@ -415,6 +415,41 @@ class LedgerServiceTest {
 		assertThatThrownBy(() -> service.applyDisbursementDecrease(forged, DISBURSEMENT, BigDecimal.ONE))
 				.isInstanceOf(AccessDeniedException.class);
 		verifyNoDecreaseWrites();
+	}
+
+	// Given a Farmer in scope whose balance is stored as 500 (scale 0)
+	// When the balance is read
+	// Then the view carries the id and 500.00 at scale 2, one lock-free read is made, and toString prints nothing
+	@Test
+	void reqFuncLedger1_givenFarmerInScope_whenReadingBalance_thenViewAtScaleTwo() {
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.of(new BigDecimal("500")));
+
+		LedgerBalanceView view = service.getBalance(SCOPE, FARMER);
+
+		assertThat(view.farmerId()).isEqualTo(FARMER);
+		assertThat(view.balance()).isEqualTo(new BigDecimal("500.00"));
+		assertThat(view.toString()).isEqualTo("LedgerBalanceView").doesNotContain(FARMER, "500");
+		verify(repository).readBalance(SCOPE, FARMER);
+		verifyNoMoreInteractions(repository);
+	}
+
+	// Given a missing or other-center Farmer, a non-center scope, or an invalid stored balance
+	// When the balance is read
+	// Then ResourceNotFoundException, AccessDeniedException, or the fixed IllegalStateException
+	@Test
+	void reqFuncLedger1_givenNoFarmerWrongScopeOrBadBalance_whenReadingBalance_thenRejected() {
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.getBalance(SCOPE, FARMER)).isInstanceOf(ResourceNotFoundException.class);
+
+		CallerScope[] refused = { new FarmerScope(FARMER), new AggregateScope() };
+		for (CallerScope scope : refused) {
+			when(repository.readBalance(scope, FARMER)).thenThrow(new AccessDeniedException("no"));
+			assertThatThrownBy(() -> service.getBalance(scope, FARMER)).isInstanceOf(AccessDeniedException.class);
+		}
+
+		when(repository.readBalance(SCOPE, "farmer-2")).thenReturn(Optional.of(new BigDecimal("-0.01")));
+		assertThatThrownBy(() -> service.getBalance(SCOPE, "farmer-2")).isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerArithmetic.INVALID_BALANCE);
 	}
 
 	private ListAppender<ILoggingEvent> captureLog() {
