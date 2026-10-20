@@ -27,13 +27,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The Ledger increase and decrease paths on a real MySQL 8.4 (REQ-FUNC-LEDGER.2 to .5, .7; ADR-0007 L2 to L5). Not
  * @Transactional: each step runs in its own committed TransactionTemplate, and the class deletes what it created.
  * Fake values only.
- * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-06,
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-01, TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-06,
  * TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03, TC-WB-LEDGER-04.
  */
 class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 
 	@Autowired
 	private LedgerService service;
+	@Autowired
+	private lk.lactoledger.farmer.FarmerCCService farmerService;
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
@@ -66,6 +68,23 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
 			return service.applyDisbursementDecrease(ledger, disbursement, new BigDecimal(amount));
 		});
+	}
+
+	// Given a Farmer registered through the real registration service
+	// When the Ledger record is inspected
+	// Then the balance is 0.00 and the mutation history is empty (REQ-FUNC-LEDGER.1). The column list itself is
+	//      covered by SchemaMatchesAppendixBTest and Component2AttributesWhiteBoxTest, not repeated here.
+	@Test
+	void reqFuncLedger1_givenNewlyRegisteredFarmer_whenInspected_thenBalanceZeroAndHistoryEmpty() {
+		String farmer = farmerService.registerFarmer(new CenterScope(center), "07" + System.nanoTime(),
+				lk.lactoledger.auth.PhoneType.FEATURE_PHONE, null).farmerId();
+		support.track(farmer);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("0.00");
+		assertThat(support.entryCount(farmer)).isZero();
+		LedgerAudit audit = service.replayBalance(new CenterScope(center), farmer);
+		assertThat(audit.replayedBalance()).isEqualByComparingTo("0.00");
+		assertThat(audit.consistent()).isTrue();
 	}
 
 	// Given a Farmer with balance B = 100.00 and an Intake with payout X = 25.50
