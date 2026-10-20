@@ -24,9 +24,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The Ledger increase path on a real MySQL 8.4 (REQ-FUNC-LEDGER.2, .5, .7; ADR-0007 L2 to L5). Not @Transactional:
- * each step runs in its own committed TransactionTemplate, and the class deletes what it created. Fake values only.
- * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-06, TC-WB-LEDGER-01, TC-WB-LEDGER-04.
+ * The Ledger increase and decrease paths on a real MySQL 8.4 (REQ-FUNC-LEDGER.2 to .5, .7; ADR-0007 L2 to L5). Not
+ * @Transactional: each step runs in its own committed TransactionTemplate, and the class deletes what it created.
+ * Fake values only.
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-06,
+ * TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03, TC-WB-LEDGER-04.
  */
 class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 
@@ -56,6 +58,13 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 		return tx.execute(status -> {
 			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
 			return service.applyIntakeIncrease(ledger, intake, new BigDecimal(amount));
+		});
+	}
+
+	private LedgerEntryResult lockAndDecrease(String farmer, String disbursement, String amount) {
+		return tx.execute(status -> {
+			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
+			return service.applyDisbursementDecrease(ledger, disbursement, new BigDecimal(amount));
 		});
 	}
 
@@ -225,6 +234,180 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThatThrownBy(() -> lockAndApply(farmer, intake, "0.01")).isInstanceOf(IllegalStateException.class);
 
 		assertThat(support.balance(farmer)).isEqualByComparingTo("9999999999999.99");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given a Farmer with balance 500 and a CONFIRMED Disbursement of 600
+	// When the pre-check runs and the decrease is applied
+	// Then the pre-check is true, the decrease is rejected (REQ-FUNC-LEDGER.4), and balance and entries are unchanged
+	@Test
+	void reqFuncLedger4_givenBalance500_whenDisbursement600_thenPreCheckTrueAndDecreaseRejectedBalanceUnchanged() {
+		String farmer = support.farmer(center, "500.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "CONFIRMED", "600.00");
+
+		assertThat(service.wouldGoNegative(new CenterScope(center), farmer, new BigDecimal("600"))).isTrue();
+		assertThat(service.wouldGoNegative(new CenterScope(center), farmer, new BigDecimal("500"))).isFalse();
+		assertThatThrownBy(() -> lockAndDecrease(farmer, disbursement, "600.00"))
+				.isInstanceOf(InsufficientLedgerBalanceException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("500.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given balance 500 and a CONFIRMED Disbursement of 200
+	// When the decrease is applied
+	// Then the balance is 300 and one DISBURSEMENT_DECREASE entry exists: negative amount, source_disbursement_id set,
+	//      source_intake_id NULL, resulting_balance 300
+	@Test
+	void reqFuncLedger3_givenConfirmedDisbursement_whenDecreaseApplied_thenBalance300AndOneNegativeEntry() {
+		String farmer = support.farmer(center, "500.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "CONFIRMED", "200.00");
+
+		LedgerEntryResult result = lockAndDecrease(farmer, disbursement, "200.00");
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("300.00");
+		assertThat(result.resultingBalance()).isEqualByComparingTo("300.00");
+		List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT * FROM ledger_entry WHERE farmer_id = ?",
+				farmer);
+		assertThat(rows).hasSize(1);
+		Map<String, Object> row = rows.get(0);
+		assertThat(row.get("ledger_entry_id")).isEqualTo(result.ledgerEntryId());
+		assertThat(row.get("event_type")).isEqualTo("DISBURSEMENT_DECREASE");
+		assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("-200.00");
+		assertThat(row.get("source_disbursement_id")).isEqualTo(disbursement);
+		assertThat(row.get("source_intake_id")).isNull();
+		assertThat((BigDecimal) row.get("resulting_balance")).isEqualByComparingTo("300.00");
+	}
+
+	// Given an increase then a decrease that empties the Ledger
+	// When the history is replayed from zero
+	// Then the replayed balance is 0.00 and equals the stored balance (REQ-FUNC-LEDGER.7)
+	@Test
+	void reqFuncLedger7_givenIncreaseThenFullDecrease_whenReplaying_thenZeroEqualsStored() {
+		String farmer = support.farmer(center, "0.00");
+		lockAndApply(farmer, support.intake(farmer, center, "80.00"), "80.00");
+		lockAndDecrease(farmer, support.disbursement(farmer, support.staff(center), "CONFIRMED", "80.00"), "80.00");
+
+		BigDecimal replayed = jdbcTemplate.queryForObject(
+				"SELECT COALESCE(SUM(amount), 0) FROM ledger_entry WHERE farmer_id = ?", BigDecimal.class, farmer);
+		assertThat(replayed).isEqualByComparingTo("0.00").isEqualByComparingTo(support.balance(farmer));
+		assertThat(support.entryCount(farmer)).isEqualTo(2);
+	}
+
+	// Given a Disbursement that is INITIATED or PROOF_UPLOADED
+	// When a decrease is attempted
+	// Then it is rejected, nothing is written and the balance is unchanged; once CONFIRMED it applies (INV-05)
+	@Test
+	void reqFuncLedger3_givenNotConfirmedDisbursement_whenDecreaseAttempted_thenRejectedNothingWritten() {
+		String farmer = support.farmer(center, "500.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "INITIATED", "200.00");
+
+		for (String status : new String[] { "INITIATED", "PROOF_UPLOADED" }) {
+			support.setStatus(disbursement, status);
+			assertThatThrownBy(() -> lockAndDecrease(farmer, disbursement, "200.00"))
+					.isInstanceOf(IllegalStateException.class)
+					.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+			assertThat(support.balance(farmer)).isEqualByComparingTo("500.00");
+			assertThat(support.entryCount(farmer)).isZero();
+		}
+
+		support.setStatus(disbursement, "CONFIRMED");
+		lockAndDecrease(farmer, disbursement, "200.00");
+		assertThat(support.balance(farmer)).isEqualByComparingTo("300.00");
+	}
+
+	// Given a Disbursement whose decrease was already applied
+	// When a second decrease is attempted for it
+	// Then it is rejected and balance and entries stay as after the first (exactly once)
+	@Test
+	void reqFuncLedger3_givenDecreaseAlreadyApplied_whenAppliedAgain_thenRejectedAndNothingChanges() {
+		String farmer = support.farmer(center, "500.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "CONFIRMED", "100.00");
+		lockAndDecrease(farmer, disbursement, "100.00");
+
+		assertThatThrownBy(() -> lockAndDecrease(farmer, disbursement, "100.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.DUPLICATE_DISBURSEMENT);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("400.00");
+		assertThat(support.entryCount(farmer)).isEqualTo(1);
+	}
+
+	// Given a Disbursement of another Farmer, an amount that differs from the Disbursement's, and a Reversal row
+	// When each is used for a decrease
+	// Then each is rejected after the balance update was attempted, and the rollback leaves the balance and entries
+	//      unchanged (all or nothing)
+	@Test
+	void reqFuncLedger3_givenWrongDisbursement_whenDecreaseAttempted_thenRejectedAndRolledBack() {
+		String farmer = support.farmer(center, "500.00");
+		String other = support.farmer(center, "500.00");
+		String staff = support.staff(center);
+		String foreign = support.disbursement(other, staff, "CONFIRMED", "50.00");
+		String own = support.disbursement(farmer, staff, "CONFIRMED", "50.00");
+		String reversal = support.disbursement(farmer, staff, "CONFIRMED", "50.00", own);
+
+		assertThatThrownBy(() -> lockAndDecrease(farmer, foreign, "50.00")).isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+		assertThatThrownBy(() -> lockAndDecrease(farmer, own, "49.99")).isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+		assertThatThrownBy(() -> lockAndDecrease(farmer, reversal, "50.00")).isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("500.00");
+		assertThat(support.balance(other)).isEqualByComparingTo("500.00");
+		assertThat(support.entryCount(farmer) + support.entryCount(other)).isZero();
+	}
+
+	// Given a Farmer of another Collection Center, or no such Farmer
+	// When this center's staff lock the Ledger for a decrease or run the pre-check
+	// Then ResourceNotFoundException for both, and nothing changes
+	@Test
+	void reqFuncLedger3_givenFarmerOfOtherCenter_whenDecreasing_thenNotFoundAndNothingChanges() {
+		String otherCenter = support.center();
+		String farmer = support.farmer(otherCenter, "70.00");
+		String disbursement = support.disbursement(farmer, support.staff(otherCenter), "CONFIRMED", "10.00");
+
+		assertThatThrownBy(() -> lockAndDecrease(farmer, disbursement, "10.00"))
+				.isInstanceOf(ResourceNotFoundException.class);
+		assertThatThrownBy(() -> service.wouldGoNegative(new CenterScope(center), farmer, BigDecimal.TEN))
+				.isInstanceOf(ResourceNotFoundException.class);
+		assertThatThrownBy(() -> service.wouldGoNegative(new CenterScope(center), "no-such-farmer", BigDecimal.TEN))
+				.isInstanceOf(ResourceNotFoundException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("70.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given no surrounding transaction
+	// When a decrease is applied
+	// Then it fails (propagation MANDATORY), while the read-only pre-check still works
+	@Test
+	void reqFuncLedger3_givenNoTransaction_whenDecreasing_thenFailsButPreCheckWorks() {
+		String farmer = support.farmer(center, "5.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "CONFIRMED", "1.00");
+		LockedLedger forged = new LockedLedger(new CenterScope(center), farmer, new BigDecimal("5.00"));
+
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(forged, disbursement, BigDecimal.ONE))
+				.isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+		assertThat(service.wouldGoNegative(new CenterScope(center), farmer, BigDecimal.ONE)).isFalse();
+		assertThat(support.balance(farmer)).isEqualByComparingTo("5.00");
+		assertThat(support.entryCount(farmer)).isZero();
+	}
+
+	// Given a decrease applied inside a transaction
+	// When an exception follows in the same transaction
+	// Then the balance and the entries are exactly as before (atomicity)
+	@Test
+	void reqFuncLedger3_givenExceptionAfterDecrease_whenTransactionRollsBack_thenBalanceAndEntriesUnchanged() {
+		String farmer = support.farmer(center, "40.00");
+		String disbursement = support.disbursement(farmer, support.staff(center), "CONFIRMED", "9.99");
+
+		assertThatThrownBy(() -> tx.execute(status -> {
+			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
+			service.applyDisbursementDecrease(ledger, disbursement, new BigDecimal("9.99"));
+			throw new IllegalStateException("simulated failure after apply");
+		})).isInstanceOf(IllegalStateException.class);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("40.00");
 		assertThat(support.entryCount(farmer)).isZero();
 	}
 
