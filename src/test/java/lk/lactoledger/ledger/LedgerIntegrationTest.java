@@ -296,6 +296,26 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(row.get("source_disbursement_id")).isEqualTo(disbursement);
 		assertThat(row.get("source_intake_id")).isNull();
 		assertThat((BigDecimal) row.get("resulting_balance")).isEqualByComparingTo("300.00");
+		support.assertEntryShape(farmer);
+	}
+
+	// Given a deliberately malformed ledger_entry row (an INTAKE_INCREASE with no source and a negative amount, and a
+	//       DISBURSEMENT_DECREASE with a positive amount and no source)
+	// When the shape helper counts violations
+	// Then it finds both (the schema accepts them, so only the application layer and this check stand guard)
+	@Test
+	void reqFuncLedger7_givenMalformedRows_whenCountingShapeViolations_thenFound() {
+		String farmer = support.farmer(center, "5.00");
+		assertThat(support.entryShapeViolations(farmer)).isZero();
+
+		jdbcTemplate.update("INSERT INTO ledger_entry (ledger_entry_id, farmer_id, event_type, amount, "
+				+ "resulting_balance, created_at) VALUES (UUID(), ?, 'INTAKE_INCREASE', -1.00, 5.00, NOW())", farmer);
+		jdbcTemplate.update("INSERT INTO ledger_entry (ledger_entry_id, farmer_id, event_type, amount, "
+				+ "resulting_balance, created_at) VALUES (UUID(), ?, 'DISBURSEMENT_DECREASE', 2.00, 5.00, NOW())",
+				farmer);
+
+		assertThat(support.entryShapeViolations(farmer)).isEqualTo(2);
+		assertThatThrownBy(() -> support.assertEntryShape(farmer)).isInstanceOf(AssertionError.class);
 	}
 
 	// Given an increase then a decrease that empties the Ledger
@@ -311,6 +331,7 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 				"SELECT COALESCE(SUM(amount), 0) FROM ledger_entry WHERE farmer_id = ?", BigDecimal.class, farmer);
 		assertThat(replayed).isEqualByComparingTo("0.00").isEqualByComparingTo(support.balance(farmer));
 		assertThat(support.entryCount(farmer)).isEqualTo(2);
+		support.assertEntryShape(farmer);
 	}
 
 	// Given a Disbursement that is INITIATED or PROOF_UPLOADED
@@ -333,6 +354,7 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 		support.setStatus(disbursement, "CONFIRMED");
 		lockAndDecrease(farmer, disbursement, "200.00");
 		assertThat(support.balance(farmer)).isEqualByComparingTo("300.00");
+		support.assertEntryShape(farmer);
 	}
 
 	// Given a Disbursement whose decrease was already applied
@@ -349,6 +371,7 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 
 		assertThat(support.balance(farmer)).isEqualByComparingTo("400.00");
 		assertThat(support.entryCount(farmer)).isEqualTo(1);
+		support.assertEntryShape(farmer);
 	}
 
 	// Given a Disbursement of another Farmer, an amount that differs from the Disbursement's, and a Reversal row
