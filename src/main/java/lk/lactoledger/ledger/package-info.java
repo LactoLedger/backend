@@ -12,7 +12,11 @@
  * keeps two concurrent Intakes for the same Farmer from deadlocking. Both steps require the caller's transaction
  * (propagation MANDATORY): the Intake record, the balance and the {@code ledger_entry} commit or roll back together.
  *
- * <p>The Disbursement decrease path ({@code applyDisbursementDecrease}) follows the same protocol; the Disbursement
- * row must already be CONFIRMED in the same transaction. The Reversal increase path is a later slice (Component 6).
+ * <p>Current state (ADR-0007, ADR-0008): the Intake increase ({@code applyIntakeIncrease}), the Disbursement decrease
+ * ({@code applyDisbursementDecrease}, same protocol; the Disbursement row must already be CONFIRMED in the same
+ * transaction), the lock-free creation-time pre-check ({@code wouldGoNegative}, a hint only) and the read-only
+ * balance-replay audit ({@code replayBalance}, served by {@code LedgerAuditController}). A {@code LockedLedger} is
+ * single-use: applying a change consumes it, because the balance it holds is stale afterwards. The Reversal increase
+ * path is NOT implemented; it is deferred to Component 6 (ADR-0008 D6).
  */
 package lk.lactoledger.ledger;
