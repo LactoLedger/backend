@@ -262,9 +262,12 @@ class LedgerConcurrencyIntegrationTest extends AbstractMySqlIntegrationTest {
 
 		assertThat(support.balance(farmer)).isEqualByComparingTo("100.00");
 		assertThat(support.entryCount(farmer)).isEqualTo(1);
-		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ? "
-				+ "AND event_type = 'DISBURSEMENT_DECREASE' AND resulting_balance >= 0", Integer.class, farmer))
-				.isEqualTo(1);
+		Map<String, Object> survivor = jdbcTemplate.queryForMap(
+				"SELECT event_type, amount, resulting_balance FROM ledger_entry WHERE farmer_id = ?", farmer);
+		assertThat(survivor.get("event_type")).isEqualTo("DISBURSEMENT_DECREASE");
+		assertThat((BigDecimal) survivor.get("amount")).isEqualByComparingTo("-400.00");
+		assertThat((BigDecimal) survivor.get("resulting_balance")).isEqualByComparingTo("100.00");
+		support.assertEntryShape(farmer);
 	}
 
 	// Given a Farmer with balance 100, an Intake of 50 and a Disbursement of 30
@@ -289,6 +292,7 @@ class LedgerConcurrencyIntegrationTest extends AbstractMySqlIntegrationTest {
 
 		assertThat(support.balance(farmer)).isEqualByComparingTo("120.00");
 		assertThat(support.entryCount(farmer)).isEqualTo(2);
+		support.assertEntryShape(farmer);
 	}
 
 	// Given one Farmer and a PLACEHOLDER number of mixed Intakes and decreases (TBD-15: no load target is defined)
@@ -333,6 +337,7 @@ class LedgerConcurrencyIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(audit.consistent()).isTrue();
 		assertThat(audit.replayedBalance()).isEqualByComparingTo(audit.storedBalance()).isEqualByComparingTo(expected);
 		assertThat(support.entryCount(farmer)).isEqualTo(MIXED_EVENTS + 1);
+		support.assertEntryShape(farmer);
 	}
 
 	// Given Intakes committing concurrently for one Farmer
