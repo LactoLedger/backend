@@ -6,14 +6,18 @@ import java.util.Set;
  * Seam for TBD-07 (SRS Appendix G, REQ-FUNC-AUTH.6): which actions only a Collection Center Admin may perform.
  * ADR-0006 D5 lists two: creating a Collection Center and creating a Staff/Admin account. Every other action stays
  * open to Staff and Admin with identical permissions until the project owner decides the rest of TBD-07.
- * Each entry is enforced through {@link RequiresCollectionCenterAdmin}.
+ * VIEW_LEDGER_AUDIT is a later assumption (the Ledger balance-replay audit). Each entry is enforced through {@link RequiresCollectionCenterAdmin}.
  */
 public final class AdminOnlyActions {
 
 	public static final String CREATE_COLLECTION_CENTER = "CREATE_COLLECTION_CENTER";
 	public static final String CREATE_STAFF_ACCOUNT = "CREATE_STAFF_ACCOUNT";
 
-	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT);
+	/** ASSUMPTION under TBD-07: the Ledger balance-replay audit (REQ-FUNC-LEDGER.7) is Admin-only until decided. */
+	public static final String VIEW_LEDGER_AUDIT = "VIEW_LEDGER_AUDIT";
+
+	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
+			VIEW_LEDGER_AUDIT);
 
 	private AdminOnlyActions() {
 	}
