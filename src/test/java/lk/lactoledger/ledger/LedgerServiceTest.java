@@ -27,9 +27,10 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
- * LedgerService with a mocked repository: no database, no Spring (REQ-FUNC-LEDGER.2, .5; ADR-0007 L2 to L5).
+ * LedgerService with a mocked repository: no database, no Spring (REQ-FUNC-LEDGER.2 to .6; ADR-0007 L2 to L5).
  * Fake ids and amounts only.
- * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-WB-LEDGER-01.
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-05,
+ * TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03.
  */
 class LedgerServiceTest {
 
@@ -38,6 +39,7 @@ class LedgerServiceTest {
 	private static final CenterScope SCOPE = new CenterScope("center-1");
 	private static final String FARMER = "farmer-1";
 	private static final String INTAKE = "intake-1";
+	private static final String DISBURSEMENT = "disbursement-1";
 
 	private LedgerRepository repository;
 	private LedgerService service;
@@ -229,6 +231,186 @@ class LedgerServiceTest {
 		when(repository.insertIntakeIncrease(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
 		assertThatThrownBy(() -> service.applyIntakeIncrease(locked("10.00"), INTAKE, BigDecimal.ONE))
 				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.INTAKE_NOT_FOR_FARMER);
+	}
+
+	private void whenDecreaseWritesSucceed() {
+		when(repository.updateBalance(any(), any(), any())).thenReturn(1);
+		when(repository.insertDisbursementDecrease(any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+	}
+
+	private void verifyNoDecreaseWrites() {
+		verify(repository, org.mockito.Mockito.never()).updateBalance(any(), any(), any());
+		verify(repository, org.mockito.Mockito.never()).insertDisbursementDecrease(any(), any(), any(), any(),
+				any(), any(), any());
+	}
+
+	// Given a locked Ledger with balance 500.00
+	// When a decrease of 200 is applied for a Disbursement
+	// Then the checks run before the writes, the balance 300.00 is written once, one entry is appended with the exact
+	//      arguments, and the result holds that entry id and balance
+	@Test
+	void reqFuncLedger3_givenLockedLedger_whenApplyingDecrease_thenCheckedThenBalanceAndEntryWritten() {
+		whenDecreaseWritesSucceed();
+		LockedLedger ledger = locked("500.00");
+
+		LedgerEntryResult result = service.applyDisbursementDecrease(ledger, DISBURSEMENT, new BigDecimal("200"));
+
+		BigDecimal expected = new BigDecimal("300.00");
+		assertThat(result.resultingBalance()).isEqualTo(expected);
+		ArgumentCaptor<String> entryId = ArgumentCaptor.forClass(String.class);
+		org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository);
+		order.verify(repository).lockBalance(SCOPE, FARMER);
+		order.verify(repository).existsEntryForDisbursement(SCOPE, FARMER, DISBURSEMENT);
+		order.verify(repository).updateBalance(SCOPE, FARMER, expected);
+		order.verify(repository).insertDisbursementDecrease(org.mockito.ArgumentMatchers.eq(SCOPE),
+				entryId.capture(), org.mockito.ArgumentMatchers.eq(FARMER),
+				org.mockito.ArgumentMatchers.eq(DISBURSEMENT),
+				org.mockito.ArgumentMatchers.eq(new BigDecimal("200.00")),
+				org.mockito.ArgumentMatchers.eq(expected), org.mockito.ArgumentMatchers.eq(NOW_TRUNCATED));
+		assertThat(result.ledgerEntryId()).isEqualTo(entryId.getValue());
+		verifyNoMoreInteractions(repository);
+	}
+
+	// Given a locked Ledger of 10.00
+	// When a decrease of 10.01 is applied
+	// Then InsufficientLedgerBalanceException, before the duplicate check and any write; the ledger stays usable
+	@Test
+	void reqFuncLedger4_givenAmountOverBalance_whenApplyingDecrease_thenRejectedBeforeAnyWrite() {
+		LockedLedger ledger = locked("10.00");
+
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(ledger, DISBURSEMENT, new BigDecimal("10.01")))
+				.isInstanceOf(InsufficientLedgerBalanceException.class);
+
+		verifyNoDecreaseWrites();
+		verify(repository, org.mockito.Mockito.never()).existsEntryForDisbursement(any(), any(), any());
+		whenDecreaseWritesSucceed();
+		assertThat(service.applyDisbursementDecrease(ledger, DISBURSEMENT, new BigDecimal("10.00"))
+				.resultingBalance()).isEqualTo(new BigDecimal("0.00"));
+	}
+
+	// Given a missing disbursement id, or a zero, negative, over-scale or null amount
+	// When the decrease is applied
+	// Then it is rejected with the fixed message and nothing is read or written
+	@Test
+	void reqFuncLedger3_givenInvalidInput_whenApplyingDecrease_thenRejectedBeforeAnyWrite() {
+		LockedLedger ledger = locked("10.00");
+		for (BigDecimal amount : new BigDecimal[] { null, BigDecimal.ZERO, new BigDecimal("-1"),
+				new BigDecimal("1.001") }) {
+			assertThatThrownBy(() -> service.applyDisbursementDecrease(ledger, DISBURSEMENT, amount))
+					.isInstanceOf(IllegalArgumentException.class)
+					.hasMessage(LedgerArithmetic.INVALID_DECREASE_AMOUNT);
+		}
+		for (String id : new String[] { null, "", "  " }) {
+			assertThatThrownBy(() -> service.applyDisbursementDecrease(ledger, id, BigDecimal.ONE))
+					.isInstanceOf(IllegalArgumentException.class).hasMessage(LedgerService.DISBURSEMENT_ID_REQUIRED);
+		}
+		verifyNoDecreaseWrites();
+		verify(repository, org.mockito.Mockito.never()).existsEntryForDisbursement(any(), any(), any());
+	}
+
+	// Given a Disbursement that already has its decrease entry
+	// When a second decrease is applied for it
+	// Then it fails with the fixed message and nothing is written (INV-05: exactly once)
+	@Test
+	void reqFuncLedger3_givenDisbursementAlreadyApplied_whenApplyingAgain_thenRejectedAndNothingWritten() {
+		when(repository.existsEntryForDisbursement(SCOPE, FARMER, DISBURSEMENT)).thenReturn(true);
+		LockedLedger ledger = locked("10.00");
+
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(ledger, DISBURSEMENT, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.DUPLICATE_DISBURSEMENT);
+		verifyNoDecreaseWrites();
+	}
+
+	// Given a decrease that succeeded
+	// When the same LockedLedger is applied again
+	// Then it is refused as stale, with no second write
+	@Test
+	void reqFuncLedger3_givenLedgerAlreadyApplied_whenApplyingDecreaseAgain_thenRefusedAsStale() {
+		whenDecreaseWritesSucceed();
+		LockedLedger ledger = locked("10.00");
+		service.applyDisbursementDecrease(ledger, DISBURSEMENT, BigDecimal.ONE);
+
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(ledger, "disbursement-2", BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class);
+		verify(repository).updateBalance(any(), any(), any());
+	}
+
+	// Given the repository matches no Farmer row on update, or no matching CONFIRMED Disbursement on insert
+	// When the decrease is applied
+	// Then it fails as an illegal state with the fixed message (the caller's transaction rolls back)
+	@Test
+	void reqFuncLedger3_givenWriteMatchesNothing_whenApplyingDecrease_thenIllegalState() {
+		when(repository.updateBalance(any(), any(), any())).thenReturn(0);
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(locked("10.00"), DISBURSEMENT, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.WRITE_FAILED);
+		verify(repository, org.mockito.Mockito.never()).insertDisbursementDecrease(any(), any(), any(), any(),
+				any(), any(), any());
+
+		when(repository.updateBalance(any(), any(), any())).thenReturn(1);
+		when(repository.insertDisbursementDecrease(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(locked("10.00"), DISBURSEMENT, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
+	}
+
+	// Given no event type, or each supported one
+	// When the guard runs
+	// Then null is an UnsupportedLedgerMutationException with the SRS text, and both real types pass
+	@Test
+	void reqFuncLedger6_givenNoEventType_whenGuarding_thenUnauthorizedMutation() {
+		assertThatThrownBy(() -> LedgerEventType.requireSupported(null))
+				.isInstanceOf(UnsupportedLedgerMutationException.class).hasMessage("Unauthorized ledger mutation event");
+		for (LedgerEventType type : LedgerEventType.values()) {
+			LedgerEventType.requireSupported(type);
+		}
+		assertThat(LedgerEventType.values()).extracting(Enum::name)
+				.containsExactly("INTAKE_INCREASE", "DISBURSEMENT_DECREASE");
+	}
+
+	// Given a Farmer with balance 500.00
+	// When the pre-check runs for 600, 500 and 499.99
+	// Then it is true only for 600, reads without locking, and writes nothing
+	@Test
+	void reqFuncLedger4_givenBalance_whenPreChecking_thenTrueOnlyWhenAmountExceedsBalance() {
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.of(new BigDecimal("500.00")));
+
+		assertThat(service.wouldGoNegative(SCOPE, FARMER, new BigDecimal("600"))).isTrue();
+		assertThat(service.wouldGoNegative(SCOPE, FARMER, new BigDecimal("500.00"))).isFalse();
+		assertThat(service.wouldGoNegative(SCOPE, FARMER, new BigDecimal("499.99"))).isFalse();
+		verify(repository, org.mockito.Mockito.times(3)).readBalance(SCOPE, FARMER);
+		verifyNoMoreInteractions(repository);
+	}
+
+	// Given a missing or other-center Farmer, or an invalid amount
+	// When the pre-check runs
+	// Then ResourceNotFoundException, or IllegalArgumentException before any read
+	@Test
+	void reqFuncLedger4_givenNoFarmerOrBadAmount_whenPreChecking_thenRejected() {
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.empty());
+		assertThatThrownBy(() -> service.wouldGoNegative(SCOPE, FARMER, BigDecimal.ONE))
+				.isInstanceOf(ResourceNotFoundException.class);
+
+		assertThatThrownBy(() -> service.wouldGoNegative(SCOPE, FARMER, BigDecimal.ZERO))
+				.isInstanceOf(IllegalArgumentException.class);
+		verify(repository).readBalance(SCOPE, FARMER);
+	}
+
+	// Given a Farmer scope or an Aggregate scope
+	// When the pre-check or a decrease is attempted
+	// Then the repository's refusal is passed on and nothing is written
+	@Test
+	void reqFuncLedger5_givenNonCenterScope_whenDecreasing_thenAccessDeniedAndNoWrite() {
+		CallerScope scope = new FarmerScope(FARMER);
+		when(repository.readBalance(scope, FARMER)).thenThrow(new AccessDeniedException("no"));
+		assertThatThrownBy(() -> service.wouldGoNegative(scope, FARMER, BigDecimal.ONE))
+				.isInstanceOf(AccessDeniedException.class);
+
+		LockedLedger forged = new LockedLedger(scope, FARMER, new BigDecimal("5.00"));
+		when(repository.existsEntryForDisbursement(scope, FARMER, DISBURSEMENT))
+				.thenThrow(new AccessDeniedException("no"));
+		assertThatThrownBy(() -> service.applyDisbursementDecrease(forged, DISBURSEMENT, BigDecimal.ONE))
+				.isInstanceOf(AccessDeniedException.class);
+		verifyNoDecreaseWrites();
 	}
 
 	// Given a Farmer in scope
