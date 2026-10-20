@@ -12,6 +12,7 @@
  * keeps two concurrent Intakes for the same Farmer from deadlocking. Both steps require the caller's transaction
  * (propagation MANDATORY): the Intake record, the balance and the {@code ledger_entry} commit or roll back together.
  *
- * <p>Only the increase path exists so far; the decrease path is a later slice.
+ * <p>The Disbursement decrease path ({@code applyDisbursementDecrease}) follows the same protocol; the Disbursement
+ * row must already be CONFIRMED in the same transaction. The Reversal increase path is a later slice (Component 6).
  */
 package lk.lactoledger.ledger;
