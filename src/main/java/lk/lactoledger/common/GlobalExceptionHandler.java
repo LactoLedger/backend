@@ -9,6 +9,8 @@ import lk.lactoledger.collectioncenter.DuplicateUsernameException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
+import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
+import lk.lactoledger.ledger.UnsupportedLedgerMutationException;
 import lk.lactoledger.pricing.IntakeValidationException;
 
 import org.slf4j.Logger;
@@ -81,6 +83,18 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(IntakeValidationException.class)
 	ResponseEntity<ApiResponse<Void>> invalidIntake() {
 		return respond(HttpStatus.BAD_REQUEST, IntakeValidationException.MESSAGE);
+	}
+
+	/** SRS Disbursement error table: the fixed text for a Disbursement larger than the Ledger balance. */
+	@ExceptionHandler(InsufficientLedgerBalanceException.class)
+	ResponseEntity<ApiResponse<Void>> insufficientLedgerBalance() {
+		return respond(HttpStatus.CONFLICT, InsufficientLedgerBalanceException.MESSAGE);
+	}
+
+	/** REQ-FUNC-LEDGER.6: SRS gives the body but not the status; 403 is an ASSUMPTION (confirm with the SRS owner). */
+	@ExceptionHandler(UnsupportedLedgerMutationException.class)
+	ResponseEntity<ApiResponse<Void>> unauthorizedLedgerMutation() {
+		return respond(HttpStatus.FORBIDDEN, UnsupportedLedgerMutationException.MESSAGE);
 	}
 
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
