@@ -21,16 +21,20 @@ import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.CallerScope.FarmerScope;
 import lk.lactoledger.common.ResourceNotFoundException;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
  * LedgerService with a mocked repository: no database, no Spring (REQ-FUNC-LEDGER.2 to .6; ADR-0007 L2 to L5).
  * Fake ids and amounts only.
  * Traceability (SRS Appendix F): TC-BB-LEDGER-02, TC-BB-LEDGER-03, TC-BB-LEDGER-04, TC-BB-LEDGER-05,
- * TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03.
+ * TC-BB-LEDGER-06, TC-WB-LEDGER-01, TC-WB-LEDGER-02, TC-WB-LEDGER-03.
  */
 class LedgerServiceTest {
 
@@ -411,6 +415,107 @@ class LedgerServiceTest {
 		assertThatThrownBy(() -> service.applyDisbursementDecrease(forged, DISBURSEMENT, BigDecimal.ONE))
 				.isInstanceOf(AccessDeniedException.class);
 		verifyNoDecreaseWrites();
+	}
+
+	private ListAppender<ILoggingEvent> captureLog() {
+		ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(LedgerService.class)).addAppender(appender);
+		return appender;
+	}
+
+	private void releaseLog(ListAppender<ILoggingEvent> appender) {
+		((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(LedgerService.class)).detachAppender(appender);
+	}
+
+	// Given a Farmer with no entries and a stored balance of 0.00
+	// When the history is replayed
+	// Then 0.00 / 0.00 / consistent, nothing is logged, and only one read is made
+	@Test
+	void reqFuncLedger7_givenEmptyHistory_whenReplaying_thenZeroConsistentAndNoWarning() {
+		ListAppender<ILoggingEvent> log = captureLog();
+		try {
+			when(repository.readBalances(SCOPE, FARMER))
+					.thenReturn(Optional.of(new LedgerBalances(new BigDecimal("0.00"), new BigDecimal("0.00"))));
+
+			LedgerAudit audit = service.replayBalance(SCOPE, FARMER);
+
+			assertThat(audit.replayedBalance()).isEqualTo(new BigDecimal("0.00"));
+			assertThat(audit.storedBalance()).isEqualTo(new BigDecimal("0.00"));
+			assertThat(audit.consistent()).isTrue();
+			assertThat(audit.toString()).isEqualTo("LedgerAudit");
+			assertThat(log.list).isEmpty();
+			verify(repository).readBalances(SCOPE, FARMER);
+			verifyNoMoreInteractions(repository);
+		}
+		finally {
+			releaseLog(log);
+		}
+	}
+
+	// Given a stored balance that differs from the replayed sum
+	// When the history is replayed
+	// Then the result is consistent = false (not an error) and exactly one fixed WARN is logged, with no argument, no
+	//      digit-formatted balance and no id (ADR-0007 I8)
+	@Test
+	void reqFuncLedger7_givenDivergence_whenReplaying_thenInconsistentAndExactlyOneFixedWarning() {
+		ListAppender<ILoggingEvent> log = captureLog();
+		try {
+			when(repository.readBalances(SCOPE, FARMER))
+					.thenReturn(Optional.of(new LedgerBalances(new BigDecimal("120.50"), new BigDecimal("999.99"))));
+
+			LedgerAudit audit = service.replayBalance(SCOPE, FARMER);
+
+			assertThat(audit.consistent()).isFalse();
+			assertThat(audit.replayedBalance()).isEqualTo(new BigDecimal("120.50"));
+			assertThat(audit.storedBalance()).isEqualTo(new BigDecimal("999.99"));
+			assertThat(log.list).hasSize(1);
+			ILoggingEvent event = log.list.get(0);
+			assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+			assertThat(event.getFormattedMessage()).isEqualTo(LedgerService.AUDIT_DIVERGENCE)
+					.doesNotContainPattern("\\d").doesNotContain(FARMER, "center-1");
+			assertThat(event.getArgumentArray()).isNull();
+			assertThat(event.getThrowableProxy()).isNull();
+		}
+		finally {
+			releaseLog(log);
+		}
+	}
+
+	// Given a replayed sum equal to the stored balance but written at another scale
+	// When the history is replayed
+	// Then it is consistent and both values come back at scale 2
+	@Test
+	void reqFuncLedger7_givenEqualValuesAtOtherScale_whenReplaying_thenConsistentAtScaleTwo() {
+		when(repository.readBalances(SCOPE, FARMER))
+				.thenReturn(Optional.of(new LedgerBalances(new BigDecimal("5"), new BigDecimal("5.00"))));
+
+		LedgerAudit audit = service.replayBalance(SCOPE, FARMER);
+
+		assertThat(audit.consistent()).isTrue();
+		assertThat(audit.replayedBalance().scale()).isEqualTo(2);
+	}
+
+	// Given a missing or other-center Farmer, or a non-center scope
+	// When the history is replayed
+	// Then ResourceNotFoundException, or the repository's AccessDeniedException, and nothing is logged
+	@Test
+	void reqFuncLedger7_givenNoFarmerOrWrongScope_whenReplaying_thenRejected() {
+		ListAppender<ILoggingEvent> log = captureLog();
+		try {
+			when(repository.readBalances(SCOPE, FARMER)).thenReturn(Optional.empty());
+			assertThatThrownBy(() -> service.replayBalance(SCOPE, FARMER)).isInstanceOf(ResourceNotFoundException.class);
+
+			CallerScope[] refused = { new FarmerScope(FARMER), new AggregateScope() };
+			for (CallerScope scope : refused) {
+				when(repository.readBalances(scope, FARMER)).thenThrow(new AccessDeniedException("no"));
+				assertThatThrownBy(() -> service.replayBalance(scope, FARMER)).isInstanceOf(AccessDeniedException.class);
+			}
+			assertThat(log.list).isEmpty();
+		}
+		finally {
+			releaseLog(log);
+		}
 	}
 
 	// Given a Farmer in scope
