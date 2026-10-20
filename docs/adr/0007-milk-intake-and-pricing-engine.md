@@ -143,3 +143,13 @@ warning at the top of this ADR and "Open and deferred".
 - **REQ-FUNC-LEDGER.3, .4, .6** (decrease path, overdraw rejection, unauthorized-mutation error) and the Ledger read side.
 - **SMS consumer** (Epic 7): the AFTER_COMMIT async listener, `sms_receipt` rows, retry (TBD-09, TBD-15).
 - **TBD-01:** LR versus CLR (P5). **TBD-02, TBD-04:** the base rate and tier values.
+
+## Addendum (ADR-0008): decrease path and one log line
+
+- The decrease path, the creation-time pre-check and the balance-replay audit are decided in
+  [ADR-0008](0008-ledger-decrease-and-audit.md). The Ledger increase decisions above (L1 to L8) are unchanged.
+- **I8 is amended for ONE line** (ADR-0008 D8): the audit logs a fixed `WARN` when the replayed and stored balances
+  differ. It holds no Farmer id, amount or balance. Every other line of I8, "No Farmer id, mobile number, measurement,
+  amount or balance in any log line", still applies.
+- The "Open and deferred" item "REQ-FUNC-LEDGER.3, .4, .6 (decrease path, overdraw rejection, unauthorized-mutation
+  error)" is now built on the Ledger side; the Disbursement flow that calls it is Component 6.
