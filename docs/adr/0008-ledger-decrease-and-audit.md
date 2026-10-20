@@ -102,3 +102,26 @@ guards run in the normal `./mvnw test`, which is what a future job will run.
 - **Disbursement architecture rule** (vacuous) and the **missing CI pipeline** (D9).
 - **Unique index** on `ledger_entry.source_disbursement_id` as a database backstop for INV-05 (like the one proposed for
   `source_intake_id` in ADR-0007); it needs a migration and an Appendix B.5 edit.
+
+## Addendum: D10 and D11 (balance read endpoint, append-only guard)
+
+**D10. Balance read endpoint.** `GET /api/v1/farmers/:id/ledger` returns the Farmer's current Ledger balance.
+- *Why:* REQ-FUNC-LEDGER.1 says the Ledger record can be inspected, and the frontend Stage 5 contract needs
+  `{ farmerId, balance }` for display. `GET /api/v1/farmers/:id` keeps excluding the balance (ADR-0006 addendum 4), so a
+  separate endpoint in the ledger package is the one place the balance is exposed besides the audit.
+- *Who:* Collection Center Staff and Admin alike, for a Farmer of the caller's own Collection Center. This is an
+  ASSUMPTION under TBD-07 (identical until decided); there is no `AdminOnlyActions` entry. TBD-07 stays open.
+- *Shape:* exactly two fields, `farmerId` and `balance` (a JSON number at scale 2, like the other money values). No
+  history and no timestamps, for data minimization.
+- *Lock:* none. It is a plain read through the scoped `readBalance`; an unknown Farmer and one of another center give the
+  same `404 Resource not found`.
+
+**D11. Append-only guard.** `LedgerAppendOnlyGuardTest` scans every main Java source and every Flyway migration (comments
+stripped, string concatenations joined) and fails on `UPDATE`, `DELETE FROM`, `TRUNCATE`, `REPLACE INTO` or `DROP TABLE`
+on `ledger_entry` (REQ-FUNC-LEDGER.7). Test helpers are excluded on purpose, because they delete rows to clean up the
+shared container. `LedgerTestSupport.assertEntryShape` also checks the B.5 application-layer shape rules (source ids and
+the sign of the amount match the event type, no negative resulting balance) on every entry of the concurrency and
+decrease tests. **Not built, and open:** a database-level backstop, such as unique indexes on the source ids or
+`REVOKE UPDATE, DELETE` on `ledger_entry` for the application user. The guard is a text scan and does not stop a
+database operator or a future code path that builds SQL dynamically.
+
