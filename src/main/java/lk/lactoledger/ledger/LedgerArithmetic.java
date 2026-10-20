@@ -112,7 +112,8 @@ final class LedgerArithmetic {
 		}
 	}
 
-	private static BigDecimal normaliseBalance(BigDecimal balance) {
+	/** The stored balance at scale 2, or IllegalStateException when it is not a valid Ledger balance. */
+	static BigDecimal normaliseBalance(BigDecimal balance) {
 		if (balance == null || balance.signum() < 0 || !fitsColumn(balance)) {
 			throw new IllegalStateException(INVALID_BALANCE);
 		}
