@@ -10,6 +10,8 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.ResourceNotFoundException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +31,11 @@ public class LedgerService {
 	static final String DUPLICATE_DISBURSEMENT = "A ledger entry already exists for this disbursement";
 	static final String DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER = "Disbursement is not a confirmed disbursement of this farmer for this amount";
 	static final String DISBURSEMENT_ID_REQUIRED = "Disbursement id is required";
+	/** Fixed text: ADR-0007 I8 allows no id, amount or balance in a log line. */
+	static final String AUDIT_DIVERGENCE = "Ledger audit found a stored balance that differs from the replayed history";
 	static final String WRITE_FAILED = "Ledger balance update did not match the locked farmer";
+
+	private static final Logger log = LoggerFactory.getLogger(LedgerService.class);
 
 	private final LedgerRepository repository;
 	private final Clock clock;
@@ -150,5 +156,25 @@ public class LedgerService {
 		BigDecimal validAmount = LedgerArithmetic.normaliseDecreaseAmount(amount);
 		BigDecimal balance = repository.readBalance(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
 		return LedgerArithmetic.wouldGoNegative(balance, validAmount);
+	}
+
+	/**
+	 * Replays the Farmer's Ledger history from zero (the sum of every entry amount, REQ-FUNC-LEDGER.7) and compares it
+	 * with the stored balance. Read-only and lock-free. A mismatch is a result (consistent = false), not an error; it
+	 * is logged once as a fixed warning.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical here; the audit endpoint adds the Admin-only assumption on its own method.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public LedgerAudit replayBalance(CallerScope scope, String farmerId) {
+		LedgerBalances balances = repository.readBalances(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+		boolean consistent = LedgerArithmetic.balancesMatch(balances.replayed(), balances.stored());
+		if (!consistent) {
+			log.warn(AUDIT_DIVERGENCE);
+		}
+		return new LedgerAudit(LedgerArithmetic.atScaleTwo(balances.replayed()),
+				LedgerArithmetic.atScaleTwo(balances.stored()), consistent);
 	}
 }
