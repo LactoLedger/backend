@@ -14,7 +14,8 @@ import net.jqwik.api.Provide;
 
 /**
  * Property tests (jqwik) for the Ledger arithmetic over the whole DECIMAL(15,2) domain, 0.00 and the maximum
- * included. They assert relations, not a copy of the implementation (REQ-FUNC-LEDGER.2, .7; Invariant 4 shape).
+ * included. They assert relations, not a copy of the implementation (REQ-FUNC-LEDGER.1, .2, .7; Invariant 4 shape).
+ * Traceability (SRS Appendix F): TC-BB-LEDGER-01, TC-BB-LEDGER-02.
  */
 class LedgerArithmeticPropertyTest {
 
@@ -108,6 +109,18 @@ class LedgerArithmeticPropertyTest {
 		BigDecimal overScale = base.add(BigDecimal.valueOf(digit, 3));
 		assertThatThrownBy(() -> LedgerArithmetic.increase(cents(0), overScale))
 				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	// Given any valid stored balance, however its scale is written
+	// When it is normalised for the balance read
+	// Then the value is numerically unchanged and the scale is 2
+	@Property(tries = 300)
+	void reqFuncLedger1_givenAnyStoredBalance_whenNormalising_thenSameValueScaleTwo(
+			@ForAll("money") BigDecimal balance,
+			@ForAll @net.jqwik.api.constraints.IntRange(min = 0, max = 4) int extraZeros) {
+		BigDecimal normalised = LedgerArithmetic.normaliseBalance(balance.setScale(2 + extraZeros));
+		assertThat(normalised).isEqualByComparingTo(balance);
+		assertThat(normalised.scale()).isEqualTo(2);
 	}
 
 	// Given any amount, however it is written (extra trailing zeros)
