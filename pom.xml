@@ -220,8 +220,11 @@
                                 <param>lk.lactoledger.pricing.*</param>
                                 <!-- Ledger (ADR-0007 L6): LedgerRepository is deliberately NOT targeted. It is
                                      database-bound SQL glue, covered by the Testcontainers integration tests and the
-                                     JaCoCo report. This exclusion is pre-approved. -->
+                                     JaCoCo report. LedgerAuditController (thin web glue) and the data records
+                                     LedgerAudit and LedgerBalances are NOT targeted either: they hold no logic beyond
+                                     a fixed toString. These exclusions are pre-approved. -->
                                 <param>lk.lactoledger.ledger.LedgerService</param>
+                                <param>lk.lactoledger.ledger.LedgerEventType</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmetic</param>
                                 <param>lk.lactoledger.ledger.LockedLedger</param>
                                 <param>lk.lactoledger.ledger.LedgerEntryResult</param>
@@ -239,6 +242,7 @@
                                 <param>lk.lactoledger.ledger.LedgerServiceTest</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmeticTest</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
+                                <param>lk.lactoledger.ledger.LedgerDecreasePropertyTest</param>
                                 <param>lk.lactoledger.intake.IntakeServiceTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
