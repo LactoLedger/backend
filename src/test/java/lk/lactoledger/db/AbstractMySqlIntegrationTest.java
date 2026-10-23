@@ -2,9 +2,15 @@ package lk.lactoledger.db;
 
 import javax.sql.DataSource;
 
+import lk.lactoledger.notification.FakeSmsGatewayConfig;
+import lk.lactoledger.notification.FakeSmsGatewayConfig.FakeSmsGatewayClient;
+
+import org.junit.jupiter.api.BeforeEach;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.mysql.MySQLContainer;
 
@@ -17,6 +23,7 @@ import org.testcontainers.mysql.MySQLContainer;
  * The container is a JVM-wide singleton (started once, stopped by Testcontainers' Ryuk on exit) because
  * Spring caches the context across test classes and a per-class container would leave it pointing at a stopped one.
  */
+@Import(FakeSmsGatewayConfig.class)
 @SpringBootTest(properties = {
 		"DB_URL=jdbc:mysql://placeholder.invalid:3306/placeholder",
 		"DB_USERNAME=placeholder",
@@ -59,4 +66,13 @@ public abstract class AbstractMySqlIntegrationTest {
 
 	@Autowired
 	protected JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	protected FakeSmsGatewayClient fakeSmsGateway;
+
+	/** Real HTTP must never leave the test JVM: every context uses the fake gateway, reset for each test. */
+	@BeforeEach
+	void resetFakeSmsGateway() {
+		fakeSmsGateway.reset();
+	}
 }
