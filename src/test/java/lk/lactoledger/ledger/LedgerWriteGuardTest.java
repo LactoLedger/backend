@@ -25,7 +25,8 @@ class LedgerWriteGuardTest {
 	/** Lines of code (not comment lines) that mention ledger_balance or ledger_entry, in any case. */
 	static List<String> offendingLines(List<String> lines) {
 		return lines.stream().filter(l -> !isComment(l.trim())).filter(l -> {
-			String lower = l.toLowerCase();
+			// sms_receipt.accumulated_ledger_balance (SRS B.7) is a copy on another table, not the Ledger's column.
+			String lower = l.toLowerCase().replace("accumulated_ledger_balance", "");
 			return lower.contains("ledger_balance") || lower.contains("ledger_entry");
 		}).toList();
 	}
@@ -43,7 +44,7 @@ class LedgerWriteGuardTest {
 				"+ \"INSERT INTO LEDGER_ENTRY (ledger_entry_id) VALUES (:id)\"",
 				"\"SELECT 1 FROM Ledger_Entry\"", " * Nothing here writes ledger_balance or ledger_entry.",
 				"// ledger_entry stays with the Ledger module", "/* ledger_balance */",
-				"SELECT farmer_id FROM farmer");
+				"SELECT farmer_id FROM farmer", "INSERT INTO sms_receipt (accumulated_ledger_balance) VALUES (:b)");
 		assertThat(offendingLines(sample)).containsExactly(sample.get(0), sample.get(1), sample.get(2));
 	}
 
