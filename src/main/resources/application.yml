@@ -45,10 +45,10 @@ lactoledger:
     # No default: a missing sender id must stop startup, like the other secrets.
     sender-id: ${NOTIFY_LK_SENDER_ID}
     base-url: https://app.notify.lk/api/v1/send
-    # ASSUMPTION A3: not specified by the SRS. Worst case 2s + 4s = 6s exceeds the 5s target of Constraint 7
-    # (REQ-NF-PERF-1.1) for a single attempt; tune after measuring the live gateway.
-    connect-timeout-millis: 2000
-    read-timeout-millis: 4000
+    # ASSUMPTION A3 (revised): not specified by the SRS. Worst case 1.5s + 3s = 4.5s stays under the 5s target of
+    # Constraint 7 (REQ-NF-PERF-1.1) for a single attempt; tune after measuring the live gateway.
+    connect-timeout-millis: 1500
+    read-timeout-millis: 3000
   pricing:
     # Rule 3 (REQ-FUNC-PRICE.4). Illustrative placeholders, not DAPH data (TBD-02, TBD-04). No defaults: a missing
     # variable must stop startup. Tier 0 of each axis is the baseline tier with minimum 0 (D2, TBD-02 assumption).
