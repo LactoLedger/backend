@@ -26,6 +26,7 @@ import org.testcontainers.mysql.MySQLContainer;
 		"BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
 		"NOTIFY_LK_USER_ID=test-user",
 		"NOTIFY_LK_API_KEY=test-api-key",
+		"NOTIFY_LK_SENDER_ID=test-sender",
 		"PRICING_BASE_RATE_PER_LITER=90.00",
 		"PRICING_FAT_TIER_0_MIN=0.0",
 		"PRICING_FAT_TIER_0_MULTIPLIER=0.90",
