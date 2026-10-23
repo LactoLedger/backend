@@ -34,7 +34,7 @@ class NotifyLkSmsGatewayClientTest {
 	void setUp() {
 		RestClient.Builder builder = RestClient.builder();
 		server = MockRestServiceServer.bindTo(builder).build();
-		NotifyProperties properties = new NotifyProperties("u-1", "k-1", "s-1", URL, 2000, 4000);
+		NotifyProperties properties = new NotifyProperties("u-1", "k-1", "s-1", URL, 1500, 3000);
 		client = new NotifyLkSmsGatewayClient(builder.build(), properties);
 	}
 
