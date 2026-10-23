@@ -9,8 +9,10 @@ import java.util.UUID;
 import lk.lactoledger.auth.AuthenticatedPrincipal;
 import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
+import lk.lactoledger.notification.SmsTestSupport;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -22,9 +24,16 @@ final class IntakeTestSupport {
 	private final JdbcTemplate jdbc;
 	private final List<String> centers = new ArrayList<>();
 	private final List<String> farmers = new ArrayList<>();
+	private final ThreadPoolTaskExecutor notificationExecutor;
 
 	IntakeTestSupport(JdbcTemplate jdbc) {
+		this(jdbc, null);
+	}
+
+	/** With the notification executor, cleanup first waits for pending SMS Receipt tasks. */
+	IntakeTestSupport(JdbcTemplate jdbc, ThreadPoolTaskExecutor notificationExecutor) {
 		this.jdbc = jdbc;
+		this.notificationExecutor = notificationExecutor;
 	}
 
 	static JwtAuthentication staffOf(String centerId) {
@@ -86,8 +95,12 @@ final class IntakeTestSupport {
 	}
 
 	void cleanUp() {
+		if (notificationExecutor != null) {
+			SmsTestSupport.awaitExecutorIdle(notificationExecutor);
+		}
 		for (String farmer : farmers) {
 			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
+			SmsTestSupport.deleteReceiptsOfFarmer(jdbc, farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
 		}
