@@ -32,11 +32,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -121,13 +123,16 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 	private IntakeRepository repository;
 	@Autowired
 	private RecordingListener recorder;
+	@Autowired
+	@Qualifier("notificationExecutor")
+	private ThreadPoolTaskExecutor notificationExecutor;
 
 	private IntakeTestSupport support;
 	private String center;
 
 	@BeforeEach
 	void setUp() {
-		support = new IntakeTestSupport(jdbcTemplate);
+		support = new IntakeTestSupport(jdbcTemplate, notificationExecutor);
 		center = support.center();
 		recorder.delivered.clear();
 		BlockingAsyncListener.ARMED.set(false);
