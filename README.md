@@ -1,6 +1,8 @@
 # LactoLedger (backend)
 
-LactoLedger is a ledger and payment-tracking platform for dairy collection centres and their farmers. This repository holds the Spring Boot backend, organised as modules under `lk.lactoledger` (auth, farmer, collectioncenter, intake, pricing, ledger, disbursement, notification, portal, inquiry, pdpa, common).
+LactoLedger is a ledger and payment-tracking platform for dairy collection centres and their farmers. This repository
+holds the Spring Boot backend, organised as modules under `lk.lactoledger` (auth, farmer, collectioncenter, intake,
+pricing, ledger, disbursement, notification, portal, inquiry, pdpa, common).
 
 Final-year academic project, ESOFT Metro Campus / London Metropolitan University.
 
@@ -11,7 +13,12 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 ## Run locally
 
-The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`. `JWT_SECRET` must be at least 32 bytes or startup fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real secrets.
+The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment
+variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`,
+`NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`. `JWT_SECRET` must be at least 32 bytes or startup
+fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or
+startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real
+secrets.
 
 ```sh
 CORS_ORIGIN=http://localhost:5173 JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long \
@@ -52,7 +59,8 @@ Wait until the `mysql` service shows `healthy`.
 
 ### 4. Datasource variables
 
-The backend needs `DB_URL` (`jdbc:mysql://localhost:3306/lactoledger`), `DB_USERNAME` and `DB_PASSWORD`. Spring Boot does **not** read `.env` automatically: set them in your shell or in the IntelliJ run configuration.
+The backend needs `DB_URL` (`jdbc:mysql://localhost:3306/lactoledger`), `DB_USERNAME` and `DB_PASSWORD`. Spring Boot
+does **not** read `.env` automatically: set them in your shell or in the IntelliJ run configuration.
 
 Windows CMD:
 
@@ -100,33 +108,42 @@ docker compose down        # remove container, keep data volume
 
 > **WARNING, destructive:** `docker compose down -v` deletes the MySQL data volume and **all data in it**.
 
-MySQL reads `MYSQL_ROOT_PASSWORD`, `MYSQL_USER` and `MYSQL_PASSWORD` only on the first boot of an empty volume. If you change them in `.env` afterwards, the old passwords stay in force until you recreate the volume with `docker compose down -v` followed by `docker compose up -d`.
+MySQL reads `MYSQL_ROOT_PASSWORD`, `MYSQL_USER` and `MYSQL_PASSWORD` only on the first boot of an empty volume. If you
+change them in `.env` afterwards, the old passwords stay in force until you recreate the volume with
+`docker compose down -v` followed by `docker compose up -d`.
 
 ### 8. Troubleshooting
 
-| Problem | Cause and fix |
-|---|---|
-| Port 3306 already in use | Another MySQL is running locally. Stop it, or change the published port in `docker-compose.yml` and in `DB_URL`. |
+| Problem                                           | Cause and fix                                                                                                                                           |
+|---------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Port 3306 already in use                          | Another MySQL is running locally. Stop it, or change the published port in `docker-compose.yml` and in `DB_URL`.                                        |
 | `Access denied for user` after changing passwords | MySQL kept the old passwords from first boot. Make `DB_USERNAME`/`DB_PASSWORD` match, or recreate the volume (`docker compose down -v`, destroys data). |
-| `variable is not set` warning from compose | `.env` is missing or lacks a key. Re-copy from `.env.example` and fill every key. |
+| `variable is not set` warning from compose        | `.env` is missing or lacks a key. Re-copy from `.env.example` and fill every key.                                                                       |
 
 ## Database migrations and schema tests
 
-Flyway runs automatically at application start and applies the SQL files in `src/main/resources/db/migration`. `V1`–`V7` create the nine original Appendix B tables; `V8` adds `collection_center_staff.username` and `V9` creates `aggregator_management_official` (ten tables in total, see [ADR-0002](docs/adr/0002-auth-decisions.md)). Applied migrations are never edited; fix a mistake with a new migration. Each file ends with a commented manual rollback note that Flyway never executes.
+Flyway runs automatically at application start and applies the SQL files in `src/main/resources/db/migration`. `V1`–`V7`
+create the nine original Appendix B tables; `V8` adds `collection_center_staff.username` and `V9` creates
+`aggregator_management_official` (ten tables in total, see [ADR-0002](docs/adr/0002-auth-decisions.md)). Applied
+migrations are never edited; fix a mistake with a new migration. Each file ends with a commented manual rollback note
+that Flyway never executes.
 
-The database tests use Testcontainers (MySQL 8.4). They need Docker Desktop running and need no environment variables. Run them with `.\mvnw.cmd clean verify` (Windows) or `./mvnw clean verify`.
+The database tests use Testcontainers (MySQL 8.4). They need Docker Desktop running and need no environment variables.
+Run them with `.\mvnw.cmd clean verify` (Windows) or `./mvnw clean verify`.
 
 See [`docs/adr/0001-migration-tool.md`](docs/adr/0001-migration-tool.md) for the decision record.
 
 ## Login routes
 
-All three are public `POST` routes under `/api/v1/auth` (see [ADR-0004](docs/adr/0004-login-endpoints.md)). Every other route needs `Authorization: Bearer <token>`. Environment: `JWT_SECRET` (at least 32 bytes, startup fails otherwise), `JWT_EXPIRY_MINUTES` (default 60, a placeholder pending TBD-06) and `BCRYPT_STRENGTH` (default 12).
+All three are public `POST` routes under `/api/v1/auth` (see [ADR-0004](docs/adr/0004-login-endpoints.md)). Every other
+route needs `Authorization: Bearer <token>`. Environment: `JWT_SECRET` (at least 32 bytes, startup fails otherwise),
+`JWT_EXPIRY_MINUTES` (default 60, a placeholder pending TBD-06) and `BCRYPT_STRENGTH` (default 12).
 
-| Route | Body | Who |
-| --- | --- | --- |
-| `POST /api/v1/auth/staff/login` | `{ "username": "...", "password": "..." }` | Collection Center Staff / Admin |
-| `POST /api/v1/auth/portal/login` | `{ "mobileNumber": "...", "password": "..." }` | Farmer with a smartphone and portal credentials |
-| `POST /api/v1/auth/aggregator/login` | `{ "username": "...", "password": "..." }` | Aggregator Management |
+| Route                                | Body                                           | Who                                             |
+|--------------------------------------|------------------------------------------------|-------------------------------------------------|
+| `POST /api/v1/auth/staff/login`      | `{ "username": "...", "password": "..." }`     | Collection Center Staff / Admin                 |
+| `POST /api/v1/auth/portal/login`     | `{ "mobileNumber": "...", "password": "..." }` | Farmer with a smartphone and portal credentials |
+| `POST /api/v1/auth/aggregator/login` | `{ "username": "...", "password": "..." }`     | Aggregator Management                           |
 
 Success (HTTP 200, the standard envelope; the values are placeholders):
 
@@ -144,42 +161,57 @@ Success (HTTP 200, the standard envelope; the values are placeholders):
 }
 ```
 
-Failure (HTTP 401), the same message for every cause (unknown identity, wrong password, Farmer without a smartphone or without portal credentials):
+Failure (HTTP 401), the same message for every cause (unknown identity, wrong password, Farmer without a smartphone or
+without portal credentials):
 
 ```json
-{ "success": false, "data": null, "error": "Invalid username or password", "meta": null }
+{
+  "success": false,
+  "data": null,
+  "error": "Invalid username or password",
+  "meta": null
+}
 ```
 
-The portal route answers `"Invalid mobile number or password"`. Invalid input gives HTTP 400 `"Invalid request"`. A missing, expired or tampered token on any other route gives HTTP 401 `"Invalid or expired authentication token"`; a valid token with the wrong role gives HTTP 403 `"Insufficient privileges for this action"`. New endpoints are denied to everyone except logged-in callers, and the build fails unless each carries an authorization annotation.
+The portal route answers `"Invalid mobile number or password"`. Invalid input gives HTTP 400 `"Invalid request"`. A
+missing, expired or tampered token on any other route gives HTTP 401 `"Invalid or expired authentication token"`; a
+valid token with the wrong role gives HTTP 403 `"Insufficient privileges for this action"`. New endpoints are denied to
+everyone except logged-in callers, and the build fails unless each carries an authorization annotation.
 
 ## Authorization model
 
 Every token carries a role, and every role maps to a data scope (see [ADR-0005](docs/adr/0005-data-layer-rbac.md)):
 
-| Role | Scope | Sees |
-| --- | --- | --- |
-| Collection Center Staff / Admin | `CenterScope` | only rows of their own Collection Center (Staff and Admin are identical until TBD-07 is decided) |
-| Farmer | `FarmerScope` | only their own rows |
-| Aggregator Management | `AggregateScope` | aggregate, cross-center figures only; never individual records; never a write route |
+| Role                            | Scope            | Sees                                                                                             |
+|---------------------------------|------------------|--------------------------------------------------------------------------------------------------|
+| Collection Center Staff / Admin | `CenterScope`    | only rows of their own Collection Center (Staff and Admin are identical until TBD-07 is decided) |
+| Farmer                          | `FarmerScope`    | only their own rows                                                                              |
+| Aggregator Management           | `AggregateScope` | aggregate, cross-center figures only; never individual records; never a write route              |
 
-- The scope is applied in the repository SQL, not only in controllers: a repository method that takes no scope, or a service method with no role annotation, fails the build.
-- A record that exists but belongs to another center or Farmer gets the same `404 "Resource not found"` as a record that does not exist, so the API does not reveal what exists elsewhere. A wrong role gets `403`.
+- The scope is applied in the repository SQL, not only in controllers: a repository method that takes no scope, or a
+  service method with no role annotation, fails the build.
+- A record that exists but belongs to another center or Farmer gets the same `404 "Resource not found"` as a record that
+  does not exist, so the API does not reveal what exists elsewhere. A wrong role gets `403`.
 - Aggregator Management is read-only: no `POST`, `PUT`, `PATCH` or `DELETE` route may be reserved for it.
 
 ## First Collection Center and Admin
 
-No public route creates the first Admin (TBD-18 assumption, [ADR-0006](docs/adr/0006-farmer-collection-center-management.md) D2 and addendum 3). At startup, `FirstAdminBootstrap` creates one Collection Center and its first Admin from four variables, and does nothing when all four are empty:
+No public route creates the first Admin (TBD-18
+assumption, [ADR-0006](docs/adr/0006-farmer-collection-center-management.md) D2 and addendum 3). At startup,
+`FirstAdminBootstrap` creates one Collection Center and its first Admin from four variables, and does nothing when all
+four are empty:
 
-| Variable | Meaning |
-| --- | --- |
-| `BOOTSTRAP_CENTER_NAME` | Collection Center name (at most 150 characters) |
-| `BOOTSTRAP_CENTER_REGION` | Region (at most 100 characters) |
-| `BOOTSTRAP_ADMIN_USERNAME` | Admin login name (1 to 50 characters, no whitespace) |
+| Variable                        | Meaning                                                      |
+|---------------------------------|--------------------------------------------------------------|
+| `BOOTSTRAP_CENTER_NAME`         | Collection Center name (at most 150 characters)              |
+| `BOOTSTRAP_CENTER_REGION`       | Region (at most 100 characters)                              |
+| `BOOTSTRAP_ADMIN_USERNAME`      | Admin login name (1 to 50 characters, no whitespace)         |
 | `BOOTSTRAP_ADMIN_PASSWORD_HASH` | BCrypt hash of the Admin password, never the password itself |
 
 Partly set or invalid values stop startup with a message that names the variables (never their values).
 
-**Produce the hash without storing the password.** The helper asks for the password on a hidden prompt and prints only the hash. First write the classpath once:
+**Produce the hash without storing the password.** The helper asks for the password on a hidden prompt and prints only
+the hash. First write the classpath once:
 
 ```sh
 ./mvnw -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
@@ -199,71 +231,114 @@ java -cp (Get-Content target\cp.txt) scripts\HashBootstrapPassword.java
 
 The output starts with `$2a$12$`. Never put a real password in a file, a command line or the shell history.
 
-**Quote the hash.** It contains `$` characters. In bash and zsh use single quotes (`export BOOTSTRAP_ADMIN_PASSWORD_HASH='$2a$12$...'`, otherwise `$2a` is expanded to nothing); in PowerShell use single quotes too; in `cmd` plain `set BOOTSTRAP_ADMIN_PASSWORD_HASH=$2a$12$...` is fine. `docker-compose.yml` only starts MySQL and does not pass these variables to the backend, so Compose interpolation does not apply; if you ever add them to a Compose file or a `.env` that Compose reads, write each `$` as `$$`.
+**Quote the hash.** It contains `$` characters. In bash and zsh use single quotes
+(`export BOOTSTRAP_ADMIN_PASSWORD_HASH='$2a$12$...'`, otherwise `$2a` is expanded to nothing); in PowerShell use single
+quotes too; in `cmd` plain `set BOOTSTRAP_ADMIN_PASSWORD_HASH=$2a$12$...` is fine. `docker-compose.yml` only starts
+MySQL and does not pass these variables to the backend, so Compose interpolation does not apply; if you ever add them to
+a Compose file or a `.env` that Compose reads, write each `$` as `$$`.
 
-**Re-runs.** The runner is idempotent: an existing center with the same name and region is reused, and an existing admin username changes nothing (a warning is logged). The variables can stay set, or be removed after the first start. A second Collection Center needs a second run with different variables. There is no password change or reset for Staff/Admin yet (TBD-23).
+**Re-runs.** The runner is idempotent: an existing center with the same name and region is reused, and an existing admin
+username changes nothing (a warning is logged). The variables can stay set, or be removed after the first start. A
+second Collection Center needs a second run with different variables. There is no password change or reset for
+Staff/Admin yet (TBD-23).
 
 ## Component 2 endpoints
 
 Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route needs `Authorization: Bearer <token>`.
 
-| Method | Path | Who may call it |
-| --- | --- | --- |
-| `POST` | `/api/v1/farmers` | Collection Center Staff or Admin |
-| `POST` | `/api/v1/farmers/{farmerId}/consent` | Collection Center Staff or Admin |
-| `PUT` | `/api/v1/farmers/{farmerId}/bank-details` | Collection Center Staff or Admin |
-| `PATCH` | `/api/v1/farmers/{farmerId}/phone-type` | Collection Center Staff or Admin |
-| `POST` | `/api/v1/collection-centers` | Collection Center Admin only |
-| `POST` | `/api/v1/collection-centers/{id}/staff` | Collection Center Admin only, own center |
-| `GET` | `/api/v1/farmers` | Collection Center Staff or Admin (own center; `page`, `limit`, `search`, `sort`, `order`) |
-| `GET` | `/api/v1/farmers/{farmerId}` | Collection Center Staff or Admin |
-| `PATCH` | `/api/v1/farmers/{farmerId}/contact-details` | Collection Center Staff or Admin |
-| `GET` | `/api/v1/collection-centers` | Collection Center Staff or Admin (own center only) |
-| `GET` | `/api/v1/collection-centers/{id}` | Collection Center Staff or Admin (own center only) |
-| `GET` | `/api/v1/collection-centers/{id}/staff` | Collection Center Staff or Admin (own center only; `page`, `limit`) |
+| Method  | Path                                         | Who may call it                                                                           |
+|---------|----------------------------------------------|-------------------------------------------------------------------------------------------|
+| `POST`  | `/api/v1/farmers`                            | Collection Center Staff or Admin                                                          |
+| `POST`  | `/api/v1/farmers/{farmerId}/consent`         | Collection Center Staff or Admin                                                          |
+| `PUT`   | `/api/v1/farmers/{farmerId}/bank-details`    | Collection Center Staff or Admin                                                          |
+| `PATCH` | `/api/v1/farmers/{farmerId}/phone-type`      | Collection Center Staff or Admin                                                          |
+| `POST`  | `/api/v1/collection-centers`                 | Collection Center Admin only                                                              |
+| `POST`  | `/api/v1/collection-centers/{id}/staff`      | Collection Center Admin only, own center                                                  |
+| `GET`   | `/api/v1/farmers`                            | Collection Center Staff or Admin (own center; `page`, `limit`, `search`, `sort`, `order`) |
+| `GET`   | `/api/v1/farmers/{farmerId}`                 | Collection Center Staff or Admin                                                          |
+| `PATCH` | `/api/v1/farmers/{farmerId}/contact-details` | Collection Center Staff or Admin                                                          |
+| `GET`   | `/api/v1/collection-centers`                 | Collection Center Staff or Admin (own center only)                                        |
+| `GET`   | `/api/v1/collection-centers/{id}`            | Collection Center Staff or Admin (own center only)                                        |
+| `GET`   | `/api/v1/collection-centers/{id}/staff`      | Collection Center Staff or Admin (own center only; `page`, `limit`)                       |
 
 ## Intake endpoint
 
-`POST /api/v1/intakes` records one Milk Intake (SRS §4.3.4, [ADR-0007](docs/adr/0007-milk-intake-and-pricing-engine.md)). Collection Center Staff or Admin only; `collectionCenterId` must be the caller's own center. It prices the Intake (NF, SNF, payout), checks the Farmer's consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction. The SMS Receipt consumer is not built yet (Epic 7).
+`POST /api/v1/intakes` records one Milk Intake (SRS
+§4.3.4, [ADR-0007](docs/adr/0007-milk-intake-and-pricing-engine.md)). Collection Center Staff or Admin only;
+`collectionCenterId` must be the caller's own center. It prices the Intake (NF, SNF, payout), checks the Farmer's
+consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction. The SMS Receipt
+consumer is not built yet (Epic 7).
 
 Request (decimals are JSON numbers; `nf`, `snf`, `payoutAmount` and timestamps sent by a client are ignored):
 
 ```json
-{ "farmerId": "…", "collectionCenterId": "…", "volumeLiters": 10, "lr": 30, "fatPercent": 4.0 }
+{
+  "farmerId": "…",
+  "collectionCenterId": "…",
+  "volumeLiters": 10,
+  "lr": 30,
+  "fatPercent": 4.0
+}
 ```
 
-Response `201` (decimals are numbers at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp; no balance, no mobile number):
+Response `201` (decimals are numbers at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp; no balance, no
+mobile number):
 
 ```json
-{ "success": true, "error": null, "meta": null, "data": { "intakeId": "…", "farmerId": "…", "collectionCenterId": "…",
-  "volumeLiters": 10.00, "lr": 30.00, "fatPercent": 4.00, "snf": 9.10, "nf": 9.1000, "payoutAmount": 1020.60,
-  "intakeTimestamp": "2026-10-18T04:30:15Z" } }
+{
+  "success": true,
+  "error": null,
+  "meta": null,
+  "data": {
+    "intakeId": "…",
+    "farmerId": "…",
+    "collectionCenterId": "…",
+    "volumeLiters": 10.00,
+    "lr": 30.00,
+    "fatPercent": 4.00,
+    "snf": 9.10,
+    "nf": 9.1000,
+    "payoutAmount": 1020.60,
+    "intakeTimestamp": "2026-10-18T04:30:15Z"
+  }
+}
 ```
 
-| Status | When | `error` |
-| --- | --- | --- |
-| 201 | Intake recorded | — |
-| 400 | A measurement is missing, negative, zero volume, over-scale, fat above 100, or the JSON is malformed | `Invalid or missing intake measurement` |
-| 400 | `farmerId` is blank | `Invalid request` |
-| 401 | Missing or invalid token | `Invalid or expired authentication token` |
-| 403 | Caller is not Staff/Admin, or the body's center is not the caller's | `Insufficient privileges for this action` |
-| 404 | Farmer missing, in another center, or without consent | `Farmer not found or registration incomplete` |
+| Status | When                                                                                                 | `error`                                       |
+|--------|------------------------------------------------------------------------------------------------------|-----------------------------------------------|
+| 201    | Intake recorded                                                                                      | —                                             |
+| 400    | A measurement is missing, negative, zero volume, over-scale, fat above 100, or the JSON is malformed | `Invalid or missing intake measurement`       |
+| 400    | `farmerId` is blank                                                                                  | `Invalid request`                             |
+| 401    | Missing or invalid token                                                                             | `Invalid or expired authentication token`     |
+| 403    | Caller is not Staff/Admin, or the body's center is not the caller's                                  | `Insufficient privileges for this action`     |
+| 404    | Farmer missing, in another center, or without consent                                                | `Farmer not found or registration incomplete` |
 
-The `Idempotency-Key` and `X-Recorded-At` headers the PWA plans to send are **ignored** (no error, no effect). **A retry after an unknown outcome can therefore create a duplicate Intake, Ledger increase and SMS Receipt** until idempotency is built (ADR-0007 I7).
+The `Idempotency-Key` and `X-Recorded-At` headers the PWA plans to send are **ignored** (no error, no effect). **A retry
+after an unknown outcome can therefore create a duplicate Intake, Ledger increase and SMS Receipt** until idempotency is
+built (ADR-0007 I7).
 
 ## Pricing configuration
 
-The Rule 3 base rate and the Fat% and SNF% tiers come from `PRICING_*` environment variables (`PRICING_BASE_RATE_PER_LITER`, and `PRICING_FAT_TIER_<n>_MIN` / `_MULTIPLIER` and `PRICING_SNF_TIER_<n>_MIN` / `_MULTIPLIER` for n = 0 to 3). See `.env.example`. There are no defaults: a missing, blank or invalid value stops startup, and a tier table without a baseline tier (minimum 0, tier 0) or with duplicate minimums is refused. The values in `.env.example` are illustrative placeholders, not DAPH data (TBD-02, TBD-04); replace them before production. Four tiers per axis are wired in `application.yml`; a fifth needs two more variables and one more entry.
+The Rule 3 base rate and the Fat% and SNF% tiers come from `PRICING_*` environment variables
+(`PRICING_BASE_RATE_PER_LITER`, and `PRICING_FAT_TIER_<n>_MIN` / `_MULTIPLIER` and `PRICING_SNF_TIER_<n>_MIN` /
+`_MULTIPLIER` for n = 0 to 3). See `.env.example`. There are no defaults: a missing, blank or invalid value stops
+startup, and a tier table without a baseline tier (minimum 0, tier 0) or with duplicate minimums is refused. The values
+in `.env.example` are illustrative placeholders, not DAPH data (TBD-02, TBD-04); replace them before production. Four
+tiers per axis are wired in `application.yml`; a fifth needs two more variables and one more entry.
 
 ## Quality gates (pricing, ledger, intake)
 
-JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold 80, scoped to `lk.lactoledger.pricing.*`, `LedgerService`, `LedgerArithmetic`, `LockedLedger`, `LedgerEntryResult`, `IntakeService`, `IntakeRequest`, `IntakeResponse` and `MilkIntakeRecordedEvent`; the repositories and the controller are covered by integration and web tests instead) is not part of the default build. Run it with:
+JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold
+80, scoped to `lk.lactoledger.pricing.*`, `LedgerService`, `LedgerArithmetic`, `LockedLedger`, `LedgerEntryResult`,
+`IntakeService`, `IntakeRequest`, `IntakeResponse` and `MilkIntakeRecordedEvent`; the repositories and the controller
+are covered by integration and web tests instead) is not part of the default build. Run it with:
 
 ```bash
 ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
 ```
 
-The report is in `target/pit-reports/`. If Maven fails with "Error occurred in starting fork" on Windows only because a `cmd.exe` AutoRun script (such as an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
+The report is in `target/pit-reports/`. If Maven fails with "Error occurred in starting fork" on Windows only because a
+`cmd.exe` AutoRun script (such as an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
 
 ## Docs
 
