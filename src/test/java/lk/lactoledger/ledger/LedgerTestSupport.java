@@ -9,6 +9,7 @@ import java.util.UUID;
 import lk.lactoledger.auth.AuthenticatedPrincipal;
 import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
+import lk.lactoledger.notification.SmsTestSupport;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -136,6 +137,7 @@ final class LedgerTestSupport {
 			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ? AND reversal_of_disbursement_id IS NOT NULL",
 					farmer);
 			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ?", farmer);
+			SmsTestSupport.deleteReceiptsOfFarmer(jdbc, farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
 		}
