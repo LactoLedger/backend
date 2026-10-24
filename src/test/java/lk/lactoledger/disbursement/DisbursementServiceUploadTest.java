@@ -53,7 +53,7 @@ class DisbursementServiceUploadTest {
 
 	private static Disbursement row(DisbursementMethod method, DisbursementStatus status) {
 		return new Disbursement("disbursement-1", "farmer-1", "staff-1", method, new BigDecimal("40.00"), DATE,
-				DisbursementFrequency.MONTHLY, status);
+				DisbursementFrequency.MONTHLY, status, null);
 	}
 
 	private static ProofUpload upload() {
@@ -73,7 +73,7 @@ class DisbursementServiceUploadTest {
 			return null;
 		}).when(transactions).executeWithoutResult(any());
 		service = new DisbursementService(mock(CollectionCenterService.class), mock(FarmerCCService.class), ledger,
-				repository, storage, validator, transactions);
+				repository, storage, validator, transactions, java.time.Clock.systemUTC());
 	}
 
 	private void happyPath(DisbursementMethod method) {
