@@ -2464,7 +2464,7 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PDPA.8`    | SMS latency cross-reference (<5s)                                   | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-08`                      | Not Started |
 | `REQ-FUNC-PDPA.9`    | Data-minimization — bank details                                    | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-09`                      | Not Started |
 | `REQ-FUNC-PDPA.10`   | Data-minimization — Farmer Portal analytics (Constraint 8a)         | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-10`, `TC-WB-PDPA-02`     | Not Started |
-| `REQ-NF-PERF-1.1`    | SMS dispatch latency (<5s)                                          | —           | Y.G.P.C. Thilakarathna | `TC-PERF-01`                         | Not Started |
+| `REQ-NF-PERF-1.1`    | SMS dispatch latency (<5s)                                          | —           | Y.G.P.C. Thilakarathna | `TC-PERF-01`                         | In Progress |
 | `REQ-NF-PERF-1.2`    | Non-blocking Intake response                                        | —           | Y.G.P.C. Thilakarathna | `TC-PERF-02`                         | In Progress |
 | `REQ-NF-PERF-1.3`    | Concurrent "morning rush" load (TBD target)                         | —           | Y.G.P.C. Thilakarathna | `TC-PERF-03`                         | Not Started |
 | `REQ-NF-PERF-1.4`    | Paginated GET list responses                                        | —           | Y.G.P.C. Thilakarathna | `TC-PERF-04`                         | Not Started |
@@ -2524,6 +2524,7 @@ _[Wireframe image placeholder]_
 | TBD-24 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | How long idempotency keys for `POST /api/v1/intakes` are retained (the replay window). Idempotency is PROPOSED by the PWA and **not implemented**; until it is, a retry after an unknown outcome can create a duplicate Intake. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-25 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | The acceptable window for a client-supplied `X-Recorded-At` (maximum age and maximum future skew) before it is treated as implausible and ignored. The header is currently ignored; **not implemented**. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-26 | §3.5 (REQ-FUNC-SMS.4); §4.4 (Notify.lk API Contract); ADR-0009 | Inquiry-reply SMS: maximum length and Unicode handling. The SRS does not say what happens to a reply longer than the 621 character gateway limit; ASSUMPTION A1 (ADR-0009): the body is the brand name plus the reply, cut to 621 characters and ending with "...". Sinhala or Tamil replies are sent with `type=unicode` (ASSUMPTION A3); Notify.lk may count and price Unicode messages per shorter segment, and that segment size and cost are not verified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
+| TBD-27 | §3.2 (REQ-FUNC-FARMCC.1, .7); §4.3 (`mobileNumber`); Appendix B.1, B.7; ADR-0009 | Farmer mobile number format is not validated at registration (only length at most 20), while the SMS gateway accepts only Sri Lankan mobile formats; a malformed number means the Farmer never receives an SMS Receipt and the only trace is a WARN log (Rule 4, INV-03). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 
 ---
 
