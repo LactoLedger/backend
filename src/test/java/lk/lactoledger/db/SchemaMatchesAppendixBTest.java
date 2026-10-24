@@ -146,13 +146,13 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	private static Spec ledgerSpec() {
 		return spec("ledger_entry",
 				List.of(notNull("ledger_entry_id", "varchar(36)"), notNull("farmer_id", "varchar(36)"),
-						notNull("event_type", "enum('INTAKE_INCREASE','DISBURSEMENT_DECREASE')"),
+						notNull("event_type", "enum('INTAKE_INCREASE','DISBURSEMENT_DECREASE','REVERSAL_INCREASE')"),
 						notNull("amount", "decimal(15,2)"), nullable("source_intake_id", "varchar(36)"),
 						nullable("source_disbursement_id", "varchar(36)"),
 						notNull("resulting_balance", "decimal(15,2)"), notNull("created_at", "datetime")),
 				List.of(pk("ledger_entry_id"), idx("idx_ledger_farmer_created", "farmer_id", "created_at")),
 				Map.of("chk_ledger_entry_resulting_balance", "resulting_balance>=0"),
-				Map.of("event_type", List.of("INTAKE_INCREASE", "DISBURSEMENT_DECREASE")),
+				Map.of("event_type", List.of("INTAKE_INCREASE", "DISBURSEMENT_DECREASE", "REVERSAL_INCREASE")),
 				List.of("fk_ledger_entry_source_intake_id", "fk_ledger_entry_source_disbursement_id"));
 	}
 
@@ -234,11 +234,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-14, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-15, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -307,9 +307,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 14 were applied in order, all successfully
+	// Then versions 1 to 15 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToFourteenSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToFifteenSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
