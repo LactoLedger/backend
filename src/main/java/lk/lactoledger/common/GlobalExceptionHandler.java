@@ -6,7 +6,9 @@ import jakarta.validation.ConstraintViolationException;
 import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
 import lk.lactoledger.collectioncenter.DuplicateUsernameException;
+import lk.lactoledger.disbursement.DisbursementNotAwaitingProofException;
 import lk.lactoledger.disbursement.FarmerNotBankEligibleException;
+import lk.lactoledger.disbursement.InvalidProofOfPaymentException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Global error layer (REQ-NF-RELY-5.3, REQ-NF-SEC-3.3). Every response is the standard envelope with a fixed generic
@@ -96,6 +99,21 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(FarmerNotBankEligibleException.class)
 	ResponseEntity<ApiResponse<Void>> farmerNotBankEligible() {
 		return respond(HttpStatus.BAD_REQUEST, FarmerNotBankEligibleException.MESSAGE);
+	}
+
+	/**
+	 * REQ-FUNC-DISB.3: one fixed text for a missing, empty, oversize or wrong-type Proof of Payment. The container's own
+	 * size rejection (it is set above our limit) maps to the same body (ADR-0010 D2).
+	 */
+	@ExceptionHandler({ InvalidProofOfPaymentException.class, MaxUploadSizeExceededException.class })
+	ResponseEntity<ApiResponse<Void>> invalidProofOfPayment() {
+		return respond(HttpStatus.BAD_REQUEST, InvalidProofOfPaymentException.MESSAGE);
+	}
+
+	/** REQ-FUNC-DISB.4: the Disbursement does not accept a Proof of Payment in its current status. */
+	@ExceptionHandler(DisbursementNotAwaitingProofException.class)
+	ResponseEntity<ApiResponse<Void>> disbursementNotAwaitingProof() {
+		return respond(HttpStatus.CONFLICT, DisbursementNotAwaitingProofException.MESSAGE);
 	}
 
 	/** REQ-FUNC-LEDGER.6: SRS gives the body but not the status; 403 is an ASSUMPTION (confirm with the SRS owner). */
