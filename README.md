@@ -340,6 +340,21 @@ are covered by integration and web tests instead) is not part of the default bui
 The report is in `target/pit-reports/`. If Maven fails with "Error occurred in starting fork" on Windows only because a
 `cmd.exe` AutoRun script (such as an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
 
+## SMS Receipts and notifications
+
+No endpoint is added. The service needs three environment variables: `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY` and
+`NOTIFY_LK_SENDER_ID` (names only; see `.env.example`). A missing one stops startup.
+
+- A receipt is sent after the Intake commits, on a separate thread (`notificationExecutor`), with one attempt and no
+  retry (TBD-09). One `sms_receipt` row is stored per Intake, also when the send fails.
+- A gateway failure never affects the Intake or the Ledger. A failed send shows up only as a WARN log line with the
+  opaque intake id.
+- Inquiry replies use the same path (event `InquiryReplySubmittedEvent`); the reply endpoint itself is Epic 9.
+- Tests use a fake gateway and never call Notify.lk.
+- A real send costs about LKR 0.90 and needs a real sender id. `NotifyDEMO` must not carry financial content, and the
+  app logs a warning at startup if it is used.
+- Design and open points: [ADR-0009](docs/adr/0009-sms-receipt-and-inquiry-reply-dispatch.md).
+
 ## Docs
 
 See [`docs/`](docs/).
