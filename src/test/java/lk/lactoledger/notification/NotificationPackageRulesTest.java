@@ -14,6 +14,8 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 
+import lk.lactoledger.inquiry.InquiryReplySubmittedEvent;
+import lk.lactoledger.inquiry.InquiryRepository;
 import lk.lactoledger.ledger.LedgerService;
 import lk.lactoledger.pricing.PricingEngine;
 
@@ -50,6 +52,14 @@ class NotificationPackageRulesTest {
 		PricingEngine pricing;
 	}
 
+	abstract static class InquiryRepositoryUserFixture {
+		InquiryRepository repository;
+	}
+
+	abstract static class InquiryEventUserFixture {
+		InquiryReplySubmittedEvent event;
+	}
+
 	// ---- rules --------------------------------------------------------------------------------------------
 
 	/** Classes outside the allowed package prefix that depend directly on the target class. */
@@ -73,6 +83,16 @@ class NotificationPackageRulesTest {
 		return classes.stream().filter(c -> c.getPackageName().startsWith(packagePrefix))
 				.filter(c -> c.getDirectDependenciesFromSelf().stream().anyMatch(d -> forbiddenPrefixes.stream()
 						.anyMatch(p -> d.getTargetClass().getPackageName().startsWith(p))))
+				.map(JavaClass::getName).toList();
+	}
+
+	/** Classes in the package prefix that depend on a class of the inquiry package other than the allowed one. */
+	static List<String> inquiryDependenciesExcept(JavaClasses classes, String packagePrefix, String allowedSimpleName) {
+		return classes.stream().filter(c -> c.getPackageName().startsWith(packagePrefix))
+				.filter(c -> c.getDirectDependenciesFromSelf().stream()
+						.map(d -> d.getTargetClass())
+						.anyMatch(t -> t.getPackageName().equals("lk.lactoledger.inquiry")
+								&& !t.getSimpleName().equals(allowedSimpleName)))
 				.map(JavaClass::getName).toList();
 	}
 
@@ -115,7 +135,8 @@ class NotificationPackageRulesTest {
 	@Test
 	void reqFuncSms3_givenFixtures_whenRulesApplied_thenOnlyOffendersReported(@TempDir Path dir) throws IOException {
 		JavaClasses fixtures = new ClassFileImporter().importClasses(OutsiderFixture.class, InterfaceUserFixture.class,
-				LedgerUserFixture.class, PricingUserFixture.class);
+				LedgerUserFixture.class, PricingUserFixture.class, InquiryRepositoryUserFixture.class,
+				InquiryEventUserFixture.class);
 
 		assertThat(usersOutside(fixtures, NotifyLkSmsGatewayClient.class.getName(), "some.other"))
 				.containsExactly(OutsiderFixture.class.getName());
@@ -131,6 +152,13 @@ class NotificationPackageRulesTest {
 		assertThat(dependingOnPackages(fixtures, "lk.lactoledger.notification",
 				List.of("lk.lactoledger.ledger", "lk.lactoledger.pricing")))
 				.containsExactlyInAnyOrder(LedgerUserFixture.class.getName(), PricingUserFixture.class.getName());
+
+		assertThat(dependingOnPackages(fixtures, "lk.lactoledger.notification", List.of("lk.lactoledger.notification")))
+				.containsExactlyInAnyOrder(OutsiderFixture.class.getName(), InterfaceUserFixture.class.getName());
+		assertThat(inquiryDependenciesExcept(fixtures, "lk.lactoledger.notification", "InquiryReplySubmittedEvent"))
+				.containsExactly(InquiryRepositoryUserFixture.class.getName());
+		assertThat(inquiryDependenciesExcept(fixtures, "lk.lactoledger.notification", "InquiryRepository"))
+				.containsExactly(InquiryEventUserFixture.class.getName());
 
 		Files.writeString(dir.resolve("Bad.java"), "double x = 1.0;\n// double in a comment\nprivate float y;\n");
 		Files.writeString(dir.resolve("Good.java"), "BigDecimal money = BigDecimal.ZERO; // not a float\n");
@@ -181,6 +209,27 @@ class NotificationPackageRulesTest {
 
 		assertThat(main.contain(SmsReceiptRepository.class)).isTrue();
 		assertThat(usersOutside(main, SmsReceiptRepository.class.getName(), "lk.lactoledger.notification")).isEmpty();
+	}
+
+	// Given every class in lk.lactoledger.inquiry
+	// When looking for dependencies on the notification package
+	// Then there are none: events flow one way (REQ-FUNC-SMS.6)
+	@Test
+	void reqFuncSms6_givenInquiryPackage_whenLookingForNotificationDependencies_thenNone() {
+		JavaClasses main = main();
+
+		assertThat(main.contain(InquiryReplySubmittedEvent.class)).isTrue();
+		assertThat(dependingOnPackages(main, "lk.lactoledger.inquiry", List.of("lk.lactoledger.notification")))
+				.isEmpty();
+	}
+
+	// Given every class in lk.lactoledger.notification
+	// When looking for dependencies on the inquiry package
+	// Then the only one is InquiryReplySubmittedEvent
+	@Test
+	void reqFuncSms4_givenNotificationPackage_whenLookingForInquiryDependencies_thenOnlyTheEvent() {
+		assertThat(inquiryDependenciesExcept(main(), "lk.lactoledger.notification", "InquiryReplySubmittedEvent"))
+				.isEmpty();
 	}
 
 	// Given the sources of the notification package
