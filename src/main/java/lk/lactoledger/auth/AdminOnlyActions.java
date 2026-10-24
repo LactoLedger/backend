@@ -20,8 +20,11 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: every Disbursement endpoint is Admin-only until decided (REQ-FUNC-DISB.1). */
 	public static final String CREATE_DISBURSEMENT = "CREATE_DISBURSEMENT";
 
+	/** ASSUMPTION under TBD-07: uploading the Proof of Payment, which confirms a Disbursement, is Admin-only (ADR-0010 D9). */
+	public static final String CONFIRM_DISBURSEMENT = "CONFIRM_DISBURSEMENT";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
-			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT);
+			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT);
 
 	private AdminOnlyActions() {
 	}
