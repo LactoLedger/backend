@@ -35,7 +35,7 @@ class MigrationRollbackNotesTest {
 	private static final Pattern ALTER_DROP_CHECK_NOTE = Pattern.compile("^-- ALTER TABLE (\\w+) DROP CHECK (\\w+);$");
 	private static final Pattern ALTER_MODIFY_NOTE = Pattern.compile("^-- ALTER TABLE (\\w+) MODIFY COLUMN (\\w+) .*;$");
 	private static final Pattern ALTER_DROP_NOTE = Pattern
-			.compile("^-- ALTER TABLE (\\w+) DROP (?:COLUMN (?<column>\\w+)|INDEX (?<index>\\w+));$");
+			.compile("^-- ALTER TABLE (\\w+) DROP (?:COLUMN (?<column>\\w+)|INDEX (?<index>\\w+)(?:, ADD (?:UNIQUE )?INDEX \\w+ \\(\\w+(?:, \\w+)*\\))?);$");
 
 	/** Migration file name -> SQL lines, in ascending version order. */
 	private static final Map<String, List<String>> MIGRATIONS = new LinkedHashMap<>();
@@ -166,11 +166,11 @@ class MigrationRollbackNotesTest {
 
 	// Given the migrations on the classpath
 	// When listing them
-	// Then versions 1 to 12 are present
+	// Then versions 1 to 14 are present
 	@Test
-	void givenMigrationsOnClasspath_whenListing_thenTwelveFilesFoundInVersionOrder() {
+	void givenMigrationsOnClasspath_whenListing_thenFourteenFilesFoundInVersionOrder() {
 		assertThat(MIGRATIONS.keySet()).extracting(n -> n.substring(0, n.indexOf("__")))
-				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12");
+				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14");
 	}
 
 	// Given each migration file
