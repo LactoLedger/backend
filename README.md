@@ -15,7 +15,10 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment
 variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`,
-`NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`. `JWT_SECRET` must be at least 32 bytes or startup
+`PROOF_STORAGE_DIR`, `PROOF_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`.
+`PROOF_STORAGE_DIR` is a directory the backend can write: Proof of Payment files are stored there, encrypted.
+`PROOF_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (a key of its own, not the bank account key) or
+startup fails; `PROOF_MAX_BYTES` is optional (default 5242880, a placeholder, TBD-29). `JWT_SECRET` must be at least 32 bytes or startup
 fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or
 startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real
 secrets.
@@ -24,6 +27,7 @@ secrets.
 CORS_ORIGIN=http://localhost:5173 JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long \
 DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dummy \
 BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+PROOF_STORAGE_DIR=./proof-storage PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA= \
 NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy NOTIFY_LK_SENDER_ID=dummy ./mvnw spring-boot:run
 ```
 
@@ -71,6 +75,8 @@ set DB_PASSWORD=your_db_password
 set CORS_ORIGIN=http://localhost:5173
 set JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long
 set BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+set PROOF_STORAGE_DIR=proof-storage
+set PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=
 ```
 
 PowerShell:
@@ -82,6 +88,8 @@ $env:DB_PASSWORD="your_db_password"
 $env:CORS_ORIGIN="http://localhost:5173"
 $env:JWT_SECRET="dummy"
 $env:BANK_ACCOUNT_ENCRYPTION_KEY="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+$env:PROOF_STORAGE_DIR="proof-storage"
+$env:PROOF_ENCRYPTION_KEY="ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
 ```
 
 macOS/Linux: `export DB_URL=...` with the same values.
