@@ -7,6 +7,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
+import lk.lactoledger.inquiry.InquiryReplySubmittedEvent;
 import lk.lactoledger.intake.MilkIntakeRecordedEvent;
 
 import org.junit.jupiter.api.AfterEach;
@@ -135,5 +137,57 @@ class NotificationServiceTest {
 	void reqFuncSms2_givenConstructor_whenParametersRead_thenOnlyPolicyAndRepository() {
 		assertThat(NotificationService.class.getConstructors()[0].getParameterTypes())
 				.containsExactly(SmsDispatchPolicy.class, SmsReceiptRepository.class);
+	}
+
+	// ---- Inquiry replies (REQ-FUNC-SMS.4, .6, .7) ------------------------------------------------------------
+
+	private static InquiryReplySubmittedEvent reply(String number, String text) {
+		return new InquiryReplySubmittedEvent("inquiry-1", "farmer-1", number, text);
+	}
+
+	// Given a reply event
+	// When it arrives
+	// Then the policy is called once with the formatted body and the event's number, and the repository is untouched
+	@Test
+	void reqFuncSms4_givenReply_whenEventArrives_thenOneDispatchAndNoRepository() {
+		when(policy.dispatch(anyString(), anyString())).thenReturn(SmsDispatchResult.success());
+
+		service.onInquiryReplySubmitted(reply(NUMBER, "Paid on Friday"));
+
+		verify(policy).dispatch(NUMBER, "LactoLedger: Paid on Friday");
+		verifyNoMoreInteractions(policy);
+		verifyNoInteractions(repository);
+		assertThat(messages()).isEmpty();
+	}
+
+	// Given a blank number or blank text
+	// When the event arrives
+	// Then nothing is dispatched, nothing is thrown and one fixed warning is logged
+	@Test
+	void reqFuncSms4_givenBlankNumberOrText_whenEventArrives_thenSkippedWithFixedWarning() {
+		service.onInquiryReplySubmitted(reply("  ", "text"));
+		service.onInquiryReplySubmitted(reply(NUMBER, ""));
+		service.onInquiryReplySubmitted(reply(null, null));
+
+		verifyNoInteractions(policy, repository);
+		assertThat(messages()).containsExactly("Inquiry reply SMS skipped, nothing to send, inquiryId=inquiry-1",
+				"Inquiry reply SMS skipped, nothing to send, inquiryId=inquiry-1",
+				"Inquiry reply SMS skipped, nothing to send, inquiryId=inquiry-1");
+	}
+
+	// Given a failure result, and then a throwing policy
+	// When reply events arrive
+	// Then nothing propagates and only fixed warnings are logged
+	@Test
+	void reqFuncSms7_givenFailureOrThrowingPolicy_whenReplyArrives_thenNoExceptionAndFixedWarnings() {
+		when(policy.dispatch(anyString(), anyString())).thenReturn(SmsDispatchResult.failure(NUMBER))
+				.thenThrow(new IllegalStateException("secret " + NUMBER));
+
+		service.onInquiryReplySubmitted(reply(NUMBER, "secret text"));
+		service.onInquiryReplySubmitted(reply(NUMBER, "secret text"));
+
+		assertThat(messages()).containsExactly("Inquiry reply SMS dispatch failed, inquiryId=inquiry-1",
+				"Inquiry reply SMS dispatch failed, inquiryId=inquiry-1");
+		verifyNoInteractions(repository);
 	}
 }
