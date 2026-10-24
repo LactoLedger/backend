@@ -25,8 +25,9 @@ public class NotificationConfig {
 			log.warn("Notify.lk sender id is NotifyDEMO, which must not carry OTP or financial content; "
 					+ "SMS Receipts contain a balance");
 		}
-		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-				.connectTimeout(Duration.ofMillis(properties.connectTimeoutMillis())).build());
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER) // the api_key is never re-posted
+						.connectTimeout(Duration.ofMillis(properties.connectTimeoutMillis())).build());
 		requestFactory.setReadTimeout(Duration.ofMillis(properties.readTimeoutMillis()));
 		RestClient restClient = builders.getIfAvailable(RestClient::builder).requestFactory(requestFactory).build();
 		return new NotifyLkSmsGatewayClient(restClient, properties);
