@@ -1,5 +1,7 @@
 package lk.lactoledger.notification;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
@@ -20,6 +22,9 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 
 	/** SRS 4.4: the gateway accepts at most 621 characters. */
 	static final int MAX_MESSAGE_LENGTH = 621;
+
+	/** Success bodies are tiny and the failure detail is cut to 500 characters anyway. */
+	static final int MAX_RESPONSE_BYTES = 2048;
 
 	static final String UNREACHABLE = "gateway unreachable";
 	static final String INVALID_NUMBER = "invalid mobile number";
@@ -62,17 +67,23 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 		// exactly one attempt.
 		try {
 			return restClient.post().uri(properties.baseUrl()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
-					.body(form).exchange((request, response) -> {
-						String body = new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8);
-						return response.getStatusCode().is2xxSuccessful() && isSuccessBody(body)
-								? SmsDispatchResult.success() : SmsDispatchResult.failure(body);
-					});
+					.body(form).exchange((request, response) -> toResult(response.getStatusCode().is2xxSuccessful(),
+							response.getBody()));
 		}
 		catch (RuntimeException e) {
 			// Covers RestClientException (connection, timeout, I/O while reading). Never e.getMessage(): it can carry
 			// the URL or host details.
 			return SmsDispatchResult.failure(UNREACHABLE);
 		}
+	}
+
+	/** Reads at most {@value #MAX_RESPONSE_BYTES} bytes; a larger body is a failure, never a success. */
+	private SmsDispatchResult toResult(boolean statusOk, InputStream stream) throws IOException {
+		byte[] bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+		boolean tooLarge = bytes.length > MAX_RESPONSE_BYTES;
+		String body = new String(bytes, 0, Math.min(bytes.length, MAX_RESPONSE_BYTES), StandardCharsets.UTF_8);
+		return statusOk && !tooLarge && isSuccessBody(body) ? SmsDispatchResult.success()
+				: SmsDispatchResult.failure(body);
 	}
 
 	private static boolean isAscii(String message) {
