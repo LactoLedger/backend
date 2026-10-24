@@ -1031,11 +1031,6 @@ _HTTP Error Responses:_
 | `403 Forbidden`    | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management tokens included; assumption under TBD-07, `CREATE_DISBURSEMENT`) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }`                      |
 | `404 Not Found`    | The Farmer does not exist or belongs to another Collection Center. ADR-0005 G5 supersedes the 403 for a Farmer of another center: missing and out-of-scope are indistinguishable | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }`                                           |
 
------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `400 Bad Request`  | `method: 'BANK'` requested but Farmer has no bank account details on file                                                           | `{ "success": false, "error": "Farmer is not eligible for Bank Disbursement" }`         |
-| `409 Conflict`     | Disbursement `amount` would drive the Farmer's Ledger balance below zero at confirmation time (checked at creation per Invariant 4) | `{ "success": false, "error": "Disbursement amount exceeds available Ledger balance" }` |
-| `401 Unauthorized` | Missing or invalid JWT                                                                                                              | `{ "success": false, "error": "Authentication required." }`                             |
-| `403 Forbidden`    | Caller is not a Collection Center Admin, or is affiliated with a different Collection Center than the Farmer's registered center    | `{ "success": false, "error": "Access Denied: Insufficient privileges." }`              |
 
 ---
 
@@ -1045,18 +1040,20 @@ _Description:_ Uploads the mandatory Proof of Payment for an `INITIATED` Disburs
 
 | Field       | Data Type          | Constraints                               | Description                                                                                          |
 | ----------- | ------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `proofFile` | `file` (multipart) | required \| type: PDF or image (JPEG/PNG) | The Proof of Payment file, per Rule 5 and the Proof of Payment entity's "never optional" definition. |
+| `proofFile` | `file` (multipart) | required \| content: PDF, JPEG or PNG (decided from the file's bytes, not its name or `Content-Type`) \| not empty \| at most the configured maximum size (placeholder 5 MB, TBD-29) | The Proof of Payment file, per Rule 5 and the Proof of Payment entity's "never optional" definition. The client file name is never stored or used. |
 
-_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing the Disbursement record, now in `CONFIRMED` status, reflecting the Farmer's decreased Ledger balance.
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing the Disbursement record (the same fields as the `POST` response), now in `CONFIRMED` status. "Reflecting the Farmer's decreased Ledger balance" is read as the status change: the balance itself is not part of the body (assumption, ADR-0010 D10). The Proof of Payment file reference is never returned.
 
 _HTTP Error Responses:_
 
-| Status Code        | Condition                                                                                               | Error Body                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `400 Bad Request`  | Missing `proofFile`, or unsupported file type                                                           | `{ "success": false, "error": "A valid Proof of Payment file (PDF or image) is required" }`     |
-| `409 Conflict`     | Disbursement is not currently in `INITIATED` status (e.g. already `CONFIRMED`, or `DISPUTED`/`FLAGGED`) | `{ "success": false, "error": "Disbursement is not in a state that accepts Proof of Payment" }` |
-| `401 Unauthorized` | Missing or invalid JWT                                                                                  | `{ "success": false, "error": "Authentication required." }`                                     |
-| `403 Forbidden`    | Caller is not the initiating Admin's own Collection Center                                              | `{ "success": false, "error": "Access Denied: Insufficient privileges." }`                      |
+| Status Code        | Condition                                                                                                                                                                                                                  | Error Body                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `400 Bad Request`  | `proofFile` part missing, file empty, content not PDF/JPEG/PNG, or larger than the size limit (placeholder 5 MB, assumption, TBD-29); all four give the same text                                                          | `{ "success": false, "data": null, "error": "A valid Proof of Payment file (PDF or image) is required", "meta": null }`        |
+| `409 Conflict`     | Disbursement is not currently in `INITIATED` status (e.g. already `CONFIRMED`, or `DISPUTED`/`FLAGGED`), including a concurrent upload that won                                                                            | `{ "success": false, "data": null, "error": "Disbursement is not in a state that accepts Proof of Payment", "meta": null }`    |
+| `409 Conflict`     | `amount` is more than the Farmer's Ledger balance at confirmation time: the authoritative check under the Ledger lock (ADR-0008 D4); another confirmation may have used the balance since creation. The row stays `INITIATED` | `{ "success": false, "data": null, "error": "Disbursement amount exceeds available Ledger balance", "meta": null }`           |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22)                                                                                                                                                                                 | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }`                         |
+| `403 Forbidden`    | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management tokens included; assumption under TBD-07, `CONFIRM_DISBURSEMENT`)                                                                         | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }`                         |
+| `404 Not Found`    | The Disbursement does not exist or its Farmer belongs to another Collection Center (ADR-0005 G5): the two are indistinguishable                                                                                            | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }`                                              |
 
 ---
 
@@ -1395,6 +1392,8 @@ _Note: No columns beyond the attributes listed in knowledge_base.md §2 (name, r
 - `INDEX idx_disbursement_farmer (farmer_id)`
 - `INDEX idx_disbursement_status (status)` — supports lifecycle-stage queries (e.g. finding all `INITIATED` Disbursements pending Proof of Payment).
 - `UNIQUE INDEX idx_disbursement_reversal (reversal_of_disbursement_id)` — supports audit-history traversal from an original Disbursement to its Reversal, per REQ-FUNC-DISB.10, and allows at most one Reversal per original (INV-07). Many `NULL` values stay allowed (all non-Reversal rows).
+
+_Note: `proof_of_payment_file_ref` holds an opaque, server-generated reference (`<uuid>.<ext>`), never a path and never a client file name. The file itself is stored encrypted outside the database (ADR-0010 D4, TBD-29)._
 
 _Note: A `CONFIRMED` Disbursement's core fields (`farmer_id`, `amount`, `method`, `disbursement_date`) must never be updated in place once `status = 'CONFIRMED'`, per Invariant 8 — this is enforced at the application layer within the single Disbursement-lifecycle service, not expressible as a native SQL constraint._
 
@@ -2430,7 +2429,7 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PRICE.8`   | Ledger increase + SMS event emission on Intake                      | Component 3 | Y.G.P.C. Thilakarathna | `TC-BB-PRICE-08`, `TC-WB-PRICE-07`   | Done        |
 | `REQ-FUNC-LEDGER.1`  | Ledger record attribute completeness                                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-01`                    | Done        |
 | `REQ-FUNC-LEDGER.2`  | Balance increase — Intake-only trigger (Invariant 2)                | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-02`, `TC-WB-LEDGER-01` | Done        |
-| `REQ-FUNC-LEDGER.3`  | Balance decrease — CONFIRMED Disbursement only (Invariants 2, 5)    | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-03`, `TC-WB-LEDGER-02` | In Progress |
+| `REQ-FUNC-LEDGER.3`  | Balance decrease — CONFIRMED Disbursement only (Invariants 2, 5)    | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-03`, `TC-WB-LEDGER-02` | Done |
 | `REQ-FUNC-LEDGER.4`  | Non-negative balance at every intermediate state (Invariant 4)      | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-04`, `TC-WB-LEDGER-03` | In Progress |
 | `REQ-FUNC-LEDGER.5`  | Single Ledger-mutation module (DRY)                                 | Component 4 | Y.G.P.C. Thilakarathna | `TC-WB-LEDGER-04`                    | Done        |
 | `REQ-FUNC-LEDGER.6`  | Unauthorized mutation rejection                                     | Component 4 | Y.G.P.C. Thilakarathna | `TC-BB-LEDGER-05`                    | In Progress |
@@ -2444,9 +2443,9 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-SMS.7`     | SMS Gateway failure does not roll back Intake/reply                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-07`                       | In Progress |
 | `REQ-FUNC-DISB.1`    | Disbursement creation — INITIATED status                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-01`, `TC-WB-DISB-01`     | Done |
 | `REQ-FUNC-DISB.2`    | BANK method eligibility gate                                        | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-02`, `TC-WB-DISB-02`     | Done |
-| `REQ-FUNC-DISB.3`    | Mandatory Proof of Payment, both methods                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-03`, `TC-WB-DISB-03`     | Not Started |
-| `REQ-FUNC-DISB.4`    | State sequence INITIATED→PROOF_UPLOADED→CONFIRMED                   | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-04`, `TC-WB-DISB-04`     | Not Started |
-| `REQ-FUNC-DISB.5`    | Ledger effect on exactly one transition (Invariant 5)               | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-05`, `TC-WB-DISB-05`     | Not Started |
+| `REQ-FUNC-DISB.3`    | Mandatory Proof of Payment, both methods                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-03`, `TC-WB-DISB-03`     | Done |
+| `REQ-FUNC-DISB.4`    | State sequence INITIATED→PROOF_UPLOADED→CONFIRMED                   | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-04`, `TC-WB-DISB-04`     | Done |
+| `REQ-FUNC-DISB.5`    | Ledger effect on exactly one transition (Invariant 5)               | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-05`, `TC-WB-DISB-05`     | Done |
 | `REQ-FUNC-DISB.6`    | DISPUTED/FLAGGED without core-field mutation (Invariant 8)          | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-06`, `TC-WB-DISB-06`     | Not Started |
 | `REQ-FUNC-DISB.7`    | Reversal creation — additive inverse (Invariant 7)                  | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-07`, `TC-WB-DISB-07`     | Not Started |
 | `REQ-FUNC-DISB.8`    | Reversal approval — self-approved (TBD, Rule 7)                     | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-08`, `TC-WB-DISB-08`     | Not Started |
@@ -2535,6 +2534,7 @@ _[Wireframe image placeholder]_
 | TBD-26 | §3.5 (REQ-FUNC-SMS.4); §4.4 (Notify.lk API Contract); ADR-0009 | Inquiry-reply SMS: maximum length and Unicode handling. The SRS does not say what happens to a reply longer than the 621 character gateway limit; ASSUMPTION A1 (ADR-0009): the body is the brand name plus the reply, cut to 621 characters and ending with "...". Sinhala or Tamil replies are sent with `type=unicode` (ASSUMPTION A3); Notify.lk may count and price Unicode messages per shorter segment, and that segment size and cost are not verified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 | TBD-27 | §3.2 (REQ-FUNC-FARMCC.1, .7); §4.3 (`mobileNumber`); Appendix B.1, B.7; ADR-0009 | Farmer mobile number format is not validated at registration (only length at most 20), while the SMS gateway accepts only Sri Lankan mobile formats; a malformed number means the Farmer never receives an SMS Receipt and the only trace is a WARN log (Rule 4, INV-03). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 | TBD-28 | §3.6 (REQ-FUNC-DISB.1, .11); §4.3.4 (`POST /api/v1/disbursements`); Appendix B.2 | The default Disbursement cadence of a Collection Center is `MONTHLY` (assumption; existing and new centers get it, knowledge_base.md §2 leaves it to the cooperative). No endpoint exists to change a center's cadence, so it can only be changed by SQL until one is specified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-29 | §3.6 (REQ-FUNC-DISB.3); §4.3.4 (`PUT /api/v1/disbursements/:id/proof-of-payment`); Appendix B.6; ADR-0010 | Proof of Payment upload limits and storage, all assumptions. (1) The maximum file size is a placeholder of 5 MB (`PROOF_MAX_BYTES`); an oversize file is a 400. (2) Accepted types are PDF, JPEG and PNG, decided from the file's content, not its name or `Content-Type`. (3) There is no malware scan (accepted risk). (4) Files live on a local volume, encrypted with AES-256-GCM under their own key (`PROOF_ENCRYPTION_KEY`), instead of object storage (Spaces). (5) There is no download endpoint. (6) A file can be orphaned if the process dies between saving the file and the commit. (7) An INITIATED Disbursement that can never be confirmed (for example the balance is too low) cannot be cancelled: no cancel endpoint exists. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
