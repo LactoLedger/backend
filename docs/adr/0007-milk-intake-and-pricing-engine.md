@@ -144,6 +144,10 @@ warning at the top of this ADR and "Open and deferred".
 - **SMS consumer** (Epic 7): the AFTER_COMMIT async listener, `sms_receipt` rows, retry (TBD-09, TBD-15).
 - **TBD-01:** LR versus CLR (P5). **TBD-02, TBD-04:** the base rate and tier values.
 
+## Addendum (ADR-0009): SMS consumer
+
+- The Epic 7 consumer described in I3 and in "Open and deferred" (the AFTER_COMMIT async listener and `sms_receipt` rows) is built and decided in [ADR-0009](0009-sms-receipt-and-inquiry-reply-dispatch.md). I1 to I8 above are unchanged.
+
 ## Addendum (ADR-0008): decrease path and one log line
 
 - The decrease path, the creation-time pre-check and the balance-replay audit are decided in
