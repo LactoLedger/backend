@@ -45,13 +45,18 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 		}
 
 		// ASSUMPTION A1: SRS 4.4 allows GET or POST but does not say how POST is encoded. A form body is used so the
-		// api_key never appears in a URL or an access log. "type" is never sent: templates are plain ASCII.
+		// api_key never appears in a URL or an access log. "type" is sent only for non-ASCII text (A3 below).
 		MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
 		form.add("user_id", properties.userId());
 		form.add("api_key", properties.apiKey());
 		form.add("sender_id", properties.senderId());
 		form.add("to", to.get());
 		form.add("message", message);
+		// ASSUMPTION A3: SRS 4.4 lists type=unicode for Sinhala/Tamil. Notify.lk may count and price Unicode messages
+		// per shorter segment; this is not verified (TBD-26). The 621 character limit is unchanged.
+		if (!isAscii(message)) {
+			form.add("type", "unicode");
+		}
 
 		// TBD-09: retry/backoff/dead-letter belongs to the caller (Stage 2 SmsDispatchPolicy); this client makes
 		// exactly one attempt.
@@ -68,6 +73,10 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 			// the URL or host details.
 			return SmsDispatchResult.failure(UNREACHABLE);
 		}
+	}
+
+	private static boolean isAscii(String message) {
+		return message.chars().allMatch(c -> c <= 0x7F);
 	}
 
 	/**
