@@ -112,13 +112,16 @@ final class LedgerTestSupport {
 	/**
 	 * Rows that break the SRS B.5 application-layer shape rules: an INTAKE_INCREASE needs a source intake, no source
 	 * disbursement and a non-negative amount; a DISBURSEMENT_DECREASE needs a source disbursement, no source intake and a
-	 * negative amount; no resulting balance is negative. The schema allows such rows, which is why the module must not.
+	 * negative amount; a REVERSAL_INCREASE needs a source disbursement (the Reversal), no source intake and a positive
+	 * amount; no resulting balance is negative. The schema allows such rows, which is why the module must not.
 	 */
 	int entryShapeViolations(String farmerId) {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ? AND ("
 				+ "(event_type = 'INTAKE_INCREASE' AND (source_intake_id IS NULL OR source_disbursement_id IS NOT NULL "
 				+ "OR amount < 0)) OR (event_type = 'DISBURSEMENT_DECREASE' AND (source_disbursement_id IS NULL "
-				+ "OR source_intake_id IS NOT NULL OR amount >= 0)) OR resulting_balance < 0)", Integer.class,
+				+ "OR source_intake_id IS NOT NULL OR amount >= 0)) OR (event_type = 'REVERSAL_INCREASE' AND "
+				+ "(source_disbursement_id IS NULL OR source_intake_id IS NOT NULL OR amount <= 0)) "
+				+ "OR resulting_balance < 0)", Integer.class,
 				farmerId);
 	}
 
