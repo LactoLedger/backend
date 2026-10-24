@@ -23,9 +23,9 @@ class MySqlFlywaySmokeTest extends AbstractMySqlIntegrationTest {
 
 	// Given the migrations in db/migration
 	// When Flyway has run against the clean database
-	// Then all 14 migrations were applied successfully
+	// Then all 15 migrations were applied successfully
 	@Test
-	void reqNfScal62_givenMigrations_whenFlywayRuns_thenAllFourteenMigrationsApplied() {
+	void reqNfScal62_givenMigrations_whenFlywayRuns_thenAllFifteenMigrationsApplied() {
 		SchemaMatchesAppendixBTest.assertAllMigrationsApplied(flyway);
 	}
 
