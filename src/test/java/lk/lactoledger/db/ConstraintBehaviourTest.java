@@ -294,6 +294,20 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 				FK_PARENT_ROW_MISSING);
 	}
 
+	// Given a CONFIRMED Disbursement that already has one Reversal (B.6, V14)
+	// When a second Reversal points at the same original
+	// Then it is rejected by the unique idx_disbursement_reversal, while many non-Reversal rows (NULL) are accepted
+	@Test
+	void reqFuncDisb10_givenReversalOfOriginal_whenSecondReversalOfSameOriginal_thenRejectedAndNullsStillAllowed() {
+		String staff = staff();
+		String original = db.disbursement(farmer, staff, "5.00", "CONFIRMED");
+		assertThat(db.disbursement(farmer, staff, "5.00", "INITIATED", "BANK", original)).isNotNull();
+		assertRejected(() -> db.disbursement(farmer, staff, "5.00", "INITIATED", "BANK", original), DUPLICATE_ENTRY);
+		for (int i = 0; i < 3; i++) {
+			assertThat(db.disbursement(farmer, staff, "1.00", "INITIATED")).isNotNull();
+		}
+	}
+
 	// ---- foreign keys (no referential actions) ------------------------------------------------------------
 
 	// Given a Milk Intake Record insert
