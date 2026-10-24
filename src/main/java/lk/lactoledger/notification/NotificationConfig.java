@@ -19,7 +19,7 @@ public class NotificationConfig {
 
 	private static final Logger log = LoggerFactory.getLogger(NotificationConfig.class);
 
-	@Bean
+	@Bean(destroyMethod = "close")
 	SmsGatewayClient smsGatewayClient(NotifyProperties properties, ObjectProvider<RestClient.Builder> builders) {
 		if ("NotifyDEMO".equalsIgnoreCase(properties.senderId())) {
 			log.warn("Notify.lk sender id is NotifyDEMO, which must not carry OTP or financial content; "
