@@ -29,6 +29,9 @@ public class CollectionCenterRepository {
 			+ "WHERE collection_center_id = :scopeId ORDER BY name, collection_center_id LIMIT :limit OFFSET :offset";
 	private static final String COUNT_OWN = "SELECT COUNT(*) FROM collection_center WHERE collection_center_id = :scopeId";
 
+	private static final String FIND_FREQUENCY = "SELECT disbursement_frequency FROM collection_center "
+			+ "WHERE collection_center_id = :scopeId";
+
 	private static final RowMapper<CollectionCenter> ROW = (rs, n) -> new CollectionCenter(
 			rs.getString("collection_center_id"), rs.getString("name"), rs.getString("region"));
 
@@ -61,6 +64,12 @@ public class CollectionCenterRepository {
 	public Optional<CollectionCenter> findById(CallerScope scope, String collectionCenterId) {
 		return jdbc.sql(FIND_BY_ID).param("collectionCenterId", collectionCenterId).param("scopeId", centerId(scope))
 				.query(ROW).optional();
+	}
+
+	/** The caller's own center's Disbursement cadence (REQ-FUNC-DISB.11); empty when that center does not exist. */
+	public Optional<DisbursementFrequency> findDisbursementFrequency(CallerScope scope) {
+		return jdbc.sql(FIND_FREQUENCY).param("scopeId", centerId(scope))
+				.query((rs, n) -> DisbursementFrequency.valueOf(rs.getString("disbursement_frequency"))).optional();
 	}
 
 	private static String centerId(CallerScope scope) {
