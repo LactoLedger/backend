@@ -22,6 +22,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
+import lk.lactoledger.notification.NotifyProperties;
 import lk.lactoledger.notification.SmsTestSupport;
 
 import org.junit.jupiter.api.AfterEach;
@@ -56,6 +57,8 @@ class SmsReceiptDispatchIntegrationTest extends AbstractMySqlIntegrationTest {
 	private PlatformTransactionManager transactionManager;
 	@Autowired
 	private ApplicationEventPublisher publisher;
+	@Autowired
+	private NotifyProperties properties;
 	@Autowired
 	@Qualifier("notificationExecutor")
 	private ThreadPoolTaskExecutor notificationExecutor;
@@ -201,6 +204,15 @@ class SmsReceiptDispatchIntegrationTest extends AbstractMySqlIntegrationTest {
 		SmsTestSupport.awaitExecutorIdle(notificationExecutor);
 		assertThat(fakeSmsGateway.callCount()).isZero();
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sms_receipt", Integer.class)).isZero();
+	}
+
+	// Given the configured timeouts
+	// When connect and read are added
+	// Then one attempt is bounded by 5 seconds (REQ-NF-PERF-1.1, TC-PERF-01). This bounds one attempt only; real
+	//      latency needs a measurement against the real gateway (TBD-15)
+	@Test
+	void reqNfPerf11_givenConfiguredTimeouts_whenAdded_thenOneAttemptWithinFiveSeconds() {
+		assertThat(properties.connectTimeoutMillis() + properties.readTimeoutMillis()).isLessThanOrEqualTo(5000);
 	}
 
 	// Given 12 parallel Intakes for one Farmer
