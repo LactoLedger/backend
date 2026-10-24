@@ -44,8 +44,10 @@ class LedgerWriteGuardTest {
 				"+ \"INSERT INTO LEDGER_ENTRY (ledger_entry_id) VALUES (:id)\"",
 				"\"SELECT 1 FROM Ledger_Entry\"", " * Nothing here writes ledger_balance or ledger_entry.",
 				"// ledger_entry stays with the Ledger module", "/* ledger_balance */",
-				"SELECT farmer_id FROM farmer", "INSERT INTO sms_receipt (accumulated_ledger_balance) VALUES (:b)");
-		assertThat(offendingLines(sample)).containsExactly(sample.get(0), sample.get(1), sample.get(2));
+				"SELECT farmer_id FROM farmer", "INSERT INTO sms_receipt (accumulated_ledger_balance) VALUES (:b)",
+				"UPDATE farmer SET ledger_balance = 0 -- copy: accumulated_ledger_balance");
+		assertThat(offendingLines(sample)).containsExactly(sample.get(0), sample.get(1), sample.get(2),
+				sample.get(8));
 	}
 
 	// Given every main source file outside the ledger package
