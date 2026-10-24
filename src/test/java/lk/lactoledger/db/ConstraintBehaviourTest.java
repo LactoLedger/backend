@@ -308,6 +308,21 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 		}
 	}
 
+	// Given a Ledger_Entry insert
+	// When the event type is the new REVERSAL_INCREASE (V15), the two old ones, and an unknown value
+	// Then the three known values are accepted and the unknown one is rejected by the ENUM (B.5)
+	@Test
+	void reqFuncLedger2_givenLedgerEntryEventTypes_whenInserted_thenReversalIncreaseAcceptedUnknownRejected() {
+		String intake = intakeOfFarmer();
+		String disbursement = db.disbursement(farmer, staff(), "1.00", "CONFIRMED");
+
+		assertThat(db.ledger(farmer, "INTAKE_INCREASE", "10.00", "10.00", intake, null)).isNotNull();
+		assertThat(db.ledger(farmer, "DISBURSEMENT_DECREASE", "-1.00", "9.00", null, disbursement)).isNotNull();
+		assertThat(db.ledger(farmer, "REVERSAL_INCREASE", "1.00", "10.00", null, disbursement)).isNotNull();
+		assertRejected(() -> db.ledger(farmer, "REVERSAL_DECREASE", "1.00", "10.00", null, disbursement),
+				ENUM_DATA_TRUNCATED);
+	}
+
 	// ---- foreign keys (no referential actions) ------------------------------------------------------------
 
 	// Given a Milk Intake Record insert
