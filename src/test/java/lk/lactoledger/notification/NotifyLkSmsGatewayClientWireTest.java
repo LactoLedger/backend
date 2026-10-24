@@ -210,6 +210,90 @@ class NotifyLkSmsGatewayClientWireTest {
 		assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3000);
 	}
 
+	/** Headers go out, then the body never completes (declared length 1000). */
+	private static void stallBody(HttpExchange exchange) throws IOException {
+		exchange.sendResponseHeaders(200, 1000);
+		exchange.getResponseBody().write('{');
+		exchange.getResponseBody().flush();
+		try {
+			Thread.sleep(20_000);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	/** Headers go out, then one byte every 200 ms, forever. */
+	private static void trickleBody(HttpExchange exchange) throws IOException {
+		exchange.sendResponseHeaders(200, 0);
+		try {
+			while (true) {
+				exchange.getResponseBody().write('x');
+				exchange.getResponseBody().flush();
+				Thread.sleep(200);
+			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		catch (IOException e) {
+			// The client closed the connection at its deadline.
+		}
+	}
+
+	// Given a server that sends the headers and then stalls the body
+	// When a message is sent
+	// Then the whole call is cut at the deadline: a failure with the fixed text, well under 3 s
+	@Test
+	void reqFuncSms7_givenStalledBody_whenSent_thenDeadlineCutsTheCall() {
+		handler = NotifyLkSmsGatewayClientWireTest::stallBody;
+		long started = System.nanoTime();
+
+		SmsDispatchResult result = client(url()).send("0771234567", "Hello");
+
+		assertThat(result.isSuccess()).isFalse();
+		assertThat(result.detail()).isEqualTo("gateway unreachable");
+		assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3000);
+	}
+
+	// Given a server that trickles one byte every 200 ms forever
+	// When a message is sent
+	// Then the same deadline applies
+	@Test
+	void reqFuncSms7_givenTricklingBody_whenSent_thenDeadlineCutsTheCall() {
+		handler = NotifyLkSmsGatewayClientWireTest::trickleBody;
+		long started = System.nanoTime();
+
+		SmsDispatchResult result = client(url()).send("0771234567", "Hello");
+
+		assertThat(result.isSuccess()).isFalse();
+		assertThat(result.detail()).isEqualTo("gateway unreachable");
+		assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3000);
+	}
+
+	// Given two stalled calls on a 2-thread pool
+	// When a normal call and a third task follow
+	// Then the next send succeeds and the pool can still run a task (no thread is held forever)
+	@Test
+	void reqFuncSms7_givenTwoStalledCalls_whenNextCallsFollow_thenPoolNotExhausted() throws Exception {
+		SmsGatewayClient client = client(url());
+		handler = NotifyLkSmsGatewayClientWireTest::stallBody;
+		java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			var first = pool.submit(() -> client.send("0771234567", "Hello"));
+			var second = pool.submit(() -> client.send("0771234567", "Hello"));
+			assertThat(first.get(3, java.util.concurrent.TimeUnit.SECONDS).isSuccess()).isFalse();
+			assertThat(second.get(3, java.util.concurrent.TimeUnit.SECONDS).isSuccess()).isFalse();
+
+			handler = exchange -> respond(exchange, 200, SUCCESS);
+			assertThat(client.send("0771234567", "Hello").isSuccess()).isTrue();
+			assertThat(pool.submit(() -> 1).get(1, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(1);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+	}
+
 	// Given a server that has been stopped
 	// When a message is sent
 	// Then the connection is refused and the result is a quick failure
