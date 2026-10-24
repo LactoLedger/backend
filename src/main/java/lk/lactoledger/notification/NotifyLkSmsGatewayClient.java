@@ -4,8 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -18,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Notify.lk REST client (SRS 4.4, REQ-FUNC-SMS.1 to SMS.7). One attempt per call. Logs nothing: the number, message,
  * balance and API key must stay out of logs (ADR-0007 I8). Logging is the caller's job.
  */
-public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
+public class NotifyLkSmsGatewayClient implements SmsGatewayClient, AutoCloseable {
 
 	/** SRS 4.4: the gateway accepts at most 621 characters. */
 	static final int MAX_MESSAGE_LENGTH = 621;
@@ -33,10 +38,40 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 	private final RestClient restClient;
 	private final NotifyProperties properties;
 	private final JsonMapper jsonMapper = JsonMapper.builder().build();
+	private final ScheduledThreadPoolExecutor watchdog = newWatchdog();
 
 	public NotifyLkSmsGatewayClient(RestClient restClient, NotifyProperties properties) {
 		this.restClient = restClient;
 		this.properties = properties;
+	}
+
+	/**
+	 * One shared daemon thread per client that closes a stalled response at the deadline. It holds no thread while
+	 * idle (the core thread times out) and is shut down with the bean.
+	 */
+	private static ScheduledThreadPoolExecutor newWatchdog() {
+		ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, runnable -> {
+			Thread thread = new Thread(runnable, "sms-deadline");
+			thread.setDaemon(true);
+			return thread;
+		});
+		executor.setKeepAliveTime(1, TimeUnit.SECONDS);
+		executor.allowCoreThreadTimeOut(true);
+		executor.setRemoveOnCancelPolicy(true);
+		return executor;
+	}
+
+	/**
+	 * The hard limit for the WHOLE call: connect + read (4.5 s with the production values, REQ-NF-PERF-1.1, ADR-0009
+	 * D3). The JDK request timeout alone bounds only the wait for the response headers.
+	 */
+	long deadlineMillis() {
+		return (long) properties.connectTimeoutMillis() + properties.readTimeoutMillis();
+	}
+
+	@Override
+	public void close() {
+		watchdog.shutdownNow();
 	}
 
 	@Override
@@ -65,15 +100,57 @@ public class NotifyLkSmsGatewayClient implements SmsGatewayClient {
 
 		// TBD-09: retry/backoff/dead-letter belongs to the caller (Stage 2 SmsDispatchPolicy); this client makes
 		// exactly one attempt.
+		return post(form);
+	}
+
+	private SmsDispatchResult post(MultiValueMap<String, String> form) {
+		Deadline deadline = new Deadline();
+		ScheduledFuture<?> timer = null;
 		try {
+			timer = watchdog.schedule(deadline::expire, deadlineMillis(), TimeUnit.MILLISECONDS);
 			return restClient.post().uri(properties.baseUrl()).contentType(MediaType.APPLICATION_FORM_URLENCODED)
-					.body(form).exchange((request, response) -> toResult(response.getStatusCode().is2xxSuccessful(),
-							response.getBody()));
+					.body(form).exchange((request, response) -> {
+						deadline.attach(response);
+						SmsDispatchResult result = toResult(response.getStatusCode().is2xxSuccessful(),
+								response.getBody());
+						return deadline.isExpired() ? SmsDispatchResult.failure(UNREACHABLE) : result;
+					});
 		}
 		catch (RuntimeException e) {
-			// Covers RestClientException (connection, timeout, I/O while reading). Never e.getMessage(): it can carry
-			// the URL or host details.
+			// Covers RestClientException (connection, timeout, I/O while reading, a stream closed at the deadline).
+			// Never e.getMessage(): it can carry the URL or host details.
 			return SmsDispatchResult.failure(UNREACHABLE);
+		}
+		finally {
+			if (timer != null) {
+				timer.cancel(false);
+			}
+		}
+	}
+
+	/** Closes the response when the deadline passes, so a read blocked on a stalled body fails. */
+	private static final class Deadline {
+
+		private final AtomicReference<ClientHttpResponse> response = new AtomicReference<>();
+		private volatile boolean expired;
+
+		void attach(ClientHttpResponse attached) {
+			response.set(attached);
+			if (expired) {
+				attached.close();
+			}
+		}
+
+		void expire() {
+			expired = true;
+			ClientHttpResponse attached = response.get();
+			if (attached != null) {
+				attached.close();
+			}
+		}
+
+		boolean isExpired() {
+			return expired;
 		}
 	}
 
