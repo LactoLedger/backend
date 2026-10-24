@@ -49,7 +49,7 @@ a `knowledge_base.md` decision.
 mutation event`; the requirement (REQ-FUNC-LEDGER.6) gives no status. `InsufficientLedgerBalanceException` maps to `409`
 with the SRS error-table text. Both are explicit in `GlobalExceptionHandler`; an unmapped exception would be a 500.
 
-**D6. The Reversal increase path is NOT implemented.** REQ-FUNC-DISB.7 and SRS C.3 (`FlagDisbursement`/reversal) add the
+**D6. The Reversal increase path is NOT implemented.** _(Resolved in ADR-0011.)_ REQ-FUNC-DISB.7 and SRS C.3 (`FlagDisbursement`/reversal) add the
 amount back to the balance. That conflicts with Invariant 2, REQ-FUNC-LEDGER.2 and .6 (only an Intake raises the balance)
 and with the two-value `ledger_entry.event_type` enum of B.5. A Reversal Disbursement row is refused by the decrease
 path. This is open for Component 6, together with TBD-03 (who approves a Reversal). It is not resolved here.
