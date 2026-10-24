@@ -102,8 +102,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	private static Spec collectionCenterSpec() {
 		return spec("collection_center",
 				List.of(notNull("collection_center_id", "varchar(36)"), notNull("name", "varchar(150)"),
-						notNull("region", "varchar(100)"), createdAt(), updatedAt()),
-				List.of(pk("collection_center_id")), Map.of(), Map.of(), List.of());
+						notNull("region", "varchar(100)"),
+						notNullDefault("disbursement_frequency", "enum('WEEKLY','MONTHLY')", "MONTHLY"),
+						createdAt(), updatedAt()),
+				List.of(pk("collection_center_id")), Map.of(),
+				Map.of("disbursement_frequency", List.of("WEEKLY", "MONTHLY")), List.of());
 	}
 
 	private static Spec staffSpec() {
@@ -167,7 +170,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						nullable("reversal_justification_file_ref", "varchar(255)"), createdAt(), updatedAt()),
 				List.of(pk("disbursement_id"), idx("idx_disbursement_farmer", "farmer_id"),
 						idx("idx_disbursement_status", "status"),
-						idx("idx_disbursement_reversal", "reversal_of_disbursement_id")),
+						unique("idx_disbursement_reversal", "reversal_of_disbursement_id")),
 				Map.of("chk_disbursement_amount", "amount>0"),
 				Map.of("method", List.of("BANK", "CASH"), "frequency_context", List.of("WEEKLY", "MONTHLY"),
 						"status", List.of("INITIATED", "PROOF_UPLOADED", "CONFIRMED", "DISPUTED", "FLAGGED")),
@@ -231,11 +234,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-12, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-14, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -304,9 +307,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 12 were applied in order, all successfully
+	// Then versions 1 to 14 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTwelveSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToFourteenSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
