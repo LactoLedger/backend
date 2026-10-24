@@ -73,7 +73,8 @@ class DisbursementServicePropertyTest {
 		when(repository.findById(SCOPE, "disbursement-1")).thenReturn(Optional.of(new Disbursement("disbursement-1",
 				"farmer-1", "staff-1", method, amount, LocalDate.of(2026, 10, 24), DisbursementFrequency.MONTHLY,
 				DisbursementStatus.INITIATED)));
-		DisbursementService service = new DisbursementService(centers, farmers, ledger, repository);
+		DisbursementService service = new DisbursementService(centers, farmers, ledger, repository, mock(ProofStorage.class),
+				mock(ProofFileValidator.class), mock(org.springframework.transaction.support.TransactionOperations.class));
 		DisbursementRequest request = new DisbursementRequest("farmer-1", method, amount, LocalDate.of(2026, 10, 24),
 				DisbursementFrequency.MONTHLY);
 
