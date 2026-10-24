@@ -109,6 +109,16 @@ public final class DisbursementTestSupport {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ?", Integer.class, farmerId);
 	}
 
+	/** Applies an unrelated Intake increase through the Ledger module, in the caller's security context. */
+	public void applyIntake(org.springframework.transaction.support.TransactionOperations tx,
+			lk.lactoledger.ledger.LedgerService ledger, String centerId, String farmerId, String amount) {
+		String intake = db.intake(farmerId, centerId);
+		tx.executeWithoutResult(status -> {
+			var locked = ledger.lockLedger(new lk.lactoledger.auth.CallerScope.CenterScope(centerId), farmerId);
+			ledger.applyIntakeIncrease(locked, intake, new BigDecimal(amount));
+		});
+	}
+
 	public int disbursementCount(String farmerId) {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM disbursement WHERE farmer_id = ?", Integer.class, farmerId);
 	}
@@ -143,6 +153,8 @@ public final class DisbursementTestSupport {
 	public void cleanUp() {
 		for (String farmer : farmers) {
 			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
+			// Reversal rows first: they reference their originals through a self-referencing foreign key.
+			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ? AND reversal_of_disbursement_id IS NOT NULL", farmer);
 			jdbc.update("DELETE FROM disbursement WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
