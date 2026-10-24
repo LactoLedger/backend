@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -43,6 +44,14 @@ class DisbursementPackageRulesTest {
 		DisbursementRepository repository;
 	}
 
+	abstract static class StorageUserFixture {
+		ProofStorage storage;
+	}
+
+	abstract static class CryptoUserFixture {
+		javax.crypto.Cipher cipher;
+	}
+
 	// ---- rules --------------------------------------------------------------------------------------------
 
 	/** Classes in the package pattern with a dependency on a class whose name contains a forbidden word. */
@@ -60,6 +69,24 @@ class DisbursementPackageRulesTest {
 				.filter(c -> !c.getSimpleName().equals("DisbursementRepository"))
 				.filter(c -> c.getDirectDependenciesFromSelf().stream()
 						.anyMatch(d -> d.getTargetClass().getName().equals(DisbursementRepository.class.getName())))
+				.map(JavaClass::getName).toList();
+	}
+
+	/** Classes other than the allowed ones that depend directly on the target class. */
+	static List<String> usersOfExcept(JavaClasses classes, Class<?> target, Set<String> allowedSimpleNames) {
+		return classes.stream().filter(c -> !allowedSimpleNames.contains(c.getSimpleName()))
+				.filter(c -> !c.getName().equals(target.getName()))
+				.filter(c -> c.getDirectDependenciesFromSelf().stream()
+						.anyMatch(d -> d.getTargetClass().getName().equals(target.getName())))
+				.map(JavaClass::getName).toList();
+	}
+
+	/** Classes in the package pattern that depend on javax.crypto, except the allowed ones. */
+	static List<String> cryptoImportersIn(JavaClasses classes, String packagePattern, Set<String> allowedSimpleNames) {
+		return classes.stream().filter(c -> c.getPackageName().matches(packagePattern))
+				.filter(c -> !allowedSimpleNames.contains(c.getSimpleName()))
+				.filter(c -> c.getDirectDependenciesFromSelf().stream()
+						.anyMatch(d -> d.getTargetClass().getPackageName().startsWith("javax.crypto")))
 				.map(JavaClass::getName).toList();
 	}
 
@@ -113,6 +140,22 @@ class DisbursementPackageRulesTest {
 		assertThat(floatingPointLines(dir)).containsExactlyInAnyOrder("double x = 1.0;", "private float y;");
 	}
 
+	// Given fixtures that use ProofStorage and javax.crypto
+	// When the rules are applied
+	// Then only the offenders are reported, and an allowed class is not
+	@Test
+	void reqNfSec31_givenFixtures_whenStorageAndCryptoRulesApplied_thenOnlyOffendersReported() {
+		JavaClasses fixtures = new ClassFileImporter().importClasses(StorageUserFixture.class, CryptoUserFixture.class);
+
+		assertThat(usersOfExcept(fixtures, ProofStorage.class, Set.of("SomeoneElse")))
+				.containsExactly(StorageUserFixture.class.getName());
+		assertThat(usersOfExcept(fixtures, ProofStorage.class, Set.of("StorageUserFixture"))).isEmpty();
+		assertThat(cryptoImportersIn(fixtures, "lk\\.lactoledger\\.disbursement", Set.of("SomeoneElse")))
+				.containsExactly(CryptoUserFixture.class.getName());
+		assertThat(cryptoImportersIn(fixtures, "lk\\.lactoledger\\.disbursement", Set.of("CryptoUserFixture")))
+				.isEmpty();
+	}
+
 	// ---- the rules hold for the project -------------------------------------------------------------------
 
 	// Given every main class in lk.lactoledger.disbursement
@@ -131,6 +174,26 @@ class DisbursementPackageRulesTest {
 	@Test
 	void reqFuncDisb1_givenMainClasses_whenLookingForRepositoryUsers_thenOnlyDisbursementService() {
 		assertThat(repositoryUsersExcept(main(), "DisbursementService")).isEmpty();
+	}
+
+	// Given every main class
+	// When looking for users of ProofStorage
+	// Then only DisbursementService uses it (and EncryptedFileProofStorage, which implements it)
+	@Test
+	void reqNfSec31_givenMainClasses_whenLookingForProofStorageUsers_thenOnlyDisbursementService() {
+		assertThat(usersOfExcept(main(), ProofStorage.class, Set.of("DisbursementService", "EncryptedFileProofStorage")))
+				.isEmpty();
+	}
+
+	// Given every main class in lk.lactoledger.disbursement
+	// When looking for javax.crypto imports
+	// Then only EncryptedFileProofStorage has any
+	@Test
+	void reqNfSec31_givenDisbursementPackage_whenLookingForJavaxCrypto_thenOnlyEncryptedFileProofStorage() {
+		JavaClasses main = main();
+		assertThat(main.contain(EncryptedFileProofStorage.class)).isTrue();
+		assertThat(cryptoImportersIn(main, "lk\\.lactoledger\\.disbursement.*", Set.of("EncryptedFileProofStorage")))
+				.isEmpty();
 	}
 
 	// Given the sources of the disbursement package
