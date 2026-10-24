@@ -1,6 +1,9 @@
 package lk.lactoledger.disbursement;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.UUID;
 
 import lk.lactoledger.auth.AdminOnlyActions;
 import lk.lactoledger.auth.CallerScope;
@@ -31,6 +34,8 @@ public class DisbursementService {
 	/** DECIMAL(15,2) holds 15 digits in total, two of them after the point. */
 	static final int AMOUNT_SCALE = 2;
 	static final int MAX_INTEGER_DIGITS = 13;
+	/** The dispute reason column is VARCHAR(500). */
+	static final int MAX_REASON_CHARACTERS = 500;
 
 	private final CollectionCenterService centers;
 	private final FarmerCCService farmers;
@@ -39,10 +44,11 @@ public class DisbursementService {
 	private final ProofStorage storage;
 	private final ProofFileValidator validator;
 	private final TransactionOperations transactions;
+	private final Clock clock;
 
 	public DisbursementService(CollectionCenterService centers, FarmerCCService farmers, LedgerService ledger,
 			DisbursementRepository repository, ProofStorage storage, ProofFileValidator validator,
-			TransactionOperations transactions) {
+			TransactionOperations transactions, Clock clock) {
 		this.centers = centers;
 		this.farmers = farmers;
 		this.ledger = ledger;
@@ -50,6 +56,7 @@ public class DisbursementService {
 		this.storage = storage;
 		this.validator = validator;
 		this.transactions = transactions;
+		this.clock = clock;
 	}
 
 	/**
@@ -93,6 +100,123 @@ public class DisbursementService {
 		String reference = storage.save(proof.type(), proof.content());
 		confirmOrDiscard(scope, current, reference);
 		return requireInScope(scope, disbursementId).toResponse();
+	}
+
+	/**
+	 * Marks a CONFIRMED Disbursement DISPUTED with a reason (REQ-FUNC-DISB.6, Rule 7 item 1; ADR-0011 D3). No Ledger call
+	 * and no lock: the balance does not change, and no core field is touched (INV-08). Order: find (404), the transition
+	 * map and the Reversal-row check (409), reason (400), compare-and-set update (409 when it lost).
+	 *
+	 * @throws ResourceNotFoundException when the Disbursement is missing or in another Collection Center (404)
+	 * @throws DisbursementNotFlaggableException when it cannot move to DISPUTED, or is a Reversal row (409)
+	 * @throws InvalidRequestException when the reason is missing, blank or over 500 characters (400)
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (FLAG_DISBURSEMENT).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.FLAG_DISBURSEMENT)
+	@Transactional
+	public DisbursementResponse flagDisbursement(CallerScope scope, String disbursementId, FlagRequest request) {
+		Disbursement current = requireInScope(scope, disbursementId);
+		requireFlaggable(current);
+		String reason = requireReason(request == null ? null : request.reason());
+		if (repository.markDisputed(scope, disbursementId, reason) != 1) {
+			throw new DisbursementNotFlaggableException();
+		}
+		return requireInScope(scope, disbursementId).toResponse();
+	}
+
+	private static void requireFlaggable(Disbursement disbursement) {
+		if (disbursement.isReversal() || !disbursement.status().canTransitionTo(DisbursementStatus.DISPUTED)) {
+			throw new DisbursementNotFlaggableException();
+		}
+	}
+
+	/** The stripped reason, which must be non-blank and at most 500 characters. */
+	private static String requireReason(String reason) {
+		if (reason == null || reason.isBlank()) {
+			throw new InvalidRequestException();
+		}
+		String stripped = reason.strip();
+		if (stripped.codePointCount(0, stripped.length()) > MAX_REASON_CHARACTERS) {
+			throw new InvalidRequestException();
+		}
+		return stripped;
+	}
+
+	/**
+	 * Creates the Reversal Disbursement of a DISPUTED/FLAGGED original and restores the balance by exactly its amount
+	 * (REQ-FUNC-DISB.7, .8; INV-07; Rule 7 item 2; ADR-0011 D5 to D7). Deliberately not @Transactional: file IO stays
+	 * outside the database transaction. Order: find (404), state (400), reason (400), justification (400), save the
+	 * encrypted file, then one transaction (lock the Ledger first, re-read, existence check, insert the row, apply the
+	 * increase once). Any failure after the file was saved deletes it. The reason is validated but not stored.
+	 *
+	 * @throws ResourceNotFoundException when the original is missing or in another Collection Center (404)
+	 * @throws DisbursementNotFlaggedException when the original is not DISPUTED/FLAGGED (400)
+	 * @throws InvalidRequestException when the reason is missing, blank or over 500 characters (400)
+	 * @throws InvalidJustificationException when the file is missing, empty, oversize or not PDF/JPEG/PNG (400)
+	 * @throws DisbursementAlreadyReversedException when the original already has a Reversal (409)
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (REVERSE_DISBURSEMENT).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.REVERSE_DISBURSEMENT)
+	public ReversalResponse createReversal(CallerScope scope, String approvingStaffId, String originalId,
+			String reason, ProofUpload justification) {
+		Disbursement original = requireInScope(scope, originalId);
+		requireFlagged(original);
+		requireReason(reason);
+		ValidatedProof proof = validateJustification(justification);
+		String reference = storage.save(proof.type(), proof.content());
+		String reversalId = UUID.randomUUID().toString();
+		reverseOrDiscard(scope, approvingStaffId, original, reversalId, reference);
+		return requireInScope(scope, reversalId).toReversalResponse();
+	}
+
+	private static void requireFlagged(Disbursement disbursement) {
+		if (!disbursement.status().isDisputedOrFlagged()) {
+			throw new DisbursementNotFlaggedException();
+		}
+	}
+
+	/** Reuses the Proof of Payment validator; its failure becomes the justification text. */
+	private ValidatedProof validateJustification(ProofUpload justification) {
+		try {
+			return validator.validate(justification);
+		}
+		catch (InvalidProofOfPaymentException invalid) {
+			throw new InvalidJustificationException();
+		}
+	}
+
+	private void reverseOrDiscard(CallerScope scope, String approvingStaffId, Disbursement original,
+			String reversalId, String reference) {
+		try {
+			transactions.executeWithoutResult(
+					status -> reverse(scope, approvingStaffId, original, reversalId, reference));
+		}
+		catch (Throwable failed) {
+			storage.deleteQuietly(reference);
+			throw failed;
+		}
+	}
+
+	/** Lock first (ADR-0008 D2), then the row, the existence check, the insert, then the one Ledger increase. */
+	private void reverse(CallerScope scope, String approvingStaffId, Disbursement original, String reversalId,
+			String reference) {
+		LockedLedger locked = ledger.lockLedger(scope, original.farmerId());
+		Disbursement fresh = requireInScope(scope, original.disbursementId());
+		requireFlagged(fresh);
+		requireNotReversed(scope, fresh);
+		// OPEN ITEM — TBD-03: currently self-approved, approvingStaffId is NOT validated against original.initiatingStaffId; do not remove this comment without an explicit knowledge_base.md update.
+		int inserted = repository.insertReversal(scope, fresh.disbursementId(), reversalId, approvingStaffId,
+				LocalDate.now(clock), reference);
+		if (inserted != 1) {
+			throw new DisbursementNotFlaggedException();
+		}
+		ledger.applyReversalIncrease(locked, reversalId, fresh.amount());
+	}
+
+	private void requireNotReversed(CallerScope scope, Disbursement original) {
+		if (repository.findReversalOf(scope, original.disbursementId()).isPresent()) {
+			throw new DisbursementAlreadyReversedException();
+		}
 	}
 
 	private Disbursement requireInScope(CallerScope scope, String disbursementId) {
