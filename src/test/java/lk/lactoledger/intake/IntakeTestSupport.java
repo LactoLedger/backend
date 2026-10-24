@@ -19,19 +19,19 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * Test-only helpers for the Intake integration tests: committed rows, a staff security context and cleanup, because
  * these tests commit real transactions and the shared container must stay empty for the schema tests. Fake values only.
  */
-final class IntakeTestSupport {
+public final class IntakeTestSupport {
 
 	private final JdbcTemplate jdbc;
 	private final List<String> centers = new ArrayList<>();
 	private final List<String> farmers = new ArrayList<>();
 	private final ThreadPoolTaskExecutor notificationExecutor;
 
-	IntakeTestSupport(JdbcTemplate jdbc) {
+	public IntakeTestSupport(JdbcTemplate jdbc) {
 		this(jdbc, null);
 	}
 
 	/** With the notification executor, cleanup first waits for pending SMS Receipt tasks. */
-	IntakeTestSupport(JdbcTemplate jdbc, ThreadPoolTaskExecutor notificationExecutor) {
+	public IntakeTestSupport(JdbcTemplate jdbc, ThreadPoolTaskExecutor notificationExecutor) {
 		this.jdbc = jdbc;
 		this.notificationExecutor = notificationExecutor;
 	}
@@ -49,7 +49,7 @@ final class IntakeTestSupport {
 		SecurityContextHolder.clearContext();
 	}
 
-	String center() {
+	public String center() {
 		String id = UUID.randomUUID().toString();
 		jdbc.update("INSERT INTO collection_center (collection_center_id, name, region) VALUES (?, 'Test', 'Test')",
 				id);
@@ -58,7 +58,7 @@ final class IntakeTestSupport {
 	}
 
 	/** A Farmer whose consent is captured (the gate passes). */
-	String registeredFarmer(String centerId, String balance) {
+	public String registeredFarmer(String centerId, String balance) {
 		return farmer(centerId, balance, true);
 	}
 
@@ -76,7 +76,7 @@ final class IntakeTestSupport {
 		return id;
 	}
 
-	String mobileOf(String farmerId) {
+	public String mobileOf(String farmerId) {
 		return jdbc.queryForObject("SELECT mobile_number FROM farmer WHERE farmer_id = ?", String.class, farmerId);
 	}
 
@@ -94,13 +94,14 @@ final class IntakeTestSupport {
 		return jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ?", Integer.class, farmerId);
 	}
 
-	void cleanUp() {
+	public void cleanUp() {
 		if (notificationExecutor != null) {
 			SmsTestSupport.awaitExecutorIdle(notificationExecutor);
 		}
 		for (String farmer : farmers) {
 			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
 			SmsTestSupport.deleteReceiptsOfFarmer(jdbc, farmer);
+			jdbc.update("DELETE FROM inquiry WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
 		}
