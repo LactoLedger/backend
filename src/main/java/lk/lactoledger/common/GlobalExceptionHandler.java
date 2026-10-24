@@ -6,8 +6,12 @@ import jakarta.validation.ConstraintViolationException;
 import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
 import lk.lactoledger.collectioncenter.DuplicateUsernameException;
+import lk.lactoledger.disbursement.DisbursementAlreadyReversedException;
 import lk.lactoledger.disbursement.DisbursementNotAwaitingProofException;
+import lk.lactoledger.disbursement.DisbursementNotFlaggableException;
+import lk.lactoledger.disbursement.DisbursementNotFlaggedException;
 import lk.lactoledger.disbursement.FarmerNotBankEligibleException;
+import lk.lactoledger.disbursement.InvalidJustificationException;
 import lk.lactoledger.disbursement.InvalidProofOfPaymentException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
@@ -114,6 +118,30 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(DisbursementNotAwaitingProofException.class)
 	ResponseEntity<ApiResponse<Void>> disbursementNotAwaitingProof() {
 		return respond(HttpStatus.CONFLICT, DisbursementNotAwaitingProofException.MESSAGE);
+	}
+
+	/** REQ-FUNC-DISB.6: only a CONFIRMED non-Reversal Disbursement may be flagged. */
+	@ExceptionHandler(DisbursementNotFlaggableException.class)
+	ResponseEntity<ApiResponse<Void>> disbursementNotFlaggable() {
+		return respond(HttpStatus.CONFLICT, DisbursementNotFlaggableException.MESSAGE);
+	}
+
+	/** REQ-FUNC-DISB.7: the SRS table says 400 for an original that is not flagged. */
+	@ExceptionHandler(DisbursementNotFlaggedException.class)
+	ResponseEntity<ApiResponse<Void>> disbursementNotFlagged() {
+		return respond(HttpStatus.BAD_REQUEST, DisbursementNotFlaggedException.MESSAGE);
+	}
+
+	/** REQ-FUNC-DISB.7: a missing or invalid Reversal justification file. */
+	@ExceptionHandler(InvalidJustificationException.class)
+	ResponseEntity<ApiResponse<Void>> invalidJustification() {
+		return respond(HttpStatus.BAD_REQUEST, InvalidJustificationException.MESSAGE);
+	}
+
+	/** INV-07: a second Reversal of the same original (ADR-0011 D5). */
+	@ExceptionHandler(DisbursementAlreadyReversedException.class)
+	ResponseEntity<ApiResponse<Void>> disbursementAlreadyReversed() {
+		return respond(HttpStatus.CONFLICT, DisbursementAlreadyReversedException.MESSAGE);
 	}
 
 	/** REQ-FUNC-LEDGER.6: SRS gives the body but not the status; 403 is an ASSUMPTION (confirm with the SRS owner). */
