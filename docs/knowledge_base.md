@@ -194,8 +194,8 @@ tell me directly and I will build a distinct refund feature instead.
 
 - **Entity Name:** Ledger
   - **Core Attributes:** Farmer ID, cumulative balance (**must be ≥ 0 — see
-    Invariant 4, updated**), full history of Intake-based increases and
-    Disbursement-based decreases.
+    Invariant 4, updated**), full history of Intake-based increases,
+    Disbursement-based decreases and Reversal-based increases.
   - **Behaviors:** Balance increases on each Milk Intake Record; balance
     decreases only on a confirmed Disbursement with an attached Proof of
     Payment.
@@ -432,9 +432,11 @@ tell me directly and I will build a distinct refund feature instead.
 
 - **Invariant 2 (Established):** _For any_ sequence of Ledger-affecting
   events applied to a Farmer's Ledger, the balance changes **if and only if**
-  the event is either (a) a Milk Intake Record creation (increase) or (b) a
+  the event is one of (a) a Milk Intake Record creation (increase), (b) a
   Disbursement transitioning into `CONFIRMED` state with a Proof of Payment
-  attached (decrease) — no other event type may alter the balance, under any
+  attached (decrease), or (c) a Reversal Disbursement taking effect (increase by
+  exactly the original Disbursement's amount, Rule 7 item 2; project owner
+  decision, Stage 3) — no other event type may alter the balance, under any
   ordering or interleaving of events.
 
 - **Invariant 3 (Established):** _For any_ Milk Intake Record created, exactly
