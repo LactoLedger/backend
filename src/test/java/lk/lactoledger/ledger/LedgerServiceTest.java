@@ -357,9 +357,149 @@ class LedgerServiceTest {
 				.hasMessage(LedgerService.DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER);
 	}
 
+	private static final String REVERSAL = "reversal-1";
+
+	private void whenReversalWritesSucceed() {
+		when(repository.updateBalance(any(), any(), any())).thenReturn(1);
+		when(repository.insertReversalIncrease(any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+	}
+
+	private void verifyNoReversalWrites() {
+		verify(repository, org.mockito.Mockito.never()).updateBalance(any(), any(), any());
+		verify(repository, org.mockito.Mockito.never()).insertReversalIncrease(any(), any(), any(), any(), any(),
+				any(), any());
+	}
+
+	// Given a locked Ledger with balance 300.00
+	// When a Reversal increase of 200 is applied
+	// Then the checks run before the writes, the balance 500.00 is written once, one REVERSAL entry is appended with the
+	//      exact positive amount and the Reversal's id, and the result holds that entry id and balance
+	@Test
+	void reqFuncDisb7_givenLockedLedger_whenApplyingReversalIncrease_thenCheckedThenBalanceAndEntryWritten() {
+		whenReversalWritesSucceed();
+		LockedLedger ledger = locked("300.00");
+
+		LedgerEntryResult result = service.applyReversalIncrease(ledger, REVERSAL, new BigDecimal("200"));
+
+		BigDecimal expected = new BigDecimal("500.00");
+		assertThat(result.resultingBalance()).isEqualTo(expected);
+		ArgumentCaptor<String> entryId = ArgumentCaptor.forClass(String.class);
+		org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository);
+		order.verify(repository).lockBalance(SCOPE, FARMER);
+		order.verify(repository).existsEntryForDisbursement(SCOPE, FARMER, REVERSAL);
+		order.verify(repository).updateBalance(SCOPE, FARMER, expected);
+		order.verify(repository).insertReversalIncrease(org.mockito.ArgumentMatchers.eq(SCOPE), entryId.capture(),
+				org.mockito.ArgumentMatchers.eq(FARMER), org.mockito.ArgumentMatchers.eq(REVERSAL),
+				org.mockito.ArgumentMatchers.eq(new BigDecimal("200.00")), org.mockito.ArgumentMatchers.eq(expected),
+				org.mockito.ArgumentMatchers.eq(NOW_TRUNCATED));
+		assertThat(result.ledgerEntryId()).isEqualTo(entryId.getValue());
+		verifyNoMoreInteractions(repository);
+	}
+
+	// Given a locked Ledger at 0.00
+	// When a Reversal increase is applied
+	// Then it succeeds: an increase never needs a balance
+	@Test
+	void reqFuncDisb7_givenZeroBalance_whenApplyingReversalIncrease_thenAccepted() {
+		whenReversalWritesSucceed();
+
+		assertThat(service.applyReversalIncrease(locked("0.00"), REVERSAL, new BigDecimal("12.34")).resultingBalance())
+				.isEqualTo(new BigDecimal("12.34"));
+	}
+
+	// Given a missing Reversal id, or a zero, negative, over-scale or null amount
+	// When the Reversal increase is applied
+	// Then it is rejected with the fixed message and nothing is read or written
+	@Test
+	void reqFuncDisb7_givenInvalidInput_whenApplyingReversalIncrease_thenRejectedBeforeAnyWrite() {
+		LockedLedger ledger = locked("10.00");
+		for (BigDecimal amount : new BigDecimal[] { null, BigDecimal.ZERO, new BigDecimal("-1"),
+				new BigDecimal("1.001") }) {
+			assertThatThrownBy(() -> service.applyReversalIncrease(ledger, REVERSAL, amount))
+					.isInstanceOf(IllegalArgumentException.class)
+					.hasMessage(LedgerArithmetic.INVALID_DECREASE_AMOUNT);
+		}
+		for (String id : new String[] { null, "", "  " }) {
+			assertThatThrownBy(() -> service.applyReversalIncrease(ledger, id, BigDecimal.ONE))
+					.isInstanceOf(IllegalArgumentException.class).hasMessage(LedgerService.DISBURSEMENT_ID_REQUIRED);
+		}
+		verifyNoReversalWrites();
+		verify(repository, org.mockito.Mockito.never()).existsEntryForDisbursement(any(), any(), any());
+	}
+
+	// Given a result that would not fit DECIMAL(15,2)
+	// When the Reversal increase is applied
+	// Then IllegalStateException from the shared arithmetic, and nothing is written
+	@Test
+	void reqFuncDisb7_givenOverflowingResult_whenApplyingReversalIncrease_thenRejectedBeforeAnyWrite() {
+		LockedLedger ledger = locked("9999999999999.99");
+
+		assertThatThrownBy(() -> service.applyReversalIncrease(ledger, REVERSAL, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerArithmetic.BALANCE_OVERFLOW);
+		verifyNoReversalWrites();
+	}
+
+	// Given a Reversal that already has its entry
+	// When a second increase is applied for it
+	// Then it fails with the fixed message and nothing is written (exactly once)
+	@Test
+	void reqFuncDisb7_givenReversalAlreadyApplied_whenApplyingAgain_thenRejectedAndNothingWritten() {
+		when(repository.existsEntryForDisbursement(SCOPE, FARMER, REVERSAL)).thenReturn(true);
+		LockedLedger ledger = locked("10.00");
+
+		assertThatThrownBy(() -> service.applyReversalIncrease(ledger, REVERSAL, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.DUPLICATE_DISBURSEMENT);
+		verifyNoReversalWrites();
+	}
+
+	// Given an increase that succeeded
+	// When the same LockedLedger is applied again
+	// Then it is refused as stale, with no second write
+	@Test
+	void reqFuncDisb7_givenLedgerAlreadyApplied_whenApplyingReversalAgain_thenRefusedAsStale() {
+		whenReversalWritesSucceed();
+		LockedLedger ledger = locked("10.00");
+		service.applyReversalIncrease(ledger, REVERSAL, BigDecimal.ONE);
+
+		assertThatThrownBy(() -> service.applyReversalIncrease(ledger, "reversal-2", BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class);
+		verify(repository).updateBalance(any(), any(), any());
+	}
+
+	// Given the repository matches no Farmer row on update, or no valid Reversal on insert
+	// When the Reversal increase is applied
+	// Then it fails as an illegal state with the fixed message (the caller's transaction rolls back)
+	@Test
+	void reqFuncDisb7_givenWriteMatchesNothing_whenApplyingReversalIncrease_thenIllegalState() {
+		when(repository.updateBalance(any(), any(), any())).thenReturn(0);
+		assertThatThrownBy(() -> service.applyReversalIncrease(locked("10.00"), REVERSAL, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.WRITE_FAILED);
+		verify(repository, org.mockito.Mockito.never()).insertReversalIncrease(any(), any(), any(), any(), any(),
+				any(), any());
+
+		when(repository.updateBalance(any(), any(), any())).thenReturn(1);
+		when(repository.insertReversalIncrease(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+		assertThatThrownBy(() -> service.applyReversalIncrease(locked("10.00"), REVERSAL, BigDecimal.ONE))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.REVERSAL_NOT_VALID_FOR_FARMER);
+	}
+
+	// Given a Farmer scope
+	// When a Reversal increase is attempted
+	// Then the repository's refusal is passed on and nothing is written
+	@Test
+	void reqFuncLedger5_givenNonCenterScope_whenReversing_thenAccessDeniedAndNoWrite() {
+		CallerScope scope = new FarmerScope(FARMER);
+		LockedLedger forged = new LockedLedger(scope, FARMER, new BigDecimal("5.00"));
+		when(repository.existsEntryForDisbursement(scope, FARMER, REVERSAL)).thenThrow(new AccessDeniedException("no"));
+
+		assertThatThrownBy(() -> service.applyReversalIncrease(forged, REVERSAL, BigDecimal.ONE))
+				.isInstanceOf(AccessDeniedException.class);
+		verifyNoReversalWrites();
+	}
+
 	// Given no event type, or each supported one
 	// When the guard runs
-	// Then null is an UnsupportedLedgerMutationException with the SRS text, and both real types pass
+	// Then null is an UnsupportedLedgerMutationException with the SRS text, and all three real types pass
 	@Test
 	void reqFuncLedger6_givenNoEventType_whenGuarding_thenUnauthorizedMutation() {
 		assertThatThrownBy(() -> LedgerEventType.requireSupported(null))
@@ -368,7 +508,7 @@ class LedgerServiceTest {
 			LedgerEventType.requireSupported(type);
 		}
 		assertThat(LedgerEventType.values()).extracting(Enum::name)
-				.containsExactly("INTAKE_INCREASE", "DISBURSEMENT_DECREASE");
+				.containsExactly("INTAKE_INCREASE", "DISBURSEMENT_DECREASE", "REVERSAL_INCREASE");
 	}
 
 	// Given a Farmer with balance 500.00
