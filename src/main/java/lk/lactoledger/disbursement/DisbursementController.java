@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,6 +58,40 @@ public class DisbursementController {
 			@RequestPart(name = "proofFile", required = false) MultipartFile proofFile) {
 		return ApiResponse.ok(service.uploadProofOfPayment(CallerScope.from(currentCaller.require()), id,
 				toUpload(proofFile)));
+	}
+
+	/**
+	 * REQ-FUNC-DISB.6: flags a CONFIRMED Disbursement DISPUTED with a reason. 200 with the Disbursement in DISPUTED
+	 * status. A missing or unreadable body is the global 400 "Invalid request".
+	 */
+	@PostMapping("/{id}/flag")
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.FLAG_DISBURSEMENT)
+	public ApiResponse<DisbursementResponse> flag(@PathVariable("id") String id, @RequestBody FlagRequest request) {
+		return ApiResponse.ok(service.flagDisbursement(CallerScope.from(currentCaller.require()), id, request));
+	}
+
+	/**
+	 * REQ-FUNC-DISB.7, .8: creates the Reversal of a flagged Disbursement. Both parts are optional at the Spring level, so
+	 * a missing one reaches the service and gets its own text. The approving Admin is the caller (TBD-03: self-approved).
+	 */
+	@PostMapping(value = "/{id}/reversal", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.REVERSE_DISBURSEMENT)
+	public ApiResponse<ReversalResponse> reverse(@PathVariable("id") String id,
+			@RequestPart(name = "justificationFile", required = false) MultipartFile justificationFile,
+			@RequestParam(name = "reason", required = false) String reason) {
+		AuthenticatedPrincipal caller = currentCaller.require();
+		return ApiResponse.ok(service.createReversal(CallerScope.from(caller), caller.identityId(), id, reason,
+				toJustification(justificationFile)));
+	}
+
+	private static ProofUpload toJustification(MultipartFile part) {
+		try {
+			return toUpload(part);
+		}
+		catch (InvalidProofOfPaymentException unreadable) {
+			throw new InvalidJustificationException();
+		}
 	}
 
 	private static ProofUpload toUpload(MultipartFile part) {
