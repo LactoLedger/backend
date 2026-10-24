@@ -150,6 +150,14 @@ class NotifyLkSmsGatewayClientTest {
 		server.verify();
 	}
 
+	// Given the connect and read timeouts of the properties
+	// When the deadline of the whole call is read
+	// Then it is exactly connect + read (REQ-NF-PERF-1.1, ADR-0009 D3: 4.5 s with the production values)
+	@Test
+	void reqNfPerf11_givenTimeouts_whenDeadlineRead_thenConnectPlusRead() {
+		assertThat(client.deadlineMillis()).isEqualTo(1500 + 3000);
+	}
+
 	// Given a Sinhala message (escaped, so the source stays ASCII)
 	// When sent
 	// Then the form carries type=unicode (SRS 4.4, ASSUMPTION A3)
