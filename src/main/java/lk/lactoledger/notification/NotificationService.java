@@ -12,11 +12,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Sends one SMS Receipt per committed Milk Intake Record and stores one sms_receipt row (REQ-FUNC-SMS.1, .2, .3, .7,
- * Invariant 3, BR-04, ADR-0007 I3). Also sends Inquiry replies (REQ-FUNC-SMS.4, .6). Runs after commit on the notification executor, so a gateway problem never
- * touches the committed Intake or Ledger. Every Farmer gets a receipt: there is no phone-type check (REQ-FUNC-SMS.2).
- * The balance comes from the event, never from a Ledger read: this module does not touch the Ledger.
- * The listener never throws. Logs only fixed words and the opaque intake id (ASSUMPTION A6, ADR-0007 I8).
- * There is no retry here (TBD-09, see {@link SmsDispatchPolicy}).
+ * Invariant 3, BR-04, ADR-0007 I3). Also sends Inquiry replies (REQ-FUNC-SMS.4, .6), with no row.
+ * <p>
+ * Runs after commit on the notification executor, so a gateway problem never touches the committed Intake or Ledger.
+ * Every Farmer gets a receipt: there is no phone-type check (REQ-FUNC-SMS.2). The balance comes from the event, never
+ * from a Ledger read: this module does not touch the Ledger. The listeners never throw. Logs only fixed words and the
+ * opaque intake id or inquiry id (ASSUMPTIONS A6 and A2, ADR-0007 I8). There is no retry here (TBD-09, see
+ * {@link SmsDispatchPolicy}).
  */
 @Service
 public class NotificationService {
