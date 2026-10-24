@@ -149,4 +149,24 @@ class NotifyLkSmsGatewayClientTest {
 		assertThat(client.send("0771234567", "a".repeat(621)).isSuccess()).isTrue();
 		server.verify();
 	}
+
+	// Given a Sinhala message (escaped, so the source stays ASCII)
+	// When sent
+	// Then the form carries type=unicode (SRS 4.4, ASSUMPTION A3)
+	@Test
+	void reqFuncSms4_givenSinhalaMessage_whenSend_thenTypeUnicodeSent() {
+		String sinhala = "සුභ දවසක්";
+		MultiValueMap<String, String> expected = new LinkedMultiValueMap<>();
+		expected.add("user_id", "u-1");
+		expected.add("api_key", "k-1");
+		expected.add("sender_id", "s-1");
+		expected.add("to", "94771234567");
+		expected.add("message", sinhala);
+		expected.add("type", "unicode");
+		server.expect(requestTo(URL)).andExpect(content().formData(expected))
+				.andRespond(withSuccess(SUCCESS_BODY, MediaType.APPLICATION_JSON));
+
+		assertThat(client.send("0771234567", sinhala).isSuccess()).isTrue();
+		server.verify();
+	}
 }
