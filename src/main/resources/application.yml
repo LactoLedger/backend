@@ -39,6 +39,13 @@ lactoledger:
   bank-account:
     # Base64 of exactly 32 random bytes (AES-256); startup fails otherwise (ADR-0006 D3, TBD-16).
     encryption-key: ${BANK_ACCOUNT_ENCRYPTION_KEY}
+  proof:
+    # Proof of Payment files (ADR-0010). No defaults for the directory and the key: a missing one must stop startup.
+    storage-dir: ${PROOF_STORAGE_DIR}
+    # Base64 of exactly 32 random bytes (AES-256), a key of its own, separate from the bank account key.
+    encryption-key: ${PROOF_ENCRYPTION_KEY}
+    # 5 MB is a PLACEHOLDER (TBD-29): the SRS sets no maximum Proof of Payment size.
+    max-bytes: ${PROOF_MAX_BYTES:5242880}
   notify:
     user-id: ${NOTIFY_LK_USER_ID}
     api-key: ${NOTIFY_LK_API_KEY}
