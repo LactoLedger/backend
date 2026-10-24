@@ -176,7 +176,9 @@ tell me directly and I will build a distinct refund feature instead.
 
 - **Entity Name:** Collection Center
   - **Core Attributes:** Center ID/name, region (part of the MILCO island-wide
-    network), list of affiliated Collection Center Staff/Admin accounts. No
+    network), Disbursement cadence (`WEEKLY` or `MONTHLY`, a per-center setting
+    per Rule 5, default `MONTHLY`), list of affiliated Collection Center
+    Staff/Admin accounts. No
     further attribute list (e.g. cooperative affiliation type, chilling
     capacity) is given in either source document; add only if your build
     actually needs it.
