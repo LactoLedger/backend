@@ -23,8 +23,14 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: uploading the Proof of Payment, which confirms a Disbursement, is Admin-only (ADR-0010 D9). */
 	public static final String CONFIRM_DISBURSEMENT = "CONFIRM_DISBURSEMENT";
 
+	/** ASSUMPTION under TBD-07: flagging a CONFIRMED Disbursement for reversal is Admin-only (ADR-0011 D10). */
+	public static final String FLAG_DISBURSEMENT = "FLAG_DISBURSEMENT";
+
+	/** ASSUMPTION under TBD-07: creating a Reversal Disbursement is Admin-only (ADR-0011 D10). */
+	public static final String REVERSE_DISBURSEMENT = "REVERSE_DISBURSEMENT";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
-			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT);
+			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT, FLAG_DISBURSEMENT, REVERSE_DISBURSEMENT);
 
 	private AdminOnlyActions() {
 	}
