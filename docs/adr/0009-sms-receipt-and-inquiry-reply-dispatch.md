@@ -27,7 +27,11 @@ is no retry, no backoff and no dead-letter. A later policy replaces that one cla
 policy and never on `SmsGatewayClient` (ArchUnit pins it).
 
 **D3. Gateway client.** `NotifyLkSmsGatewayClient` sends a form POST, so `api_key` stays out of URLs and access logs
-(the SRS allows GET or POST without saying how a POST is encoded). Success is HTTP 2xx plus `"status": "success"`; every
+(the SRS allows GET or POST without saying how a POST is encoded). `NotifyProperties` refuses a `base-url` that is not
+an absolute `https` URL with a host (Constraint 4, TLS 1.2+), because the body carries the key; the only exception is a
+loopback host (`localhost`, `127.0.0.1`, `[::1]`), so local wire tests can use `http`. Redirects are never followed, so
+the key is never re-posted. The client reads at most 2048 bytes of the response; a larger body is a failure, never a
+success. Success is HTTP 2xx plus `"status": "success"`; every
 other outcome is a generic failure carrying the truncated raw body (TBD-14: no failure schema is assumed). Timeouts are
 1500 ms connect and 3000 ms read, worst case 4.5 s, under the 5 s target of Constraint 7 (ASSUMPTION). Stored mobile
 numbers are normalized to `9471XXXXXXX` (ASSUMPTION: spaces, hyphens and a leading `+` are stripped; local and
@@ -74,6 +78,9 @@ only `notification` touches `SmsReceiptRepository` and `NotifyLkSmsGatewayClient
 3. `mobileNumber` comes from the registered Farmer, whatever the phone type.
 4. Do not call the notification module directly; do not catch the dispatch (it is async, after commit).
 5. REQ-FUNC-SMS.5 and REQ-FUNC-PORTAL.8 and .9 (Portal visibility of the reply) are Epic 9.
+6. The reply service must run inside a transaction (`@Transactional`): a `@TransactionalEventListener` is silently
+   skipped when no transaction is active, which would drop the SMS. Epic 9 must include an integration test that sees
+   the SMS fire after its commit.
 
 ## Consequences
 
@@ -90,5 +97,8 @@ only `notification` touches `SmsReceiptRepository` and `NotifyLkSmsGatewayClient
 - **TBD-26 (new):** Inquiry-reply maximum length and Unicode handling.
 - **No status column on `sms_receipt`:** a failed dispatch is visible only in a WARN log. Proposal: a `dispatch_status`
   column in a later migration, with an Appendix B.7 edit and a `SchemaMatchesAppendixBTest` change. Not done.
+- **Farmer mobile number format (TBD-27):** registration checks only length (at most 20), while the gateway accepts only
+  Sri Lankan mobile formats (after normalization). A malformed number means the Farmer never gets a receipt, and the
+  only trace is a WARN log (Rule 4, INV-03). Documentation only; no code change.
 - **Crash window:** a crash between the send and the insert can send an SMS without a row.
 - **A failed reply SMS** leaves no trace except the WARN log.
