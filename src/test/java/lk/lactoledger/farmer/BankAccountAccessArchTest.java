@@ -29,10 +29,11 @@ import org.junit.jupiter.api.io.TempDir;
 class BankAccountAccessArchTest {
 
 	/**
-	 * Classes allowed to import javax.crypto: the bank account protector, and the HS256 signer of ADR-0002 (it needs a
+	 * Classes allowed to import javax.crypto: the bank account protector, the Proof of Payment file storage (ADR-0010 D8), and the HS256 signer of ADR-0002 (it needs a
 	 * SecretKeySpec; it never touches bank data).
 	 */
-	static final Set<String> CRYPTO_USERS = Set.of("AesGcmBankAccountProtector", "JwtTokenProvider");
+	static final Set<String> CRYPTO_USERS = Set.of("AesGcmBankAccountProtector", "JwtTokenProvider",
+			"EncryptedFileProofStorage");
 	static final Set<String> BANK_COLUMN_USERS = Set.of("FarmerRepository.java");
 
 	// ---- fixtures: nested, so the project-wide rules skip them (same convention as the other arch tests) ------
