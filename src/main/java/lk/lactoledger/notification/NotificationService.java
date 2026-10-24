@@ -1,5 +1,6 @@
 package lk.lactoledger.notification;
 
+import lk.lactoledger.inquiry.InquiryReplySubmittedEvent;
 import lk.lactoledger.intake.MilkIntakeRecordedEvent;
 
 import org.slf4j.Logger;
@@ -11,7 +12,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Sends one SMS Receipt per committed Milk Intake Record and stores one sms_receipt row (REQ-FUNC-SMS.1, .2, .3, .7,
- * Invariant 3, BR-04, ADR-0007 I3). Runs after commit on the notification executor, so a gateway problem never
+ * Invariant 3, BR-04, ADR-0007 I3). Also sends Inquiry replies (REQ-FUNC-SMS.4, .6). Runs after commit on the notification executor, so a gateway problem never
  * touches the committed Intake or Ledger. Every Farmer gets a receipt: there is no phone-type check (REQ-FUNC-SMS.2).
  * The balance comes from the event, never from a Ledger read: this module does not touch the Ledger.
  * The listener never throws. Logs only fixed words and the opaque intake id (ASSUMPTION A6, ADR-0007 I8).
@@ -48,17 +49,52 @@ public class NotificationService {
 		if (repository.existsForIntake(event.intakeId())) {
 			return;
 		}
-		SmsDispatchResult result = dispatch(event);
+		SmsDispatchResult result = dispatch(event.mobileNumber(), SmsReceiptMessageFormatter.format(event));
 		if (!result.isSuccess()) {
 			log.warn("SMS receipt dispatch failed, intakeId={}", event.intakeId());
 		}
 		repository.insert(toRow(event));
 	}
 
-	/** A throwing policy is a failed attempt: the row is still stored (REQ-FUNC-SMS.7). */
-	private SmsDispatchResult dispatch(MilkIntakeRecordedEvent event) {
+	/**
+	 * Sends an Inquiry reply to the Farmer (REQ-FUNC-SMS.4, .6, .7). The reply is already persisted on the Inquiry row
+	 * by the Epic 9 reply service, so there is no repository and no sms_receipt row. No phone-type check. Logs only
+	 * fixed words and the opaque inquiry id (ASSUMPTION A2).
+	 */
+	@Async("notificationExecutor")
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	void onInquiryReplySubmitted(InquiryReplySubmittedEvent event) {
 		try {
-			return policy.dispatch(event.mobileNumber(), SmsReceiptMessageFormatter.format(event));
+			sendReply(event);
+		}
+		catch (RuntimeException e) {
+			log.warn("Inquiry reply SMS handling failed, inquiryId={}", event.inquiryId());
+		}
+	}
+
+	private void sendReply(InquiryReplySubmittedEvent event) {
+		if (!canSend(event)) {
+			log.warn("Inquiry reply SMS skipped, nothing to send, inquiryId={}", event.inquiryId());
+			return;
+		}
+		SmsDispatchResult result = dispatch(event.mobileNumber(), InquiryReplyMessageFormatter.format(event.replyText()));
+		if (!result.isSuccess()) {
+			log.warn("Inquiry reply SMS dispatch failed, inquiryId={}", event.inquiryId());
+		}
+	}
+
+	private static boolean canSend(InquiryReplySubmittedEvent event) {
+		return hasText(event.mobileNumber()) && hasText(event.replyText());
+	}
+
+	private static boolean hasText(String value) {
+		return value != null && !value.isBlank();
+	}
+
+	/** A throwing policy is a failed attempt, never an exception (REQ-FUNC-SMS.7). */
+	private SmsDispatchResult dispatch(String mobileNumber, String message) {
+		try {
+			return policy.dispatch(mobileNumber, message);
 		}
 		catch (RuntimeException e) {
 			return SmsDispatchResult.failure("dispatch error");
