@@ -31,6 +31,7 @@ public class LedgerService {
 	static final String DUPLICATE_DISBURSEMENT = "A ledger entry already exists for this disbursement";
 	static final String DISBURSEMENT_NOT_CONFIRMED_FOR_FARMER = "Disbursement is not a confirmed disbursement of this farmer for this amount";
 	static final String DISBURSEMENT_ID_REQUIRED = "Disbursement id is required";
+	static final String REVERSAL_NOT_VALID_FOR_FARMER = "Disbursement is not a confirmed reversal of a flagged disbursement of this farmer for this amount";
 	/** Fixed text: ADR-0007 I8 allows no id, amount or balance in a log line. */
 	static final String AUDIT_DIVERGENCE = "Ledger audit found a stored balance that differs from the replayed history";
 	static final String WRITE_FAILED = "Ledger balance update did not match the locked farmer";
@@ -101,8 +102,8 @@ public class LedgerService {
 	/**
 	 * Applies the one DISBURSEMENT_DECREASE of a CONFIRMED Disbursement (REQ-FUNC-LEDGER.3, .4; INV-05). Contract: the
 	 * Disbursement row must already be saved as CONFIRMED in the same transaction (SRS Appendix C.3, step 3 then 4).
-	 * The non-negative check here, under the lock, is the authoritative one. A Reversal Disbursement is refused;
-	 * the Reversal increase path is deferred to Component 6.
+	 * The non-negative check here, under the lock, is the authoritative one. A Reversal Disbursement is refused here;
+	 * its increase is {@link #applyReversalIncrease} (ADR-0011).
 	 *
 	 * @param amount the Disbursement's positive amount; the entry stores it negated
 	 * @throws IllegalArgumentException when the disbursement id or the amount is invalid
@@ -127,6 +128,48 @@ public class LedgerService {
 		String entryId = UUID.randomUUID().toString();
 		writeDecrease(ledger, entryId, disbursementId, validAmount, newBalance);
 		return new LedgerEntryResult(entryId, newBalance);
+	}
+
+	/**
+	 * Applies the one REVERSAL_INCREASE of a Reversal Disbursement (REQ-FUNC-DISB.7, INV-07; Invariant 2; ADR-0011 D1, D2):
+	 * the balance rises by exactly the original Disbursement's amount. Contract as for the decrease: lock first, and the
+	 * Reversal row (CONFIRMED, linked to a DISPUTED/FLAGGED original that has its decrease entry) must already be saved in
+	 * the same transaction. An increase never needs a balance, so a Farmer at 0.00 can be reversed.
+	 *
+	 * @param amount the Reversal's positive amount (the original's); the entry stores it positive
+	 * @throws IllegalArgumentException when the Reversal id or the amount is invalid
+	 * @throws IllegalStateException when an entry for this Reversal exists, the ledger was already applied, the result
+	 *         does not fit, or the Reversal is not this Farmer's valid Reversal of this amount
+	 */
+	@RequiresCollectionCenterRole
+	@Transactional(propagation = Propagation.MANDATORY)
+	public LedgerEntryResult applyReversalIncrease(LockedLedger ledger, String reversalDisbursementId,
+			BigDecimal amount) {
+		LedgerEventType.requireSupported(LedgerEventType.REVERSAL_INCREASE);
+		if (reversalDisbursementId == null || reversalDisbursementId.isBlank()) {
+			throw new IllegalArgumentException(DISBURSEMENT_ID_REQUIRED);
+		}
+		BigDecimal validAmount = LedgerArithmetic.normaliseDecreaseAmount(amount);
+		BigDecimal newBalance = LedgerArithmetic.increase(ledger.balance(), validAmount);
+		if (repository.existsEntryForDisbursement(ledger.scope(), ledger.farmerId(), reversalDisbursementId)) {
+			throw new IllegalStateException(DUPLICATE_DISBURSEMENT);
+		}
+		ledger.consume();
+		String entryId = UUID.randomUUID().toString();
+		writeReversal(ledger, entryId, reversalDisbursementId, validAmount, newBalance);
+		return new LedgerEntryResult(entryId, newBalance);
+	}
+
+	private void writeReversal(LockedLedger ledger, String entryId, String reversalId, BigDecimal amount,
+			BigDecimal newBalance) {
+		if (repository.updateBalance(ledger.scope(), ledger.farmerId(), newBalance) != 1) {
+			throw new IllegalStateException(WRITE_FAILED);
+		}
+		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+		if (repository.insertReversalIncrease(ledger.scope(), entryId, ledger.farmerId(), reversalId, amount,
+				newBalance, now) != 1) {
+			throw new IllegalStateException(REVERSAL_NOT_VALID_FOR_FARMER);
+		}
 	}
 
 	private void writeDecrease(LockedLedger ledger, String entryId, String disbursementId, BigDecimal amount,
