@@ -16,7 +16,8 @@
  * ({@code applyDisbursementDecrease}, same protocol; the Disbursement row must already be CONFIRMED in the same
  * transaction), the lock-free creation-time pre-check ({@code wouldGoNegative}, a hint only) and the read-only
  * balance-replay audit ({@code replayBalance}, served by {@code LedgerAuditController}). A {@code LockedLedger} is
- * single-use: applying a change consumes it, because the balance it holds is stale afterwards. The Reversal increase
- * path is NOT implemented; it is deferred to Component 6 (ADR-0008 D6).
+ * single-use: applying a change consumes it, because the balance it holds is stale afterwards. The Reversal
+ * increase ({@code applyReversalIncrease}, ADR-0011) is the third authorized event: it restores exactly the original
+ * Disbursement's amount once a Reversal Disbursement exists for a flagged one.
  */
 package lk.lactoledger.ledger;
