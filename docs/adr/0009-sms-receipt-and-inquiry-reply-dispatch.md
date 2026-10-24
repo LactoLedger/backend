@@ -1,6 +1,6 @@
 # ADR-0009: SMS Receipt and Inquiry-reply dispatch (SRS §3.5, §4.4, Appendix B.7, B.9, C.2)
 
-- **Status:** **Accepted — D1 to D9 below. TBD-01, TBD-09, TBD-14 and TBD-15 stay open in SRS Appendix G; D1, D2, D3 and D5 record the assumption made for each. TBD-26 (Inquiry-reply length and Unicode) is new and open (D8). The Inquiry reply WRITE path and Portal visibility are NOT built (Epic 9).**
+- **Status:** **Accepted — D1 to D9 below. TBD-01, TBD-09, TBD-14 and TBD-15 stay open in SRS Appendix G; D1, D2, D3 and D5 record the assumption made for each. TBD-26 (Inquiry-reply length and Unicode, D8) and TBD-27 (Farmer mobile number format) are new and open. The Inquiry reply WRITE path and Portal visibility are NOT built (Epic 9).**
 - **Date:** 2026-10-24
 - **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
 
@@ -31,7 +31,11 @@ policy and never on `SmsGatewayClient` (ArchUnit pins it).
 an absolute `https` URL with a host (Constraint 4, TLS 1.2+), because the body carries the key; the only exception is a
 loopback host (`localhost`, `127.0.0.1`, `[::1]`), so local wire tests can use `http`. Redirects are never followed, so
 the key is never re-posted. The client reads at most 2048 bytes of the response; a larger body is a failure, never a
-success. Success is HTTP 2xx plus `"status": "success"`; every
+success. The JDK read timeout alone bounds only the wait for the response headers, so a body that stalls or
+trickles would hold one of the 2 executor threads forever. The WHOLE call is therefore bounded by
+`connect-timeout-millis + read-timeout-millis` (4.5 s): one shared daemon watchdog per client closes the response at the
+deadline, the blocked read fails, and the result is the failure "gateway unreachable". Still exactly one attempt, no
+extra thread per call. Success is HTTP 2xx plus `"status": "success"`; every
 other outcome is a generic failure carrying the truncated raw body (TBD-14: no failure schema is assumed). Timeouts are
 1500 ms connect and 3000 ms read, worst case 4.5 s, under the 5 s target of Constraint 7 (ASSUMPTION). Stored mobile
 numbers are normalized to `9471XXXXXXX` (ASSUMPTION: spaces, hyphens and a leading `+` are stripped; local and
@@ -100,5 +104,9 @@ only `notification` touches `SmsReceiptRepository` and `NotifyLkSmsGatewayClient
 - **Farmer mobile number format (TBD-27):** registration checks only length (at most 20), while the gateway accepts only
   Sri Lankan mobile formats (after normalization). A malformed number means the Farmer never gets a receipt, and the
   only trace is a WARN log (Rule 4, INV-03). Documentation only; no code change.
+- **A database failure before the send** (for example during the existence check) drops that receipt with only a WARN
+  log (same family as the crash window below).
+- **Live-gateway evidence** for A1, A3, TBD-14 and TBD-15 is collected with `NotifyLkLiveGatewayTest` (opt-in); until it
+  is run these stay assumptions.
 - **Crash window:** a crash between the send and the insert can send an SMS without a row.
 - **A failed reply SMS** leaves no trace except the WARN log.
