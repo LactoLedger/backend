@@ -62,7 +62,8 @@ class DisbursementServiceTest {
 		farmers = mock(FarmerCCService.class);
 		ledger = mock(LedgerService.class);
 		repository = mock(DisbursementRepository.class);
-		service = new DisbursementService(centers, farmers, ledger, repository);
+		service = new DisbursementService(centers, farmers, ledger, repository, mock(ProofStorage.class),
+				mock(ProofFileValidator.class), mock(org.springframework.transaction.support.TransactionOperations.class));
 		when(centers.findDisbursementFrequency(SCOPE)).thenReturn(DisbursementFrequency.MONTHLY);
 		when(repository.insert(any(), any())).thenReturn("disbursement-1");
 		when(repository.findById(SCOPE, "disbursement-1")).thenAnswer(invocation -> Optional.of(created()));
