@@ -92,4 +92,5 @@ never returned.
 - **Key rotation** for `PROOF_ENCRYPTION_KEY` (as TBD-16 for the bank key).
 - **Object storage (Spaces)** and a download endpoint.
 - **TBD-07:** which Disbursement actions are Admin-only.
-- **Stage 3:** flag/dispute and Reversal; **Stage 4:** history.
+- **Commit outcome unknown:** if the commit succeeds but the database connection fails before the client sees the result, the service sees an exception and deletes the stored file although the row now points at it. The reference would then dangle. The window is small and no reconciliation exists; the same risk applies to the Reversal justification file (ADR-0011).
+- **Stage 3:** flag/dispute and Reversal (ADR-0011); **Stage 4:** history.
