@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintViolationException;
 import lk.lactoledger.auth.InvalidCredentialsException;
 import lk.lactoledger.auth.InvalidTokenException;
 import lk.lactoledger.collectioncenter.DuplicateUsernameException;
+import lk.lactoledger.disbursement.FarmerNotBankEligibleException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
@@ -89,6 +90,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InsufficientLedgerBalanceException.class)
 	ResponseEntity<ApiResponse<Void>> insufficientLedgerBalance() {
 		return respond(HttpStatus.CONFLICT, InsufficientLedgerBalanceException.MESSAGE);
+	}
+
+	/** REQ-FUNC-DISB.2: the fixed text from the requirement; it names no Farmer. */
+	@ExceptionHandler(FarmerNotBankEligibleException.class)
+	ResponseEntity<ApiResponse<Void>> farmerNotBankEligible() {
+		return respond(HttpStatus.BAD_REQUEST, FarmerNotBankEligibleException.MESSAGE);
 	}
 
 	/** REQ-FUNC-LEDGER.6: SRS gives the body but not the status; 403 is an ASSUMPTION (confirm with the SRS owner). */
