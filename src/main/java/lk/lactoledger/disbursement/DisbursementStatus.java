@@ -16,6 +16,14 @@ public enum DisbursementStatus {
 	INITIATED, PROOF_UPLOADED, CONFIRMED, DISPUTED, FLAGGED;
 
 	private static final Map<DisbursementStatus, Set<DisbursementStatus>> NEXT = transitions();
+	/** The two flagged statuses; only DISPUTED is ever written, FLAGGED is accepted when read (D1). */
+	private static final Set<DisbursementStatus> FLAGGED_STATES = Collections
+			.unmodifiableSet(EnumSet.of(DISPUTED, FLAGGED));
+
+	/** Whether this status is DISPUTED or FLAGGED, the only states a Reversal may start from (Rule 7 item 2). */
+	public boolean isDisputedOrFlagged() {
+		return FLAGGED_STATES.contains(this);
+	}
 
 	/** True only for an edge of the table; false for itself, for a skip and for null. */
 	public boolean canTransitionTo(DisbursementStatus next) {
