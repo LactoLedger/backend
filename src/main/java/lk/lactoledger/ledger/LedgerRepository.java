@@ -49,6 +49,22 @@ public class LedgerRepository {
 			+ "WHERE f.farmer_id = :farmerId AND f.collection_center_id = :scopeId "
 			+ "AND d.disbursement_id = :disbursementId AND d.status = 'CONFIRMED' "
 			+ "AND d.reversal_of_disbursement_id IS NULL AND d.amount = :amount";
+	/**
+	 * Inserts only when the Farmer is in scope; the row r is that Farmer's, CONFIRMED, a Reversal of exactly the given
+	 * amount; its original o is the same Farmer's, of the same amount, DISPUTED or FLAGGED; and a DISBURSEMENT_DECREASE
+	 * entry already exists for o (a Reversal can only invert a real decrease): 0 rows otherwise. The entry amount is the
+	 * Reversal's amount, positive, and its source is the Reversal's own id (ADR-0011 D1, D2).
+	 */
+	private static final String INSERT_REVERSAL_INCREASE = "INSERT INTO ledger_entry (ledger_entry_id, farmer_id, "
+			+ "event_type, amount, source_intake_id, source_disbursement_id, resulting_balance, created_at) "
+			+ "SELECT :entryId, f.farmer_id, 'REVERSAL_INCREASE', r.amount, NULL, r.disbursement_id, :balance, "
+			+ ":createdAt FROM farmer f JOIN disbursement r ON r.farmer_id = f.farmer_id "
+			+ "JOIN disbursement o ON o.disbursement_id = r.reversal_of_disbursement_id "
+			+ "WHERE f.farmer_id = :farmerId AND f.collection_center_id = :scopeId "
+			+ "AND r.disbursement_id = :reversalId AND r.status = 'CONFIRMED' AND r.amount = :amount "
+			+ "AND o.farmer_id = f.farmer_id AND o.amount = r.amount AND o.status IN ('DISPUTED', 'FLAGGED') "
+			+ "AND EXISTS (SELECT 1 FROM ledger_entry d WHERE d.source_disbursement_id = o.disbursement_id "
+			+ "AND d.event_type = 'DISBURSEMENT_DECREASE')";
 	private static final String ENTRY_FOR_DISBURSEMENT = "SELECT le.ledger_entry_id FROM ledger_entry le "
 			+ "JOIN farmer f ON f.farmer_id = le.farmer_id "
 			+ "WHERE le.source_disbursement_id = :disbursementId AND le.farmer_id = :farmerId "
@@ -139,6 +155,23 @@ public class LedgerRepository {
 		return jdbc.sql(INSERT_DISBURSEMENT_DECREASE).param("entryId", ledgerEntryId).param("amount", amount)
 				.param("balance", resultingBalance).param("createdAt", createdAt).param("farmerId", farmerId)
 				.param("scopeId", centerId(scope)).param("disbursementId", disbursementId).update();
+	}
+
+	/**
+	 * Appends one REVERSAL_INCREASE entry (source_intake_id stays NULL, amount is stored positive, source is the
+	 * Reversal Disbursement's id). The Reversal row must already be saved as CONFIRMED in the same transaction.
+	 *
+	 * @param amount the Reversal's positive amount; it must equal the stored one and the original's
+	 * @return rows inserted: 1, or 0 when the Farmer is out of scope, the Reversal is not the Farmer's CONFIRMED
+	 *         Reversal of that amount, its original is not DISPUTED/FLAGGED of the same amount, or the original has no
+	 *         DISBURSEMENT_DECREASE entry
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public int insertReversalIncrease(CallerScope scope, String ledgerEntryId, String farmerId, String reversalId,
+			BigDecimal amount, BigDecimal resultingBalance, LocalDateTime createdAt) {
+		return jdbc.sql(INSERT_REVERSAL_INCREASE).param("entryId", ledgerEntryId).param("amount", amount)
+				.param("balance", resultingBalance).param("createdAt", createdAt).param("farmerId", farmerId)
+				.param("scopeId", centerId(scope)).param("reversalId", reversalId).update();
 	}
 
 	/**
