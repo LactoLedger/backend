@@ -17,8 +17,11 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: the Ledger balance-replay audit (REQ-FUNC-LEDGER.7) is Admin-only until decided. */
 	public static final String VIEW_LEDGER_AUDIT = "VIEW_LEDGER_AUDIT";
 
+	/** ASSUMPTION under TBD-07: every Disbursement endpoint is Admin-only until decided (REQ-FUNC-DISB.1). */
+	public static final String CREATE_DISBURSEMENT = "CREATE_DISBURSEMENT";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
-			VIEW_LEDGER_AUDIT);
+			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT);
 
 	private AdminOnlyActions() {
 	}
