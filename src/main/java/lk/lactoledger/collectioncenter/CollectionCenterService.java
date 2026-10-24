@@ -19,6 +19,7 @@ import lk.lactoledger.common.ResourceNotFoundException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Creation of Collection Centers and of their Staff/Admin accounts (REQ-FUNC-FARMCC.5 and .6; ADR-0006 D5 and
@@ -103,6 +104,19 @@ public class CollectionCenterService {
 	@RequiresCollectionCenterRole
 	public CollectionCenter getCollectionCenter(CallerScope scope, String collectionCenterId) {
 		return centers.findById(scope, collectionCenterId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/**
+	 * The Disbursement cadence of the caller's own center (REQ-FUNC-DISB.11, Rule 5). Read only: no endpoint changes it
+	 * yet (TBD-28).
+	 *
+	 * @throws ResourceNotFoundException when the caller's center does not exist
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public DisbursementFrequency findDisbursementFrequency(CallerScope scope) {
+		return centers.findDisbursementFrequency(scope).orElseThrow(ResourceNotFoundException::new);
 	}
 
 	/**
