@@ -12,15 +12,17 @@ import lk.lactoledger.common.ResourceNotFoundException;
 import lk.lactoledger.farmer.FarmerCCService;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
 import lk.lactoledger.ledger.LedgerService;
+import lk.lactoledger.ledger.LockedLedger;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Creates a Disbursement in INITIATED status (REQ-FUNC-DISB.1, .2, .11; SRS Appendix C.3 steps 1 to 3). Fixed order,
  * nothing written until every check has passed: shape, cadence, bank eligibility (BANK only), the Invariant 4
- * pre-check, then the insert. It never locks the Ledger or applies a change to it (INV-05): the balance is untouched
- * until a later stage confirms the Disbursement. The amount rules mirror LedgerArithmetic.normaliseDecreaseAmount,
+ * pre-check, then the insert. Creating never locks the Ledger or applies a change to it (INV-05): the balance is
+ * untouched until the Proof of Payment confirms the Disbursement ({@link #uploadProofOfPayment}, ADR-0010). The amount rules mirror LedgerArithmetic.normaliseDecreaseAmount,
  * which is package-private, so they are repeated here as validation only (no balance arithmetic). No value is logged.
  */
 @Service
@@ -34,13 +36,20 @@ public class DisbursementService {
 	private final FarmerCCService farmers;
 	private final LedgerService ledger;
 	private final DisbursementRepository repository;
+	private final ProofStorage storage;
+	private final ProofFileValidator validator;
+	private final TransactionOperations transactions;
 
 	public DisbursementService(CollectionCenterService centers, FarmerCCService farmers, LedgerService ledger,
-			DisbursementRepository repository) {
+			DisbursementRepository repository, ProofStorage storage, ProofFileValidator validator,
+			TransactionOperations transactions) {
 		this.centers = centers;
 		this.farmers = farmers;
 		this.ledger = ledger;
 		this.repository = repository;
+		this.storage = storage;
+		this.validator = validator;
+		this.transactions = transactions;
 	}
 
 	/**
@@ -61,6 +70,72 @@ public class DisbursementService {
 		requireSufficientBalance(scope, request.farmerId(), amount);
 		String id = repository.insert(scope, toNew(initiatingStaffId, request, amount));
 		return repository.findById(scope, id).orElseThrow(ResourceNotFoundException::new).toResponse();
+	}
+
+	/**
+	 * Takes the Proof of Payment of an INITIATED Disbursement and confirms it: the only place the Ledger decreases
+	 * (REQ-FUNC-DISB.3, .4, .5; INV-05; ADR-0008 D2; ADR-0010 D5). Deliberately not @Transactional: file IO stays outside
+	 * the database transaction. Order: find (404), state (409), validate the file (400), save the encrypted file, then
+	 * one transaction (lock the Ledger first, re-read, move to PROOF_UPLOADED, move to CONFIRMED, apply the decrease
+	 * once). Any failure after the file was saved deletes it. The row stays INITIATED when the transaction fails.
+	 *
+	 * @throws ResourceNotFoundException when the Disbursement is missing or its Farmer is in another center (404)
+	 * @throws DisbursementNotAwaitingProofException when it is not INITIATED, now or under the lock (409)
+	 * @throws InvalidProofOfPaymentException when the file is missing, empty, oversize or not PDF/JPEG/PNG (400)
+	 * @throws InsufficientLedgerBalanceException when the amount is more than the locked balance (409)
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (CONFIRM_DISBURSEMENT).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.CONFIRM_DISBURSEMENT)
+	public DisbursementResponse uploadProofOfPayment(CallerScope scope, String disbursementId, ProofUpload upload) {
+		Disbursement current = requireInScope(scope, disbursementId);
+		requireAwaitingProof(current);
+		ValidatedProof proof = validator.validate(upload);
+		String reference = storage.save(proof.type(), proof.content());
+		confirmOrDiscard(scope, current, reference);
+		return requireInScope(scope, disbursementId).toResponse();
+	}
+
+	private Disbursement requireInScope(CallerScope scope, String disbursementId) {
+		return repository.findById(scope, disbursementId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/** The transition map decides, not a status comparison: only a status that may move to PROOF_UPLOADED passes. */
+	private static void requireAwaitingProof(Disbursement disbursement) {
+		requireTransition(disbursement.status(), DisbursementStatus.PROOF_UPLOADED);
+	}
+
+	private static void requireTransition(DisbursementStatus from, DisbursementStatus to) {
+		if (!from.canTransitionTo(to)) {
+			throw new DisbursementNotAwaitingProofException();
+		}
+	}
+
+	private static void requireMoved(int rows) {
+		if (rows != 1) {
+			throw new DisbursementNotAwaitingProofException();
+		}
+	}
+
+	/** Step 5 in one transaction; whatever it throws, the stored file is removed and the exception goes on. */
+	private void confirmOrDiscard(CallerScope scope, Disbursement current, String reference) {
+		try {
+			transactions.executeWithoutResult(status -> confirm(scope, current, reference));
+		}
+		catch (Throwable failed) {
+			storage.deleteQuietly(reference);
+			throw failed;
+		}
+	}
+
+	/** Lock first (ADR-0008 D2), then the row, then both moves, then the one Ledger decrease. */
+	private void confirm(CallerScope scope, Disbursement current, String reference) {
+		LockedLedger locked = ledger.lockLedger(scope, current.farmerId());
+		Disbursement fresh = requireInScope(scope, current.disbursementId());
+		requireAwaitingProof(fresh);
+		requireMoved(repository.moveToProofUploaded(scope, fresh.disbursementId(), reference));
+		requireTransition(DisbursementStatus.PROOF_UPLOADED, DisbursementStatus.CONFIRMED);
+		requireMoved(repository.moveToConfirmed(scope, fresh.disbursementId()));
+		ledger.applyDisbursementDecrease(locked, fresh.disbursementId(), fresh.amount());
 	}
 
 	/** Step 1: shape only. Returns the amount at scale 2. */
