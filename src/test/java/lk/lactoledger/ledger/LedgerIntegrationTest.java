@@ -468,4 +468,127 @@ class LedgerIntegrationTest extends AbstractMySqlIntegrationTest {
 				.isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(support.balance(farmer)).isEqualByComparingTo("1.00");
 	}
+
+	private LedgerEntryResult lockAndReverse(String farmer, String reversal, String amount) {
+		return tx.execute(status -> {
+			LockedLedger ledger = service.lockLedger(new CenterScope(center), farmer);
+			return service.applyReversalIncrease(ledger, reversal, new BigDecimal(amount));
+		});
+	}
+
+	/** A Farmer with a backed balance of 500.00 whose 200.00 Disbursement was confirmed and then flagged DISPUTED. */
+	private String[] flaggedAfterDecrease(String amount) {
+		String farmer = support.farmer(center, "0.00");
+		lockAndApply(farmer, support.intake(farmer, center, "500.00"), "500.00");
+		String original = support.disbursement(farmer, support.staff(center), "CONFIRMED", amount);
+		lockAndDecrease(farmer, original, amount);
+		support.setStatus(original, "DISPUTED");
+		return new String[] { farmer, original };
+	}
+
+	// Given an Intake of 500, a confirmed Disbursement of 200 (balance 300) that was then flagged, and a Reversal row
+	// When the Reversal increase is applied
+	// Then the balance is 500 again and one REVERSAL_INCREASE entry exists: positive 200, source_disbursement_id the
+	//      Reversal's id, source_intake_id NULL, resulting_balance 500; the shape rules hold and the replay is consistent
+	@Test
+	void reqFuncDisb7_givenFlaggedOriginalWithDecrease_whenReversalIncreaseApplied_thenBalanceRestoredAndOnePositiveEntry() {
+		String[] flagged = flaggedAfterDecrease("200.00");
+		String farmer = flagged[0];
+		String reversal = support.disbursement(farmer, support.staff(center), "CONFIRMED", "200.00", flagged[1]);
+
+		LedgerEntryResult result = lockAndReverse(farmer, reversal, "200.00");
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("500.00");
+		assertThat(result.resultingBalance()).isEqualByComparingTo("500.00");
+		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT * FROM ledger_entry WHERE source_disbursement_id = ?",
+				reversal);
+		assertThat(row.get("event_type")).isEqualTo("REVERSAL_INCREASE");
+		assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("200.00");
+		assertThat(row.get("source_intake_id")).isNull();
+		assertThat((BigDecimal) row.get("resulting_balance")).isEqualByComparingTo("500.00");
+		assertThat(support.entryCount(farmer)).isEqualTo(3);
+		support.assertEntryShape(farmer);
+		LedgerAudit audit = service.replayBalance(new CenterScope(center), farmer);
+		assertThat(audit.replayedBalance()).isEqualByComparingTo("500.00");
+		assertThat(audit.consistent()).isTrue();
+	}
+
+	// Given a Farmer whose balance was emptied by a Disbursement that was then flagged
+	// When the Reversal increase is applied at balance 0.00
+	// Then it succeeds: an increase never needs a balance
+	@Test
+	void reqFuncDisb7_givenZeroBalance_whenReversalIncreaseApplied_thenSucceeds() {
+		String farmer = support.farmer(center, "0.00");
+		lockAndApply(farmer, support.intake(farmer, center, "80.00"), "80.00");
+		String original = support.disbursement(farmer, support.staff(center), "CONFIRMED", "80.00");
+		lockAndDecrease(farmer, original, "80.00");
+		support.setStatus(original, "FLAGGED");
+		String reversal = support.disbursement(farmer, support.staff(center), "CONFIRMED", "80.00", original);
+
+		lockAndReverse(farmer, reversal, "80.00");
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo("80.00");
+		assertThat(service.replayBalance(new CenterScope(center), farmer).consistent()).isTrue();
+	}
+
+	// Given a Reversal whose original has no decrease entry, one whose original is not flagged, and one of another amount
+	// When the Reversal increase is applied
+	// Then each fails with the fixed message, and the balance and the entries are unchanged (the insert guards)
+	@Test
+	void reqFuncDisb7_givenReversalThatInvertsNothingOrIsNotFlagged_whenApplied_thenRejectedAndUnchanged() {
+		String farmer = support.farmer(center, "0.00");
+		lockAndApply(farmer, support.intake(farmer, center, "300.00"), "300.00");
+		String staff = support.staff(center);
+		String neverDecreased = support.disbursement(farmer, staff, "DISPUTED", "50.00");
+		String reversalOfNothing = support.disbursement(farmer, staff, "CONFIRMED", "50.00", neverDecreased);
+		String confirmedOriginal = support.disbursement(farmer, staff, "CONFIRMED", "60.00");
+		lockAndDecrease(farmer, confirmedOriginal, "60.00");
+		String reversalOfUnflagged = support.disbursement(farmer, staff, "CONFIRMED", "60.00", confirmedOriginal);
+		String other = support.disbursement(farmer, staff, "CONFIRMED", "70.00");
+		lockAndDecrease(farmer, other, "70.00");
+		support.setStatus(other, "DISPUTED");
+		String reversalOfOtherAmount = support.disbursement(farmer, staff, "CONFIRMED", "10.00", other);
+		BigDecimal before = support.balance(farmer);
+		int entries = support.entryCount(farmer);
+
+		assertThatThrownBy(() -> lockAndReverse(farmer, reversalOfNothing, "50.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.REVERSAL_NOT_VALID_FOR_FARMER);
+		assertThatThrownBy(() -> lockAndReverse(farmer, reversalOfUnflagged, "60.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.REVERSAL_NOT_VALID_FOR_FARMER);
+		assertThatThrownBy(() -> lockAndReverse(farmer, reversalOfOtherAmount, "10.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.REVERSAL_NOT_VALID_FOR_FARMER);
+
+		assertThat(support.balance(farmer)).isEqualByComparingTo(before);
+		assertThat(support.entryCount(farmer)).isEqualTo(entries);
+	}
+
+	// Given a row that is not a Reversal at all (no link to an original)
+	// When the Reversal increase is applied for it
+	// Then it is rejected and nothing changes
+	@Test
+	void reqFuncDisb7_givenRowThatIsNotAReversal_whenReversalIncreaseApplied_thenRejected() {
+		String[] flagged = flaggedAfterDecrease("200.00");
+		BigDecimal before = support.balance(flagged[0]);
+
+		assertThatThrownBy(() -> lockAndReverse(flagged[0], flagged[1], "200.00"))
+				.isInstanceOf(IllegalStateException.class);
+
+		assertThat(support.balance(flagged[0])).isEqualByComparingTo(before);
+	}
+
+	// Given a Reversal whose increase was applied
+	// When it is applied a second time
+	// Then it is refused as a duplicate and the balance rose only once
+	@Test
+	void reqFuncDisb7_givenReversalAlreadyApplied_whenAppliedAgain_thenRefusedAndBalanceRoseOnce() {
+		String[] flagged = flaggedAfterDecrease("200.00");
+		String reversal = support.disbursement(flagged[0], support.staff(center), "CONFIRMED", "200.00", flagged[1]);
+		lockAndReverse(flagged[0], reversal, "200.00");
+
+		assertThatThrownBy(() -> lockAndReverse(flagged[0], reversal, "200.00"))
+				.isInstanceOf(IllegalStateException.class).hasMessage(LedgerService.DUPLICATE_DISBURSEMENT);
+
+		assertThat(support.balance(flagged[0])).isEqualByComparingTo("500.00");
+		assertThat(support.entryCount(flagged[0])).isEqualTo(3);
+	}
 }
