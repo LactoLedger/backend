@@ -45,3 +45,6 @@ Thumbs.db
 
 # jqwik failure database
 .jqwik-database
+
+# Local Proof of Payment files (encrypted), see .env.example
+proof-storage/
