@@ -1,5 +1,9 @@
 package lk.lactoledger.notification;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Set;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -9,6 +13,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("lactoledger.notify")
 public record NotifyProperties(String userId, String apiKey, String senderId, String baseUrl, int connectTimeoutMillis,
 		int readTimeoutMillis) {
+
+	private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
 	public NotifyProperties {
 		if (userId == null || userId.isBlank()) {
@@ -20,14 +26,35 @@ public record NotifyProperties(String userId, String apiKey, String senderId, St
 		if (senderId == null || senderId.isBlank()) {
 			throw new IllegalStateException("lactoledger.notify.sender-id (NOTIFY_LK_SENDER_ID) must be set");
 		}
-		if (baseUrl == null || baseUrl.isBlank()) {
-			throw new IllegalStateException("lactoledger.notify.base-url must be set");
+		if (!isAllowedUrl(baseUrl)) {
+			throw new IllegalStateException(
+					"lactoledger.notify.base-url must be an absolute https URL with a host (http only for a loopback host)");
 		}
 		if (connectTimeoutMillis <= 0) {
 			throw new IllegalStateException("lactoledger.notify.connect-timeout-millis must be positive");
 		}
 		if (readTimeoutMillis <= 0) {
 			throw new IllegalStateException("lactoledger.notify.read-timeout-millis must be positive");
+		}
+	}
+
+	/**
+	 * Constraint 4 (TLS 1.2+): the gateway URL must be https, because the form body carries the API key. The one
+	 * exception is a loopback host, so local wire tests can use http.
+	 */
+	private static boolean isAllowedUrl(String value) {
+		if (value == null || value.isBlank()) {
+			return false;
+		}
+		try {
+			URI uri = new URI(value.strip());
+			String scheme = uri.getScheme();
+			String host = uri.getHost();
+			return uri.isAbsolute() && host != null && ("https".equalsIgnoreCase(scheme)
+					|| "http".equalsIgnoreCase(scheme) && LOOPBACK_HOSTS.contains(host.toLowerCase()));
+		}
+		catch (URISyntaxException e) {
+			return false;
 		}
 	}
 
