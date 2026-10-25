@@ -107,8 +107,33 @@ public class CollectionCenterService {
 	}
 
 	/**
-	 * The Disbursement cadence of the caller's own center (REQ-FUNC-DISB.11, Rule 5). Read only: no endpoint changes it
-	 * yet (TBD-28).
+	 * Sets the Disbursement cadence of the caller's own center (REQ-FUNC-DISB.11, Rule 5; ADR-0013 D1). Existing
+	 * Disbursements keep their own frequency_context. Order: own center (404), value present (400), update.
+	 *
+	 * @throws ResourceNotFoundException when the path center is not the caller's own (indistinguishable from unknown)
+	 * @throws InvalidRequestException when the frequency is missing
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (SET_DISBURSEMENT_FREQUENCY).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.SET_DISBURSEMENT_FREQUENCY)
+	@Transactional
+	public CollectionCenter setDisbursementFrequency(CallerScope scope, String collectionCenterId,
+			DisbursementFrequency frequency) {
+		requireOwnCenter(scope, collectionCenterId);
+		if (frequency == null) {
+			throw new InvalidRequestException();
+		}
+		centers.updateDisbursementFrequency(scope, frequency);
+		return centers.findById(scope, collectionCenterId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	private static void requireOwnCenter(CallerScope scope, String collectionCenterId) {
+		if (!(scope instanceof CenterScope center) || !center.collectionCenterId().equals(collectionCenterId)) {
+			throw new ResourceNotFoundException();
+		}
+	}
+
+	/**
+	 * The Disbursement cadence of the caller's own center (REQ-FUNC-DISB.11, Rule 5). Read by the Disbursement service.
 	 *
 	 * @throws ResourceNotFoundException when the caller's center does not exist
 	 */
