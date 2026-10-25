@@ -140,3 +140,77 @@ Notes:
 - `FarmerPortalService`'s constructor gained five parameters; `FarmerPortalServiceTest` was updated.
 - An empty `months=` is treated by Spring as absent, so the default of 6 applies (not a 400).
 - The DB-backed property test follows the existing pattern (seeded `java.util.Random`, 6 tries) because jqwik cannot take the Spring context.
+
+## Stage 3: Inquiry submission, inbox and reply (REQ-FUNC-PORTAL.6 to .9; REQ-FUNC-SMS.4 to .6; Rule 6; Invariant 6; TBD-36)
+
+Every decision below is an ASSUMPTION unless it quotes the SRS. TBD-36 in SRS Appendix G records them; TBD-07, TBD-17 and TBD-26 stay open.
+
+**D13. Routes (ASSUMPTION).** `POST /api/v1/inquiries` (Farmer, 201); `GET /api/v1/portal/inquiries` (Farmer, own Inquiries with
+reply, through `PortalController` and `PortalScopeGuard`, so a foreign `farmerId` or any `collectionCenterId` is the PORTAL.10 403);
+`GET /api/v1/inquiries` and `GET /api/v1/inquiries/{id}` (Staff and Admin, own Collection Center); `PUT /api/v1/inquiries/{id}/reply`
+(Admin). A `collectionCenterId`, `farmerId` or `status` query parameter on the inbox is never read. Closing, editing a reply,
+deleting and filtering by status are out of scope.
+
+**D14. Roles (ASSUMPTION; TBD-07).** Reply is Admin-only, as BR-06 and REQ-FUNC-PORTAL.8 say literally: `REPLY_TO_INQUIRY` is added to
+`AdminOnlyActions` and enforced through `@RequiresCollectionCenterAdmin`. Staff may read the inbox (the SRS view table says
+Staff/Admin; `InquiryQueryService` already allows both). A Staff token on the reply route is 403 `Insufficient privileges for this
+action`.
+
+**D15. Status (ASSUMPTION; TBD-17).** `InquiryStatus { OPEN, REPLIED }` in the inquiry package is the only place the strings exist.
+`OPEN` on submit, `REPLIED` on reply. The column stays `VARCHAR(50)`; no database `ENUM`, no migration.
+
+**D16. One reply per Inquiry (ASSUMPTION).** `InquiryWriteRepository.recordReply` is one compare-and-set:
+`UPDATE inquiry SET ... WHERE inquiry_id = :id AND collection_center_id = :scopeId AND status = 'OPEN'`. One changed row means this
+caller replied; zero means the Inquiry is missing, in another center (both 404), or already replied (409 `Inquiry already
+replied`). Two Admins racing for the same Inquiry: exactly one wins, the other gets 409. No event is published for 404 or 409.
+
+**D17. Validation (ASSUMPTION).** `inquiryText` and `replyText`: required, not blank after trimming, 1 to 1000 characters after
+trimming, stored trimmed; the stored reply is never truncated (the SMS cut stays as ADR-0009 A1 and TBD-26). Blank: fixed
+`Inquiry text is required` (SRS text) and `Reply text is required` (ASSUMPTION; the SRS gives only the first). Too long: generic
+`Invalid request`.
+
+**D18. Strict submit body (ASSUMPTION).** The body accepts only `inquiryText`. Any other property is 400 `Invalid request` and
+nothing is stored (Jackson 3 is told to fail on unknown properties for this request record). No code path reads a Collection
+Center id from the request.
+
+**D19. Center inheritance in SQL (ASSUMPTION).** `InquiryWriteRepository.insertForFarmer` is one `INSERT ... SELECT` from the
+Farmer's own `farmer` row, so the Inquiry's Collection Center is whatever that row says; the caller supplies no center. Zero rows
+inserted (Farmer missing) is 404. `FarmerScope` only for submit, `CenterScope` only for reply; other scopes throw
+`AccessDeniedException`. `InquiryRepository` stays read-only.
+
+**D20. 404 for another center (ASSUMPTION).** An Inquiry of another Collection Center is the same 404 as a missing one
+(ADR-0005 G5). The old SRS error row (403 for a non-affiliated Admin) is replaced.
+
+**D21. Reply and SMS (REQ-FUNC-SMS.4 to .7).** In one transaction: compare-and-set, read the row back with the same scope, read the
+Farmer's mobile number through the existing center-scoped `FarmerCCService.getFarmer` (no new Farmer query), publish
+`InquiryReplySubmittedEvent` through `ApplicationEventPublisher`. The existing AFTER_COMMIT async listener sends the SMS, so the
+response never waits for the gateway and a gateway failure never rolls the reply back. The mobile number goes to the event only,
+never to a log, response or `toString()`.
+
+**D22. No package cycle (ASSUMPTION).** `portal` depends on `inquiry`; `inquiry` depends on neither `portal` nor `notification`.
+The inquiry controller depends on `CurrentCaller` and services only. The Farmer's `FarmerCCService` is reached from `inquiry`
+for the mobile number (the `farmer` package does not depend on `inquiry`).
+
+## Stage 3 outcome
+
+Built: `POST /api/v1/inquiries`, `GET /api/v1/inquiries`, `GET /api/v1/inquiries/{id}`, `PUT /api/v1/inquiries/{id}/reply` and
+`GET /api/v1/portal/inquiries` (REQ-FUNC-PORTAL.6 to .9) with `InquiryWriteRepository`, `InquiryService`, `InquiryController`,
+`InquiryStatus`, `InquiryTextRules`, three fixed-message exceptions, three handler mappings, the `REPLY_TO_INQUIRY` Admin-only
+action and `FarmerPortalService.inquiries`. No migration. SRS Appendix F rows PORTAL.6 to .9 are `Done`; PORTAL.10 and the SMS rows
+are unchanged.
+
+Test mapping: PORTAL.6, TC-BB-PORTAL-06: `InquiryApiIntegrationTest`, `InquiryTextRulesTest`, `InquiryWriteRepositoryIntegrationTest`
+(non-SMARTPHONE token: `LoginEndpointsIntegrationTest`). PORTAL.7, TC-BB-PORTAL-07 and TC-WB-PORTAL-02: `InquiryApiIntegrationTest`
+(isolation matrix), `InquiryStructureArchTest`. PORTAL.8, TC-BB-PORTAL-08: `InquiryApiIntegrationTest`, `InquiryReplySmsIntegrationTest`
+(including the two-Admin race), `InquiryServiceTest`, `InquiryWriteRepositoryIntegrationTest`. PORTAL.9, TC-BB-PORTAL-09:
+`InquiryApiIntegrationTest`, `FarmerPortalServiceTest`. SMS wiring (SMS.4 to .7): `InquiryReplySmsIntegrationTest`.
+
+Gates: full suite 896 tests, 0 failures, 2 skipped (the same two). CRAP: no method of the new or changed inquiry and portal code
+above 5; the ten existing methods above 5 elsewhere are unchanged. Scoped PIT on `InquiryService`, `InquiryTextRules`,
+`InquiryStatus`, `InquiryWriteRepository` and `SubmitInquiryRequest` killed 25 of 25 (MSI 100%).
+
+Notes:
+- `CredentialsAccessArchTest.JDBC_CLIENT_USERS` gained `InquiryWriteRepository`.
+- Status strings are bound as parameters from `InquiryStatus`, not written as SQL literals.
+- The strict submit body uses `@JsonAnySetter` (Spring Boot ignores unknown properties by default).
+- SMS.4 to .6 are proven end to end by `InquiryReplySmsIntegrationTest`; stage 4 should decide whether to mark them Done.
