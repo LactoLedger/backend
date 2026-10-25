@@ -7,6 +7,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletResponse;
 
 import lk.lactoledger.auth.JwtTokenProvider;
+import lk.lactoledger.common.security.InquiryBodyLimitFilter;
 import lk.lactoledger.common.security.JwtAuthenticationFilter;
 import lk.lactoledger.common.security.PublicEndpoints;
 
@@ -38,7 +39,9 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
-			AccessDeniedHandler accessDeniedHandler, JwtTokenProvider tokenProvider) throws Exception {
+			AccessDeniedHandler accessDeniedHandler, JwtTokenProvider tokenProvider,
+			@Value("${lactoledger.inquiry.max-body-bytes:" + InquiryBodyLimitFilter.DEFAULT_MAX_BYTES + "}") int inquiryMaxBodyBytes)
+			throws Exception {
 		return http
 				// Stateless API with no cookie auth, so there is no ambient credential for CSRF to abuse.
 				.csrf(AbstractHttpConfigurer::disable)
@@ -53,6 +56,8 @@ public class SecurityConfig {
 				// Built here, not a bean, so Boot cannot also register it as a servlet filter (ADR-0003, E7).
 				.addFilterBefore(new JwtAuthenticationFilter(tokenProvider, entryPoint),
 						UsernamePasswordAuthenticationFilter.class)
+				// After authentication, so an unauthenticated caller costs nothing and still gets the 401 (ADR-0014 D23).
+				.addFilterAfter(new InquiryBodyLimitFilter(inquiryMaxBodyBytes), JwtAuthenticationFilter.class)
 				.exceptionHandling(e -> e
 						.authenticationEntryPoint(entryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
