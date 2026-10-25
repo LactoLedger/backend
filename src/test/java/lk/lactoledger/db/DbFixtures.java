@@ -125,6 +125,15 @@ public final class DbFixtures {
 		return id;
 	}
 
+	/** Receipt with a chosen mobile number, delivery time and accumulated balance, so ordering and content are known. */
+	public String smsReceiptAt(String intakeId, String mobile, LocalDateTime deliveredAt, String balance) {
+		String id = id();
+		jdbc.update("INSERT INTO sms_receipt (sms_receipt_id, intake_id, farmer_mobile_number, volume_liters, "
+				+ "lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
+				+ "VALUES (?, ?, ?, 10.00, 28.00, 4.00, 8.00, ?, ?)", id, intakeId, mobile, dec(balance), deliveredAt);
+		return id;
+	}
+
 	public String inquiry(String farmerId, String centerId) {
 		String id = id();
 		jdbc.update("INSERT INTO inquiry (inquiry_id, farmer_id, collection_center_id, inquiry_text, "
