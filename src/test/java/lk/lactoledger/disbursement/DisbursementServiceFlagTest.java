@@ -142,7 +142,7 @@ class DisbursementServiceFlagTest {
 		}
 		assertNothingMarked();
 
-		String boundary = "x".repeat(498) + "😀";
+		String boundary = "x".repeat(499) + "😀";
 		when(repository.markDisputed(SCOPE, "disbursement-1", boundary)).thenReturn(1);
 		service.flagDisbursement(SCOPE, "disbursement-1", new FlagRequest(boundary));
 		verify(repository).markDisputed(SCOPE, "disbursement-1", boundary);
