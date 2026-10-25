@@ -73,7 +73,7 @@ class CollectionCenterReadServiceTest {
 	// Then the own center is returned and anything else is ResourceNotFoundException
 	@Test
 	void reqFuncAuth3_givenOwnAndOtherCenterIds_whenGetting_thenOnlyOwnReturned() {
-		CollectionCenter own = new CollectionCenter("center-X", "Kandy", "Central");
+		CollectionCenter own = new CollectionCenter("center-X", "Kandy", "Central", DisbursementFrequency.MONTHLY);
 		when(centers.findById(scope, "center-X")).thenReturn(Optional.of(own));
 		when(centers.findById(scope, "center-Y")).thenReturn(Optional.empty());
 
