@@ -63,9 +63,8 @@ public class EncryptedFileProofStorage implements ProofStorage {
 		String reference = UUID.randomUUID() + "." + type.extension();
 		Path target = resolve(reference);
 		byte[] file = encrypt(reference, content);
-		Path temp = null;
+		Path temp = createTemp();
 		try {
-			temp = Files.createTempFile(baseDir, "upload-", ".tmp");
 			restrictToOwner(temp);
 			Files.write(temp, file);
 			Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
@@ -155,14 +154,21 @@ public class EncryptedFileProofStorage implements ProofStorage {
 		}
 	}
 
+	private Path createTemp() {
+		try {
+			return Files.createTempFile(baseDir, "upload-", ".tmp");
+		}
+		catch (IOException e) {
+			throw new IllegalStateException(UNWRITABLE);
+		}
+	}
+
 	private static void deleteTemp(Path temp) {
-		if (temp != null) {
-			try {
-				Files.deleteIfExists(temp);
-			}
-			catch (IOException ignored) {
-				// Best effort: the temporary name is server-made and holds only ciphertext.
-			}
+		try {
+			Files.deleteIfExists(temp);
+		}
+		catch (IOException ignored) {
+			// Best effort: the temporary name is server-made and holds only ciphertext.
 		}
 	}
 }
