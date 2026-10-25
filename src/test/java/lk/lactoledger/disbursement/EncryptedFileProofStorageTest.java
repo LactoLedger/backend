@@ -133,6 +133,31 @@ class EncryptedFileProofStorageTest {
 		assertThat(Files.readAllBytes(fileOf(first))).isNotEqualTo(Files.readAllBytes(fileOf(second)));
 	}
 
+	// Given the same bytes saved twice
+	// When the 12-byte IVs in the two files are compared
+	// Then they differ and neither is all zero: the IV is random per file, not a constant (GCM must never reuse an IV)
+	@Test
+	void reqNfSec31_givenSameContentTwice_whenSaved_thenIvIsRandomAndDifferent() throws IOException {
+		byte[] first = java.util.Arrays.copyOfRange(Files.readAllBytes(fileOf(storage.save(ProofFileType.PDF, CONTENT))), 1, 13);
+		byte[] second = java.util.Arrays.copyOfRange(Files.readAllBytes(fileOf(storage.save(ProofFileType.PDF, CONTENT))), 1, 13);
+
+		assertThat(first).isNotEqualTo(second).isNotEqualTo(new byte[12]);
+		assertThat(second).isNotEqualTo(new byte[12]);
+	}
+
+	// Given a POSIX file system
+	// When a file is saved
+	// Then only its owner can read and write it (skipped where the file system has no POSIX permissions, such as Windows)
+	@Test
+	void reqNfSec31_givenPosixFileSystem_whenSaved_thenOwnerOnlyPermissions() throws IOException {
+		org.junit.jupiter.api.Assumptions.assumeTrue(base.getFileSystem().supportedFileAttributeViews().contains("posix"));
+
+		String reference = storage.save(ProofFileType.PDF, CONTENT);
+
+		assertThat(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(fileOf(reference))))
+				.isEqualTo("rw-------");
+	}
+
 	// Given each file type
 	// When saved
 	// Then the reference carries the extension of the type decided from the bytes
