@@ -49,7 +49,8 @@ class CredentialsAccessArchTest {
 			"CollectionCenterRepository", "StaffAccountRepository", "BootstrapCenterRepository",
 			"BootstrapAdminRepository", "StaffDirectoryRepository", "LedgerRepository",
 			"IntakeRepository", "DisbursementRepository", "SmsReceiptRepository",
-			"SmsReceiptHistoryRepository", "FarmerIntakeTrendRepository", "FarmerDisbursementTrendRepository");
+			"SmsReceiptHistoryRepository", "FarmerIntakeTrendRepository", "FarmerDisbursementTrendRepository",
+			"InquiryWriteRepository");
 
 	private static Map<String, String> mainSources() throws IOException {
 		Map<String, String> sources = new TreeMap<>();
