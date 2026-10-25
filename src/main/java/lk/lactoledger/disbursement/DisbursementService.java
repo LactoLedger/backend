@@ -10,7 +10,11 @@ import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
 import lk.lactoledger.collectioncenter.CollectionCenterService;
 import lk.lactoledger.collectioncenter.DisbursementFrequency;
+import java.util.List;
+
 import lk.lactoledger.common.InvalidRequestException;
+import lk.lactoledger.common.Page;
+import lk.lactoledger.common.PageParams;
 import lk.lactoledger.common.ResourceNotFoundException;
 import lk.lactoledger.farmer.FarmerCCService;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
@@ -77,6 +81,45 @@ public class DisbursementService {
 		requireSufficientBalance(scope, request.farmerId(), amount);
 		String id = repository.insert(scope, toNew(initiatingStaffId, request, amount));
 		return repository.findById(scope, id).orElseThrow(ResourceNotFoundException::new).toResponse();
+	}
+
+	/**
+	 * Creates the correcting Disbursement that Rule 7 item 3 asks for after a Reversal (REQ-FUNC-DISB.9, SRS Appendix C.3
+	 * CreateCorrectingDisbursement). It delegates entirely to {@link #createDisbursement}: a brand-new INITIATED
+	 * Disbursement that goes through the normal lifecycle, never a resurrection of the original or its Reversal. It never
+	 * reads, reopens or edits either of them. It exists only to name the Rule 7 item 3 path and has NO route of its own:
+	 * clients use POST /api/v1/disbursements (ADR-0012 D1, TBD-31). It repeats the role and transaction annotations,
+	 * because a call from inside the class bypasses the proxy and would otherwise skip both.
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (CREATE_DISBURSEMENT).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.CREATE_DISBURSEMENT)
+	@Transactional
+	public DisbursementResponse createCorrectingDisbursement(CallerScope scope, String initiatingStaffId,
+			DisbursementRequest request) {
+		return createDisbursement(scope, initiatingStaffId, request);
+	}
+
+	/**
+	 * The audit chain of a flagged and reversed Disbursement as one flat, paginated list (REQ-FUNC-DISB.10, Rule 7 item
+	 * 4; ADR-0012 D2): the original, its Reversal, then the subsequent Disbursements of the same Farmer. The id may be the
+	 * original or its Reversal. A Disbursement that was never flagged returns just itself. Read-only: no lock, no write.
+	 *
+	 * @throws InvalidRequestException when page is below 1 or limit is outside 1..100 (400)
+	 * @throws ResourceNotFoundException when the Disbursement is missing or in another Collection Center (404)
+	 */
+	// TBD-07: Admin-only is an ASSUMPTION (VIEW_DISBURSEMENT_HISTORY).
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.VIEW_DISBURSEMENT_HISTORY)
+	@Transactional(readOnly = true)
+	public Page<DisbursementHistoryEntry> history(CallerScope scope, String disbursementId, int page, int limit) {
+		PageParams params = PageParams.of(page, limit);
+		String originalId = originalIdOf(requireInScope(scope, disbursementId));
+		List<DisbursementHistoryEntry> rows = repository.findHistory(scope, originalId, params.limit(), params.offset());
+		return new Page<>(rows, repository.countHistory(scope, originalId), params.page(), params.limit());
+	}
+
+	/** A Reversal id resolves to its original. */
+	private static String originalIdOf(Disbursement requested) {
+		return requested.isReversal() ? requested.reversalOfDisbursementId() : requested.disbursementId();
 	}
 
 	/**
@@ -223,6 +266,10 @@ public class DisbursementService {
 		return repository.findById(scope, disbursementId).orElseThrow(ResourceNotFoundException::new);
 	}
 
+	private static boolean isPositiveAndFits(BigDecimal amount) {
+		return amount != null && amount.signum() > 0 && amount.precision() - amount.scale() <= MAX_INTEGER_DIGITS;
+	}
+
 	/** The transition map decides, not a status comparison: only a status that may move to PROOF_UPLOADED passes. */
 	private static void requireAwaitingProof(Disbursement disbursement) {
 		requireTransition(disbursement.status(), DisbursementStatus.PROOF_UPLOADED);
@@ -264,11 +311,29 @@ public class DisbursementService {
 
 	/** Step 1: shape only. Returns the amount at scale 2. */
 	private static BigDecimal requireShape(DisbursementRequest request) {
-		if (request == null || isBlank(request.farmerId()) || request.method() == null || request.date() == null
-				|| request.frequencyContext() == null) {
+		requireBody(request);
+		requireIdentifiers(request);
+		requireChoicesAndDate(request);
+		return validAmount(request.amount());
+	}
+
+	private static void requireBody(DisbursementRequest request) {
+		if (request == null) {
 			throw new InvalidRequestException();
 		}
-		return validAmount(request.amount());
+	}
+
+	private static void requireIdentifiers(DisbursementRequest request) {
+		if (isBlank(request.farmerId())) {
+			throw new InvalidRequestException();
+		}
+	}
+
+	/** The method, the date and the cadence must all be present. */
+	private static void requireChoicesAndDate(DisbursementRequest request) {
+		if (request.method() == null || request.date() == null || request.frequencyContext() == null) {
+			throw new InvalidRequestException();
+		}
 	}
 
 	private static boolean isBlank(String value) {
@@ -277,7 +342,7 @@ public class DisbursementService {
 
 	/** Positive, at most 2 decimals, at most 13 integer digits; the same rules as LedgerArithmetic. */
 	private static BigDecimal validAmount(BigDecimal amount) {
-		if (amount == null || amount.signum() <= 0 || amount.precision() - amount.scale() > MAX_INTEGER_DIGITS) {
+		if (!isPositiveAndFits(amount)) {
 			throw new InvalidRequestException();
 		}
 		try {
