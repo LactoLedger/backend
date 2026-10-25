@@ -89,6 +89,7 @@ never returned.
 ## Open and deferred
 
 - **TBD-29** (limits, no scan, local volume, no download, orphans, no cancel).
+- **Operations:** see the runbook [docs/runbooks/proof-storage.md](../runbooks/proof-storage.md). Erasure versus retention is TBD-33.
 - **Key rotation** for `PROOF_ENCRYPTION_KEY` (as TBD-16 for the bank key).
 - **Object storage (Spaces)** and a download endpoint.
 - **TBD-07:** which Disbursement actions are Admin-only.
