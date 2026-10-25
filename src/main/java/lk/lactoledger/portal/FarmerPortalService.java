@@ -13,6 +13,8 @@ import lk.lactoledger.common.ResourceNotFoundException;
 import lk.lactoledger.disbursement.FarmerDisbursementTrendRepository;
 import lk.lactoledger.farmer.FarmerProfile;
 import lk.lactoledger.farmer.FarmerRepository;
+import lk.lactoledger.inquiry.InquiryQueryService;
+import lk.lactoledger.inquiry.InquiryRow;
 import lk.lactoledger.intake.FarmerIntakeTrendRepository;
 import lk.lactoledger.notification.ReceiptHistoryRow;
 import lk.lactoledger.notification.SmsReceiptHistoryRepository;
@@ -21,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Read side of the Farmer Portal (REQ-FUNC-PORTAL.2, .3, .4). Two locks, as ADR-0005 G4 says: the Farmer role annotation
+ * Read side of the Farmer Portal (REQ-FUNC-PORTAL.2, .3, .4, .9). Two locks, as ADR-0005 G4 says: the Farmer role annotation
  * here and the FarmerScope check inside each repository. It only delegates; the scope is always the caller's own.
  */
 @Service
@@ -37,16 +39,18 @@ public class FarmerPortalService {
 	private final FarmerDisbursementTrendRepository disbursementTrend;
 	private final DashboardAssembler assembler;
 	private final Clock clock;
+	private final InquiryQueryService inquiries;
 
 	public FarmerPortalService(SmsReceiptHistoryRepository receipts, FarmerRepository farmers,
 			FarmerIntakeTrendRepository intakeTrend, FarmerDisbursementTrendRepository disbursementTrend,
-			DashboardAssembler assembler, Clock clock) {
+			DashboardAssembler assembler, Clock clock, InquiryQueryService inquiries) {
 		this.receipts = receipts;
 		this.farmers = farmers;
 		this.intakeTrend = intakeTrend;
 		this.disbursementTrend = disbursementTrend;
 		this.assembler = assembler;
 		this.clock = clock;
+		this.inquiries = inquiries;
 	}
 
 	/** @throws InvalidRequestException when page is below 1 or limit is outside 1..100 */
@@ -84,5 +88,16 @@ public class FarmerPortalService {
 
 	private YearMonth currentMonth() {
 		return YearMonth.from(clock.instant().atOffset(ZoneOffset.UTC));
+	}
+
+	/**
+	 * The Farmer's own Inquiries with any reply, newest first (REQ-FUNC-PORTAL.9). The portal depends on the inquiry
+	 * package, never the other way round (ADR-0014 D22).
+	 *
+	 * @throws InvalidRequestException when page is below 1 or limit is outside 1..100
+	 */
+	@RequiresFarmer
+	public Page<InquiryRow> inquiries(CallerScope scope, int page, int limit) {
+		return inquiries.list(scope, page, limit);
 	}
 }
