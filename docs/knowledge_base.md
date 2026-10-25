@@ -196,8 +196,9 @@ tell me directly and I will build a distinct refund feature instead.
   - **Core Attributes:** Farmer ID, cumulative balance (**must be ≥ 0 — see
     Invariant 4, updated**), full history of Intake-based increases,
     Disbursement-based decreases and Reversal-based increases.
-  - **Behaviors:** Balance increases on each Milk Intake Record; balance
-    decreases only on a confirmed Disbursement with an attached Proof of
+  - **Behaviors:** Balance increases on each Milk Intake Record (and by
+    exactly the original amount when a Reversal Disbursement takes effect);
+    balance decreases only on a confirmed Disbursement with an attached Proof of
     Payment.
 
 - **Entity Name:** Disbursement _(new — added per your clarification, updated
