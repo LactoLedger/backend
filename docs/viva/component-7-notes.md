@@ -47,6 +47,7 @@ Plain notes, one page. Sources: SRS §3.7, ADR-0005, ADR-0014 and the test class
 
 - **TBD-20:** nobody can obtain Farmer Portal credentials yet, so the portal cannot be used in the pilot.
 - **TBD-19:** no rate limit on login or on Inquiry submission; a Farmer can submit many Inquiries.
+- Inquiry write bodies are capped at 8192 bytes by a small filter after authentication (ADR-0014 D23); a larger body is the same 400 "Invalid request". The number of Inquiries per Farmer is still unlimited.
 - **TBD-07, TBD-17, TBD-26, TBD-35, TBD-36:** roles, status values, SMS length, UTC month buckets and the Inquiry rules
   are assumptions, not owner decisions.
 - **TBD-33:** no erasure path for Inquiry rows or replies, which are personal data; the 21-day erasure rule is not met yet.
