@@ -35,9 +35,12 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: setting a Collection Center's Disbursement cadence is Admin-only (ADR-0013 D1). */
 	public static final String SET_DISBURSEMENT_FREQUENCY = "SET_DISBURSEMENT_FREQUENCY";
 
+	/** ASSUMPTION under TBD-07: replying to an Inquiry is Admin-only, as BR-06 says (ADR-0014 D14); the inbox is open to Staff. */
+	public static final String REPLY_TO_INQUIRY = "REPLY_TO_INQUIRY";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
 			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT, FLAG_DISBURSEMENT, REVERSE_DISBURSEMENT,
-			VIEW_DISBURSEMENT_HISTORY, SET_DISBURSEMENT_FREQUENCY);
+			VIEW_DISBURSEMENT_HISTORY, SET_DISBURSEMENT_FREQUENCY, REPLY_TO_INQUIRY);
 
 	private AdminOnlyActions() {
 	}
