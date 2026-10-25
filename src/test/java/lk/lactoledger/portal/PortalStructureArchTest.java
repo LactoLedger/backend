@@ -6,6 +6,7 @@ import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.List;
+import java.util.Set;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -15,6 +16,12 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 
 import lk.lactoledger.auth.CallerScope;
+import lk.lactoledger.auth.CallerScope.AggregateScope;
+import lk.lactoledger.auth.CallerScope.CenterScope;
+import lk.lactoledger.disbursement.FarmerDisbursementTrendRepository;
+import lk.lactoledger.intake.FarmerIntakeTrendRepository;
+import lk.lactoledger.notification.SmsReceiptHistoryRepository;
+import lk.lactoledger.farmer.FarmerRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.stereotype.Repository;
@@ -23,7 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Structure of the Farmer Portal (ADR-0014, REQ-FUNC-PORTAL.1, .2, .10, ADR-0005 G3, ADR-0009): every service method
  * takes the CallerScope first, nothing in the portal touches the package-private receipt repository, and no portal
- * controller touches a repository. Each rule is a function, shown to fail on fixtures.
+ * controller touches a repository. For the dashboard (REQ-FUNC-PORTAL.4, .5, Invariant 9) the service reaches only the
+ * five named repositories and the assembler, and the portal never uses a Center or Aggregate scope, the Intake or
+ * Disbursement write repositories, or anything in the Ledger. Each rule is a function, shown to fail on fixtures.
  */
 class PortalStructureArchTest {
 
@@ -79,7 +88,52 @@ class PortalStructureArchTest {
 		String text;
 	}
 
+	/** Named like repositories (the rule goes by name) but not annotated, so the project-wide rules skip them. */
+	abstract static class AllowedFixtureRepository {
+	}
+
+	abstract static class ExtraFixtureRepository {
+	}
+
+	abstract static class StorageUserFixture {
+		AllowedFixtureRepository allowed;
+		ExtraFixtureRepository extra;
+	}
+
+	abstract static class AllowedOnlyUserFixture {
+		AllowedFixtureRepository allowed;
+	}
+
+	abstract static class CenterScopeUserFixture {
+		CenterScope scope;
+	}
+
+	abstract static class AggregateScopeUserFixture {
+		AggregateScope scope;
+	}
+
+	abstract static class LedgerUserFixture {
+		lk.lactoledger.ledger.LedgerService ledger;
+	}
+
 	// ---- rules --------------------------------------------------------------------------------------------
+
+	/** Repository and assembler classes the named class depends on directly, other than the allowed simple names. */
+	static List<String> unexpectedStorageDependencies(JavaClasses classes, String simpleName, Set<String> allowed) {
+		return classes.stream().filter(c -> c.getSimpleName().equals(simpleName))
+				.flatMap(c -> c.getDirectDependenciesFromSelf().stream())
+				.map(d -> d.getTargetClass().getSimpleName())
+				.filter(n -> n.endsWith("Repository") || n.endsWith("Assembler")).filter(n -> !allowed.contains(n))
+				.distinct().toList();
+	}
+
+	/** Classes in the package prefix with a direct dependency on any class whose name starts with the target prefix. */
+	static List<String> dependingOnPackage(JavaClasses classes, String packagePrefix, String targetPrefix) {
+		return classes.stream().filter(c -> c.getPackageName().startsWith(packagePrefix))
+				.filter(c -> c.getDirectDependenciesFromSelf().stream()
+						.anyMatch(d -> d.getTargetClass().getName().startsWith(targetPrefix)))
+				.map(JavaClass::getName).toList();
+	}
 
 	/** Public methods of the named class whose first parameter is not a CallerScope (a method with none is included). */
 	static List<String> methodsWithoutLeadingScope(JavaClasses classes, String simpleName) {
@@ -178,5 +232,60 @@ class PortalStructureArchTest {
 
 		assertThat(main.contain(PortalController.class)).isTrue();
 		assertThat(controllersUsingRepositories(main, PORTAL, RestController.class)).isEmpty();
+	}
+
+	// ---- Invariant 9: the dashboard cannot reach other Farmers' data ---------------------------------------
+
+	// Given fixtures that break and satisfy the dashboard rules
+	// When the rules are applied
+	// Then only the breaking fixtures are reported
+	@Test
+	void reqFuncPortal5_tcWbPortal01_givenFixtures_whenDashboardRulesApplied_thenOnlyOffendersReported() {
+		JavaClasses fixtures = new ClassFileImporter().importClasses(AllowedFixtureRepository.class,
+				ExtraFixtureRepository.class, StorageUserFixture.class, AllowedOnlyUserFixture.class,
+				CenterScopeUserFixture.class, AggregateScopeUserFixture.class, LedgerUserFixture.class,
+				CleanUserFixture.class);
+
+		assertThat(unexpectedStorageDependencies(fixtures, "StorageUserFixture", Set.of("AllowedFixtureRepository")))
+				.containsExactly("ExtraFixtureRepository");
+		assertThat(unexpectedStorageDependencies(fixtures, "AllowedOnlyUserFixture", Set.of("AllowedFixtureRepository")))
+				.isEmpty();
+		assertThat(dependingOn(fixtures, "lk.lactoledger.portal", CenterScope.class.getName()))
+				.containsExactly(CenterScopeUserFixture.class.getName());
+		assertThat(dependingOn(fixtures, "lk.lactoledger.portal", AggregateScope.class.getName()))
+				.containsExactly(AggregateScopeUserFixture.class.getName());
+		assertThat(dependingOnPackage(fixtures, "lk.lactoledger.portal", "lk.lactoledger.ledger."))
+				.containsExactly(LedgerUserFixture.class.getName());
+		assertThat(dependingOnPackage(fixtures, "some.other.package", "lk.lactoledger.ledger.")).isEmpty();
+	}
+
+	// Given FarmerPortalService
+	// When its direct dependencies on repositories and assemblers are listed
+	// Then they are only the receipt history, Farmer, the two trend repositories and the DashboardAssembler
+	@Test
+	void reqFuncPortal5_tcWbPortal01_givenFarmerPortalService_whenListingStorageDependencies_thenOnlyTheAllowedFive() {
+		JavaClasses main = main();
+		Set<String> allowed = Set.of(SmsReceiptHistoryRepository.class.getSimpleName(),
+				FarmerRepository.class.getSimpleName(), FarmerIntakeTrendRepository.class.getSimpleName(),
+				FarmerDisbursementTrendRepository.class.getSimpleName(), DashboardAssembler.class.getSimpleName());
+
+		assertThat(unexpectedStorageDependencies(main, "FarmerPortalService", allowed)).isEmpty();
+	}
+
+	// Given every class in lk.lactoledger.portal
+	// When looking for Center or Aggregate scopes, the Intake and Disbursement write repositories and the Ledger
+	// Then nothing depends on any of them
+	@Test
+	void reqFuncPortal5_tcWbPortal01_givenPortalPackage_whenLookingForWiderScopesWritersAndLedger_thenNone() {
+		JavaClasses main = main();
+
+		assertThat(main.stream().anyMatch(c -> c.getName().equals("lk.lactoledger.intake.IntakeRepository"))).isTrue();
+		assertThat(main.stream().anyMatch(c -> c.getName().equals("lk.lactoledger.disbursement.DisbursementRepository")))
+				.isTrue();
+		assertThat(dependingOn(main, PORTAL, CenterScope.class.getName())).isEmpty();
+		assertThat(dependingOn(main, PORTAL, AggregateScope.class.getName())).isEmpty();
+		assertThat(dependingOn(main, PORTAL, "lk.lactoledger.intake.IntakeRepository")).isEmpty();
+		assertThat(dependingOn(main, PORTAL, "lk.lactoledger.disbursement.DisbursementRepository")).isEmpty();
+		assertThat(dependingOnPackage(main, PORTAL, "lk.lactoledger.ledger.")).isEmpty();
 	}
 }
