@@ -32,9 +32,12 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: the Disbursement audit history is Admin-only (ADR-0012). */
 	public static final String VIEW_DISBURSEMENT_HISTORY = "VIEW_DISBURSEMENT_HISTORY";
 
+	/** ASSUMPTION under TBD-07: setting a Collection Center's Disbursement cadence is Admin-only (ADR-0013 D1). */
+	public static final String SET_DISBURSEMENT_FREQUENCY = "SET_DISBURSEMENT_FREQUENCY";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
 			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT, FLAG_DISBURSEMENT, REVERSE_DISBURSEMENT,
-			VIEW_DISBURSEMENT_HISTORY);
+			VIEW_DISBURSEMENT_HISTORY, SET_DISBURSEMENT_FREQUENCY);
 
 	private AdminOnlyActions() {
 	}
