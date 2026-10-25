@@ -585,4 +585,89 @@ class InquiryApiIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(output.getAll()).doesNotContain(PASSWORD, "SecretInquiryText-9f3a", "SecretReplyText-77ab",
 				"X-text-one", mobileX1, mobileX2, mobileY1, f, a, "Bearer", farmerX1, farmerX2);
 	}
+
+	// ---- body-size cap (ADR-0014 D23; Component 7 review finding "no size limit on Inquiry bodies") --------
+
+	private static final int BODY_LIMIT = 8192;
+
+	private static String paddedTo(String json, int bytes) {
+		return json + " ".repeat(bytes - json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+	}
+
+	// Given a body one byte over 8192, When a Farmer submits, Then 400 Invalid request and nothing is inserted
+	@Test
+	void findingBodySize_givenOversizedSubmit_whenFarmerSubmits_then400AndNothingInserted() throws Exception {
+		int before = inquiryCount();
+		String body = paddedTo(textJson("Valid text"), BODY_LIMIT + 1);
+		assertThat(submit(farmerToken(mobileX1), body, 400)).isEqualTo(INVALID);
+		assertThat(inquiryCount()).isEqualTo(before);
+	}
+
+	// Given an oversized reply, When an Admin replies, Then 400, the Inquiry is unchanged, no event, no SMS
+	@Test
+	void findingBodySize_givenOversizedReply_whenAdminReplies_then400InquiryUnchangedNoEvent() throws Exception {
+		Map<String, Object> before = row(inquiriesX.get(0));
+		String body = paddedTo(replyJson("Valid reply"), BODY_LIMIT + 1);
+		assertThat(reply(staffToken(adminX), inquiriesX.get(0), body, 400)).isEqualTo(INVALID);
+		assertThat(row(inquiriesX.get(0))).isEqualTo(before);
+		assertThat(replyEvents()).isZero();
+	}
+
+	// Given a body of exactly 8192 bytes holding a 1000-character text, When submitted and replied, Then it works
+	@Test
+	void findingBodySize_givenBodyAtTheLimit_whenSubmitAndReply_thenWorksEndToEnd() throws Exception {
+		String thousand = "x".repeat(1000);
+		String created = submit(farmerToken(mobileX1), paddedTo(textJson(thousand), BODY_LIMIT), 201);
+		String id = JsonPath.read(created, "$.data.inquiryId");
+		assertThat((String) JsonPath.read(created, "$.data.inquiryText")).isEqualTo(thousand);
+		reply(staffToken(adminX), id, paddedTo(replyJson(thousand), BODY_LIMIT), 200);
+		assertThat(row(id).get("reply_text")).isEqualTo(thousand);
+		assertThat(replyEvents()).isEqualTo(1);
+	}
+
+	// Given an oversized body and no token, Then the normal 401 (the filter does nothing for an unauthenticated caller)
+	@Test
+	void findingBodySize_givenOversizedBodyWithoutToken_when401() throws Exception {
+		int before = inquiryCount();
+		assertThat(submit(null, paddedTo(textJson("Valid text"), BODY_LIMIT + 1), 401)).isEqualTo(UNAUTHORIZED);
+		assertThat(reply(null, inquiriesX.get(0), paddedTo(replyJson("r"), BODY_LIMIT + 1), 401))
+				.isEqualTo(UNAUTHORIZED);
+		assertThat(inquiryCount()).isEqualTo(before);
+	}
+
+	// Given an oversized reply from a Staff token, Then 400: the filter runs before the role check; Inquiry unchanged
+	@Test
+	void findingBodySize_givenOversizedReplyFromStaff_whenReply_then400BeforeTheRoleCheck() throws Exception {
+		Map<String, Object> before = row(inquiriesX.get(0));
+		String body = paddedTo(replyJson("Valid reply"), BODY_LIMIT + 1);
+		assertThat(reply(staffToken(staffX), inquiriesX.get(0), body, 400)).isEqualTo(INVALID);
+		assertThat(row(inquiriesX.get(0))).isEqualTo(before);
+		assertThat(replyEvents()).isZero();
+	}
+
+	// Given a body with no Content-Length that grows past the limit, Then the same 400 (counted while reading)
+	@Test
+	void findingBodySize_givenUnknownContentLength_whenOversized_then400() throws Exception {
+		String body = paddedTo(textJson("Valid text"), BODY_LIMIT + 1);
+		MockHttpServletRequestBuilder chunked = post(INQUIRIES).contentType(JSON).content(body);
+		chunked.with(request -> {
+			((org.springframework.mock.web.MockHttpServletRequest) request).removeHeader("Content-Length");
+			return request;
+		});
+		assertThat(call(chunked, farmerToken(mobileX1), 400)).isEqualTo(INVALID);
+	}
+
+	// Given oversized bodies on every refused path with distinctive text, Then none of it is in the log
+	@Test
+	void findingBodySize_givenOversizedBodies_whenInspectingLog_thenNoBodyContent(CapturedOutput output)
+			throws Exception {
+		String f = farmerToken(mobileX1);
+		String a = staffToken(adminX);
+		submit(f, paddedTo(textJson("BodyMarker-5c1e"), BODY_LIMIT + 1), 400);
+		reply(a, inquiriesX.get(0), paddedTo(replyJson("BodyMarker-5c1e"), BODY_LIMIT + 1), 400);
+		reply(staffToken(staffX), inquiriesX.get(0), paddedTo(replyJson("BodyMarker-5c1e"), BODY_LIMIT + 1), 400);
+		submit(null, paddedTo(textJson("BodyMarker-5c1e"), BODY_LIMIT + 1), 401);
+
+		assertThat(output.getAll()).doesNotContain("BodyMarker-5c1e", PASSWORD, mobileX1, f, a, "Bearer");
+	}
 }
