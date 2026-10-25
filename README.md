@@ -365,11 +365,30 @@ No endpoint is added. The service needs three environment variables: `NOTIFY_LK_
   retry (TBD-09). One `sms_receipt` row is stored per Intake, also when the send fails.
 - A gateway failure never affects the Intake or the Ledger. A failed send shows up only as a WARN log line with the
   opaque intake id.
-- Inquiry replies use the same path (event `InquiryReplySubmittedEvent`); the reply endpoint itself is Epic 9.
+- Inquiry replies use the same path (event `InquiryReplySubmittedEvent`, published by
+  `PUT /api/v1/inquiries/{id}/reply`).
 - Tests use a fake gateway and never call Notify.lk.
 - A real send costs about LKR 0.90 and needs a real sender id. `NotifyDEMO` must not carry financial content, and the
   app logs a warning at startup if it is used.
 - Design and open points: [ADR-0009](docs/adr/0009-sms-receipt-and-inquiry-reply-dispatch.md).
+
+## Farmer Portal and Inquiries
+
+Farmer Portal routes (role Farmer; the Farmer is always the one in the token, a foreign `farmerId` or any
+`collectionCenterId` parameter is 403, see [ADR-0014](docs/adr/0014-farmer-portal-and-inquiry.md)):
+
+| Method | Path                               | Who                                               |
+|--------|------------------------------------|---------------------------------------------------|
+| `GET`  | `/api/v1/portal/receipts`          | Farmer                                            |
+| `GET`  | `/api/v1/portal/profile`           | Farmer                                            |
+| `GET`  | `/api/v1/portal/dashboard?months=` | Farmer (own data only, 1 to 24 months)            |
+| `GET`  | `/api/v1/portal/inquiries`         | Farmer (own Inquiries with replies)               |
+| `POST` | `/api/v1/inquiries`                | Farmer (body: `inquiryText` only)                 |
+| `GET`  | `/api/v1/inquiries`, `/{id}`       | Collection Center Staff or Admin, own center only |
+| `PUT`  | `/api/v1/inquiries/{id}/reply`     | Collection Center Admin (one reply per Inquiry)   |
+
+No endpoint issues Farmer Portal credentials yet (TBD-20), so the portal cannot be used in the pilot until that is
+decided.
 
 ## Docs
 
