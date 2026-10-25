@@ -2,6 +2,7 @@ package lk.lactoledger.disbursement;
 
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -61,6 +62,43 @@ public class DisbursementRepository {
 	private static final String FIND_REVERSAL_OF = "SELECT r.disbursement_id FROM disbursement r "
 			+ "JOIN farmer f ON f.farmer_id = r.farmer_id "
 			+ "WHERE r.reversal_of_disbursement_id = :originalId AND f.collection_center_id = :scopeId";
+
+	/**
+	 * The audit chain of one original as one UNION ALL with a rank column, so the order is original, reversal, then the
+	 * subsequent Disbursements by created_at and disbursement_id (ADR-0012 D2). The scope is the Farmer's center in every
+	 * branch. The subsequent branch needs a Reversal to exist; it lists the Farmer's other non-Reversal rows created at or
+	 * after it (a heuristic, TBD-31). Read-only.
+	 */
+	private static final String HISTORY_CHAIN = "SELECT 0 AS rank_no, 'ORIGINAL' AS role, d.disbursement_id, d.farmer_id, "
+			+ "d.initiating_staff_id, d.method, d.amount, d.disbursement_date, d.frequency_context, d.status, "
+			+ "d.dispute_reason AS dispute_reason, d.reversal_of_disbursement_id, d.created_at FROM disbursement d "
+			+ "JOIN farmer f ON f.farmer_id = d.farmer_id "
+			+ "WHERE d.disbursement_id = :originalId AND f.collection_center_id = :scopeId "
+			+ "UNION ALL "
+			+ "SELECT 1, 'REVERSAL', r.disbursement_id, r.farmer_id, r.initiating_staff_id, r.method, r.amount, "
+			+ "r.disbursement_date, r.frequency_context, r.status, NULL, r.reversal_of_disbursement_id, r.created_at "
+			+ "FROM disbursement r JOIN farmer f ON f.farmer_id = r.farmer_id "
+			+ "WHERE r.reversal_of_disbursement_id = :originalId AND f.collection_center_id = :scopeId "
+			+ "UNION ALL "
+			+ "SELECT 2, 'SUBSEQUENT_DISBURSEMENT', s.disbursement_id, s.farmer_id, s.initiating_staff_id, s.method, "
+			+ "s.amount, s.disbursement_date, s.frequency_context, s.status, NULL, s.reversal_of_disbursement_id, "
+			+ "s.created_at FROM disbursement s JOIN farmer f ON f.farmer_id = s.farmer_id "
+			+ "JOIN disbursement o ON o.disbursement_id = :originalId "
+			+ "JOIN disbursement r2 ON r2.reversal_of_disbursement_id = o.disbursement_id "
+			+ "WHERE s.farmer_id = o.farmer_id AND f.collection_center_id = :scopeId "
+			+ "AND s.reversal_of_disbursement_id IS NULL AND s.disbursement_id <> o.disbursement_id "
+			+ "AND s.created_at >= r2.created_at";
+	private static final String HISTORY_PAGE = "SELECT h.* FROM (" + HISTORY_CHAIN + ") h "
+			+ "ORDER BY h.rank_no, h.created_at, h.disbursement_id LIMIT :limit OFFSET :offset";
+	private static final String HISTORY_COUNT = "SELECT COUNT(*) FROM (" + HISTORY_CHAIN + ") h";
+
+	private static final RowMapper<DisbursementHistoryEntry> HISTORY_ROW = (rs, n) -> new DisbursementHistoryEntry(
+			HistoryRole.valueOf(rs.getString("role")), rs.getString("disbursement_id"), rs.getString("farmer_id"),
+			rs.getString("initiating_staff_id"), DisbursementMethod.valueOf(rs.getString("method")),
+			rs.getBigDecimal("amount"), rs.getDate("disbursement_date").toLocalDate(),
+			DisbursementFrequency.valueOf(rs.getString("frequency_context")),
+			DisbursementStatus.valueOf(rs.getString("status")), rs.getString("dispute_reason"),
+			rs.getString("reversal_of_disbursement_id"));
 
 	private static final RowMapper<Disbursement> ROW = (rs, n) -> new Disbursement(rs.getString("disbursement_id"),
 			rs.getString("farmer_id"), rs.getString("initiating_staff_id"),
@@ -154,6 +192,21 @@ public class DisbursementRepository {
 	public Optional<String> findReversalOf(CallerScope scope, String originalId) {
 		return jdbc.sql(FIND_REVERSAL_OF).param("originalId", originalId).param("scopeId", centerId(scope))
 				.query(String.class).optional();
+	}
+
+	/**
+	 * One page of the audit chain of the original (REQ-FUNC-DISB.10): the original, its Reversal, then the subsequent
+	 * Disbursements. Read-only, no lock.
+	 */
+	public List<DisbursementHistoryEntry> findHistory(CallerScope scope, String originalId, int limit, long offset) {
+		return jdbc.sql(HISTORY_PAGE).param("originalId", originalId).param("scopeId", centerId(scope))
+				.param("limit", limit).param("offset", offset).query(HISTORY_ROW).list();
+	}
+
+	/** The number of entries in the audit chain of the original, for the pagination meta. */
+	public long countHistory(CallerScope scope, String originalId) {
+		return jdbc.sql(HISTORY_COUNT).param("originalId", originalId).param("scopeId", centerId(scope))
+				.query(Long.class).single();
 	}
 
 	private static String centerId(CallerScope scope) {
