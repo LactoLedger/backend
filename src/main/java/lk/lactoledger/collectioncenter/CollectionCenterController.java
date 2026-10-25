@@ -13,13 +13,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Creation of Collection Centers (REQ-FUNC-FARMCC.5, ADR-0006 D8). Thin: the rules live in the service. */
+/** Creation of Collection Centers and their cadence (REQ-FUNC-FARMCC.5, DISB.11, ADR-0006 D8, ADR-0013). Thin: the rules live in the service. */
 @RestController
 @RequestMapping("/api/v1/collection-centers")
 public class CollectionCenterController {
@@ -45,6 +46,15 @@ public class CollectionCenterController {
 	public ApiResponse<CollectionCenter> get(@PathVariable String collectionCenterId) {
 		return ApiResponse.ok(service.getCollectionCenter(CallerScope.from(currentCaller.require()),
 				collectionCenterId));
+	}
+
+	// REQ-FUNC-DISB.11. TBD-07: Admin-only is an ASSUMPTION; change this annotation and the AdminOnlyActions entry.
+	@PutMapping("/{collectionCenterId}/disbursement-frequency")
+	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.SET_DISBURSEMENT_FREQUENCY)
+	public ApiResponse<CollectionCenter> setDisbursementFrequency(@PathVariable String collectionCenterId,
+			@RequestBody SetDisbursementFrequencyRequest request) {
+		return ApiResponse.ok(service.setDisbursementFrequency(CallerScope.from(currentCaller.require()),
+				collectionCenterId, request.disbursementFrequency()));
 	}
 
 	@PostMapping
