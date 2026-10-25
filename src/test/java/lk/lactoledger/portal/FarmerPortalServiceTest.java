@@ -2,13 +2,18 @@ package lk.lactoledger.portal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,8 +23,12 @@ import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.common.InvalidRequestException;
 import lk.lactoledger.common.Page;
 import lk.lactoledger.common.ResourceNotFoundException;
+import lk.lactoledger.disbursement.DisbursementTrendRow;
+import lk.lactoledger.disbursement.FarmerDisbursementTrendRepository;
 import lk.lactoledger.farmer.FarmerProfile;
 import lk.lactoledger.farmer.FarmerRepository;
+import lk.lactoledger.intake.FarmerIntakeTrendRepository;
+import lk.lactoledger.intake.IntakeTrendRow;
 import lk.lactoledger.notification.ReceiptHistoryRow;
 import lk.lactoledger.notification.SmsReceiptHistoryRepository;
 
@@ -30,7 +39,12 @@ class FarmerPortalServiceTest {
 
 	private final SmsReceiptHistoryRepository receipts = mock(SmsReceiptHistoryRepository.class);
 	private final FarmerRepository farmers = mock(FarmerRepository.class);
-	private final FarmerPortalService service = new FarmerPortalService(receipts, farmers);
+	private final FarmerIntakeTrendRepository intakeTrend = mock(FarmerIntakeTrendRepository.class);
+	private final FarmerDisbursementTrendRepository disbursementTrend = mock(FarmerDisbursementTrendRepository.class);
+	private final DashboardAssembler assembler = mock(DashboardAssembler.class);
+	private final Clock clock = Clock.fixed(Instant.parse("2026-10-15T12:00:00Z"), ZoneOffset.UTC);
+	private final FarmerPortalService service = new FarmerPortalService(receipts, farmers, intakeTrend,
+			disbursementTrend, assembler, clock);
 	private final CallerScope scope = new FarmerScope("fa");
 
 	// Given a repository page
@@ -88,5 +102,53 @@ class FarmerPortalServiceTest {
 	void reqNfSec33_givenProfileRecord_whenPrinted_thenClassNameOnly() {
 		assertThat(new FarmerProfile("0710000000", PhoneType.SMARTPHONE, "secret contact", true, null).toString())
 				.isEqualTo("FarmerProfile");
+	}
+
+	// Given a window of 6 months ending October 2026 (fixed clock) and rows from the two trend repositories
+	// When dashboard is called with months 6
+	// Then the same scope reaches both repositories with the exact UTC bounds, the assembler gets the window and both
+	//      row lists, and its view is returned unchanged
+	@Test
+	void reqFuncPortal4_givenValidMonths_whenDashboard_thenScopePassedThroughWindowExactAndViewReturned() {
+		List<IntakeTrendRow> intakeRows = List.of(new IntakeTrendRow("2026-10", BigDecimal.TEN, BigDecimal.ONE,
+				BigDecimal.ONE, BigDecimal.TEN, 1));
+		List<DisbursementTrendRow> payRows = List.of(new DisbursementTrendRow("2026-10", BigDecimal.ONE, BigDecimal.ZERO));
+		DashboardWindow window = DashboardWindow.endingWith(java.time.YearMonth.of(2026, 10), 6);
+		DashboardView view = new DashboardView(List.of(), List.of(), List.of());
+		when(intakeTrend.findMonthly(scope, LocalDateTime.of(2026, 5, 1, 0, 0), LocalDateTime.of(2026, 11, 1, 0, 0)))
+				.thenReturn(intakeRows);
+		when(disbursementTrend.findMonthly(scope, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 11, 1)))
+				.thenReturn(payRows);
+		when(assembler.assemble(window, intakeRows, payRows)).thenReturn(view);
+
+		assertThat(service.dashboard(scope, 6)).isSameAs(view);
+		verify(intakeTrend).findMonthly(scope, LocalDateTime.of(2026, 5, 1, 0, 0), LocalDateTime.of(2026, 11, 1, 0, 0));
+		verify(disbursementTrend).findMonthly(scope, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 11, 1));
+		verify(assembler).assemble(window, intakeRows, payRows);
+	}
+
+	// Given the limits 1 and 24
+	// When dashboard is called
+	// Then both are accepted and the window follows (October only; November 2024 to October 2026)
+	@Test
+	void reqFuncPortal4_givenLimitMonths_whenDashboard_thenAcceptedWithMatchingWindow() {
+		service.dashboard(scope, 1);
+		service.dashboard(scope, 24);
+
+		verify(intakeTrend).findMonthly(scope, LocalDateTime.of(2026, 10, 1, 0, 0), LocalDateTime.of(2026, 11, 1, 0, 0));
+		verify(intakeTrend).findMonthly(scope, LocalDateTime.of(2024, 11, 1, 0, 0), LocalDateTime.of(2026, 11, 1, 0, 0));
+		verify(disbursementTrend).findMonthly(scope, LocalDate.of(2024, 11, 1), LocalDate.of(2026, 11, 1));
+	}
+
+	// Given months outside 1..24
+	// When dashboard is called
+	// Then InvalidRequestException and no repository or assembler is ever reached
+	@Test
+	void reqFuncPortal4_givenInvalidMonths_whenDashboard_thenInvalidRequestBeforeAnyQuery() {
+		for (int bad : new int[] { 0, -1, 25, 100, Integer.MIN_VALUE, Integer.MAX_VALUE }) {
+			assertThatThrownBy(() -> service.dashboard(scope, bad)).isInstanceOf(InvalidRequestException.class);
+		}
+		verifyNoInteractions(intakeTrend, disbursementTrend, assembler);
+		verify(assembler, org.mockito.Mockito.never()).assemble(any(), any(), any());
 	}
 }
