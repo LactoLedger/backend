@@ -393,7 +393,8 @@ tell me directly and I will build a distinct refund feature instead.
   this document). Instead:
   1. A `CONFIRMED` Disbursement can be marked `DISPUTED`/`FLAGGED` by a
      Collection Center Admin, with a reason (e.g. wrong amount, wrong Farmer).
-  2. A **Reversal Disbursement** is created: a negative-effect entry that
+  2. A **Reversal Disbursement** is created: a negative-effect entry (it negates
+     the original's effect on the balance; the Ledger entry itself is a positive increase) that
      re-increases the Farmer's Ledger balance by the original Disbursement's
      amount, referencing the original Disbursement's ID. This also requires its
      own Proof of Payment/justification (e.g. a note or approval record) before
