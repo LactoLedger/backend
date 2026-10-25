@@ -10,6 +10,7 @@ import lk.lactoledger.auth.RequiresFarmer;
 import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
 import lk.lactoledger.farmer.FarmerProfile;
+import lk.lactoledger.inquiry.InquiryRow;
 import lk.lactoledger.notification.ReceiptHistoryRow;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,6 +57,14 @@ public class PortalController {
 	public ApiResponse<DashboardView> dashboard(@RequestParam(defaultValue = "6") int months,
 			HttpServletRequest request) {
 		return ApiResponse.ok(service.dashboard(scope(request), months));
+	}
+
+	// REQ-FUNC-PORTAL.9, REQ-FUNC-SMS.5, REQ-NF-PERF-1.4.
+	@GetMapping("/inquiries")
+	@RequiresFarmer
+	public ApiResponse<List<InquiryRow>> inquiries(@RequestParam(defaultValue = "1") int page,
+			@RequestParam(defaultValue = "20") int limit, HttpServletRequest request) {
+		return ApiResponse.page(service.inquiries(scope(request), page, limit));
 	}
 
 	/** Checks the request first, then builds the scope from the verified token alone. */
