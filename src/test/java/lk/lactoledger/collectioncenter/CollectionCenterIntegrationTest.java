@@ -135,7 +135,7 @@ class CollectionCenterIntegrationTest extends AbstractMySqlIntegrationTest {
 
 	// Given an Admin of Center X
 	// When creating a Collection Center, twice with the same name
-	// Then 201 with only id, name and region; the row has the stripped name and region and a unique 36-character id;
+	// Then 201 with only id, name, region and the default cadence MONTHLY; the row has the stripped name and region and a unique 36-character id;
 	//      the same name is allowed (Appendix B.2 has no unique constraint)
 	@Test
 	void reqFuncFarmcc5_givenAdmin_whenCreatingCollectionCenter_then201WithNameRegionAndUniqueId() throws Exception {
@@ -148,7 +148,8 @@ class CollectionCenterIntegrationTest extends AbstractMySqlIntegrationTest {
 		String id = JsonPath.read(first, "$.data.collectionCenterId");
 		assertThat(id).hasSize(36).isNotEqualTo((String) JsonPath.read(second, "$.data.collectionCenterId"));
 		assertThat((Map<String, Object>) JsonPath.read(first, "$.data")).containsOnlyKeys("collectionCenterId", "name",
-				"region");
+				"region", "disbursementFrequency");
+		assertThat((String) JsonPath.read(first, "$.data.disbursementFrequency")).isEqualTo("MONTHLY");
 		assertThat((String) JsonPath.read(first, "$.data.name")).isEqualTo("Kandy Cooperative");
 		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT * FROM collection_center WHERE collection_center_id = ?",
 				id);
