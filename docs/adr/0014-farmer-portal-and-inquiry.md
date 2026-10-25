@@ -170,7 +170,7 @@ trimming, stored trimmed; the stored reply is never truncated (the SMS cut stays
 `Invalid request`.
 
 **D18. Strict submit body (ASSUMPTION).** The body accepts only `inquiryText`. Any other property is 400 `Invalid request` and
-nothing is stored (Jackson 3 is told to fail on unknown properties for this request record). No code path reads a Collection
+nothing is stored (Spring Boot ignores unknown JSON properties by default, so `SubmitInquiryRequest` collects them with `@JsonAnySetter` and the controller refuses the request). No code path reads a Collection
 Center id from the request.
 
 **D19. Center inheritance in SQL (ASSUMPTION).** `InquiryWriteRepository.insertForFarmer` is one `INSERT ... SELECT` from the
@@ -214,3 +214,71 @@ Notes:
 - Status strings are bound as parameters from `InquiryStatus`, not written as SQL literals.
 - The strict submit body uses `@JsonAnySetter` (Spring Boot ignores unknown properties by default).
 - SMS.4 to .6 are proven end to end by `InquiryReplySmsIntegrationTest`; stage 4 should decide whether to mark them Done.
+
+## Component 7 closing summary (stage 4)
+
+No feature was added in this stage. It adds `Component7EndToEndTest` (HTTP, real login flow, real MySQL, fake SMS gateway only; the
+Collection Centers, Staff, Aggregator, Farmer Portal credentials (TBD-20) and one FEATURE_PHONE Farmer's Inquiry are seeded; the Clock is
+settable and every phase logs in again), the gates below, a review, and documentation. D18 above was corrected to say `@JsonAnySetter`.
+
+### Requirement to proof
+
+| Requirement | Tests that prove it (class names) |
+| ----------- | --------------------------------- |
+| PORTAL.1 (smartphone-only, own scope) | `LoginEndpointsIntegrationTest`, `AuthServiceTest`, `Component7EndToEndTest` |
+| PORTAL.2 (receipt history) | `PortalReadIntegrationTest`, `SmsReceiptHistoryRepositoryIntegrationTest`, `FarmerPortalServiceTest`, `Component7EndToEndTest` |
+| PORTAL.3 (profile) | `PortalReadIntegrationTest`, `FarmerPortalServiceTest`, `Component7EndToEndTest` |
+| PORTAL.4 (dashboard) | `PortalDashboardIntegrationTest`, `DashboardAssemblerTest`, `FarmerTrendRepositoriesIntegrationTest`, `FarmerPortalServiceTest`, `Component7EndToEndTest` |
+| PORTAL.5 (own data only, Invariant 9) | `TrendQueryRulesTest`, `PortalStructureArchTest`, `PortalDashboardIsolationPropertyIntegrationTest`, `PortalDashboardIntegrationTest`, `Component7EndToEndTest` |
+| PORTAL.6 (submit, center inherited) | `InquiryApiIntegrationTest`, `InquiryWriteRepositoryIntegrationTest`, `InquiryTextRulesTest`, `InquiryServiceTest`, `Component7EndToEndTest` |
+| PORTAL.7 (center isolation, Invariant 6) | `InquiryApiIntegrationTest`, `InquiryStructureArchTest`, `DataLayerRbacIntegrationTest`, `Component7EndToEndTest` |
+| PORTAL.8 (reply persisted) | `InquiryApiIntegrationTest`, `InquiryReplySmsIntegrationTest` (race), `InquiryServiceTest`, `InquiryWriteRepositoryIntegrationTest`, `Component7EndToEndTest` |
+| PORTAL.9 (reply visible in the portal) | `InquiryApiIntegrationTest`, `FarmerPortalServiceTest`, `Component7EndToEndTest` |
+| PORTAL.10 (cross-Farmer rejection) | `PortalReadIntegrationTest`, `PortalScopeGuardPropertyTest`, `PortalDashboardIntegrationTest`, `InquiryApiIntegrationTest`, `Component7EndToEndTest` |
+| SMS.4, SMS.6 (reply SMS, non-blocking) | `InquiryReplySmsIntegrationTest`, `InquiryReplyDispatchIntegrationTest`, `Component7EndToEndTest` |
+| SMS.5 (portal visibility, additive) | `InquiryApiIntegrationTest`, `Component7EndToEndTest` |
+| SMS.7 (gateway failure keeps the Intake and the reply) | `SmsReceiptDispatchIntegrationTest` (Intake), `InquiryReplySmsIntegrationTest`, `Component7EndToEndTest` (reply) |
+
+Architecture tests green in the full run: `PortalStructureArchTest`, `InquiryStructureArchTest`, `NotificationPackageRulesTest`,
+`DataLayerAuthorizationArchTest`, `EndpointAuthorizationArchTest`, `AdminOnlyActionsArchTest`, `CredentialsAccessArchTest`,
+`ForbiddenNamesArchTest`, `IntakePackageRulesTest`, `DisbursementPackageRulesTest`, `LedgerPackageRulesTest`, `PricingPackageRulesTest`,
+`TrendQueryRulesTest` (SQL rules).
+
+### Gate results (this stage)
+
+- Full suite, `FNM_AUTORUN_GUARD=1 ./mvnw -o test`: 897 tests, 0 failures, 2 skipped (the same two as before).
+- CRAP over the whole project: ten existing methods above 5 (`BootstrapProperties`, `NotifyProperties` twice, `CollectionCenterService.createStaffAccount`,
+  `FarmerCCService.registerFarmer`, `AuthenticatedPrincipal.requireClaim`, `NotifyLkMobileNumbers.normalize`, `NotifyLkSmsGatewayClient` twice, `ErrorLogging.copy`); none from Component 7.
+- Scoped PIT over all Component 7 classes (`DashboardAssembler`, `DashboardWindow`, `FarmerPortalService`, `PortalScopeGuard`,
+  `NotAuthorizedResourceException`, `InquiryService`, `InquiryQueryService`, `InquiryTextRules`, `InquiryStatus`, `InquiryWriteRepository`,
+  `SubmitInquiryRequest`, both trend repositories, `SmsReceiptHistoryRepository`): 77 of 77 killed, MSI 100%, no survivors. `FarmerRepository.findProfile`
+  was not targeted: the class is large and mostly belongs to Component 2; the profile path is covered by `PortalReadIntegrationTest`.
+- Standard mutation profile (`./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage`): 284 of 291 killed (98%), one mutant with no coverage.
+  The seven survivors are exactly those ADR-0012 D5 already accepts (four in Disbursement, three `requireSupported` calls in `LedgerService`); no regression.
+
+### Open TBDs that touch the component
+
+- TBD-07: roles beyond the two decided actions; reply is Admin-only by assumption (`REPLY_TO_INQUIRY`).
+- TBD-17: Inquiry status values; `OPEN` and `REPLIED` are implemented as assumed.
+- TBD-19: no lockout or rate limit on login (and none on Inquiry submission).
+- TBD-20: nobody can obtain Farmer Portal credentials yet, so the portal cannot be used in the pilot until this is decided.
+- TBD-22: error texts differ from the §4.3.3 tables; the PORTAL.10 text is used for foreign-scope parameters.
+- TBD-26: Inquiry-reply SMS length and cut (ADR-0009 A1).
+- TBD-33: erasure versus permanent retention; no erasure path exists for Inquiry rows or replies.
+- TBD-35: dashboard assumptions (UTC month buckets, simple average, paid/reversed, 6 and 24 months).
+- TBD-36: Inquiry assumptions (1000 characters, one reply, Admin-only reply, 404 across centers, no duplicate protection).
+
+### Review findings (security and PDPA lens)
+
+- Scope and IDOR: no finding. Every Component 7 SQL carries `farmer_id = :scopeId` or `collection_center_id = :scopeId` (`TrendQueryRulesTest`,
+  `InquiryStructureArchTest`); no parameter, header or body field feeds the scope (`InquiryApiIntegrationTest`, `Component7EndToEndTest`). `InquiryRepository.countByCollectionCenter`
+  is aggregate-only by design. Info.
+- Error bodies and logs: no leak found; the end-to-end test and two integration tests check logs for texts, numbers and tokens. Info.
+- Request size: the submit and reply bodies are validated to 1000 characters only after Jackson has read the whole body; no explicit body-size limit is set, so an
+  authenticated caller could send a very large text. Medium (hardening, not built in this stage).
+- Abuse: no limit on Inquiry submissions per Farmer, and each reply costs one SMS (about LKR 0.90, REQ-FUNC-PDPA.7). Medium; relates to TBD-19 and TBD-36.
+- Reply body ignores unknown properties; it carries no scope input, so this is acceptable. Low.
+- PDPA: Inquiry text and replies are personal data and no erasure or retention path exists (TBD-33, REQ-FUNC-PDPA.3). High as a compliance gap, open.
+- Data minimisation: Inquiry rows returned to a Farmer include `farmerId` and `collectionCenterId`, while the profile (D4) leaves ids out. Low; the Farmer's own ids, and the SRS says the record is returned as is.
+- TBD-20: Info/blocker for the pilot, see above.
+- Other: the dashboard buckets by UTC, so a late-night delivery near a month boundary can land in the previous month (TBD-35). Low.
