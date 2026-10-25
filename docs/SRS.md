@@ -1210,6 +1210,33 @@ _HTTP Error Responses:_
 
 ---
 
+##### GET /api/v1/portal/dashboard — Query Parameters
+
+_Description:_ Returns the calling Farmer's own dashboard analysis: volume trend, average Fat%/SNF% quality trend and monthly earnings trend (REQ-FUNC-PORTAL.4), computed only from that Farmer's own Milk Intake Records and Disbursements (REQ-FUNC-PORTAL.5, Invariant 9, REQ-FUNC-PDPA.10, Constraint 8a). Callable by a Farmer Portal Session (role Farmer) only; the same `farmerId` / `collectionCenterId` parameter rule as `GET /api/v1/portal/receipts` applies. The window is the last `months` calendar months ending with the current month, in UTC, and every month in it has one point (zeros for totals, `null` for averages when there was no Intake). `[TBD — see Appendix G, TBD-35: UTC month buckets, simple average, the paid/reversed definition, the default and the cap are assumptions]`
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `months` | `integer` | optional \| default: 6 \| min: 1, max: 24 | Number of calendar months in the window, ending with the current month. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing exactly three arrays, each with one element per month, oldest first, and `meta` `null` (the list is bounded, so there is no pagination):
+
+- `volumeTrend`: `month` (`"YYYY-MM"`) and `totalVolumeLiters` (decimal, scale 2).
+- `qualityTrend`: `month`, `averageFatPercent` and `averageSnfPercent` (decimals, scale 2; the simple average per Intake; `null` when the month has no Intake).
+- `earningsTrend`: `month`, `earnedAmount` (sum of the stored Intake payouts), `paidAmount` (sum of the Farmer's original Disbursements that are `CONFIRMED`, `DISPUTED` or `FLAGGED`, by Disbursement date) and `reversedAmount` (sum of the Farmer's Reversal Disbursements, by Disbursement date); all decimals, scale 2.
+
+It never contains a Collection Center average, a ranking, a percentile, a count or total of other Farmers, any comparison element, or the Ledger balance (REQ-FUNC-PORTAL.5, REQ-FUNC-PDPA.10, Constraint 8a).
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `months` below 1, above 24 or not a number | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Farmer (a Staff, Admin or Aggregator Management token) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+| `403 Forbidden` | A `farmerId` query parameter other than the caller's own, or any `collectionCenterId` parameter (REQ-FUNC-PORTAL.10) | `{ "success": false, "data": null, "error": "Not authorized to access this resource", "meta": null }` |
+
+---
+
 ##### POST /api/v1/inquiries — Request Payload (submission) and PUT /api/v1/inquiries/:id/reply — Request Payload (reply)
 
 _Description:_ Submits a new Farmer Inquiry (auto-scoped to the Farmer's own Collection Center) and, separately, allows a Collection Center Admin to reply to it — triggering SMS dispatch (Component 5) and Portal visibility (Component 7).
@@ -2630,8 +2657,8 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PORTAL.1`  | Farmer Portal Session — smartphone-only, own-scope                  | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-01`                    | Done        |
 | `REQ-FUNC-PORTAL.2`  | Own receipt history view                                            | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-02`                    | Done        |
 | `REQ-FUNC-PORTAL.3`  | Own profile view                                                    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-03`                    | Done        |
-| `REQ-FUNC-PORTAL.4`  | Dashboard analytics (volume/quality/earnings trends)                | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-04`                    | Not Started |
-| `REQ-FUNC-PORTAL.5`  | Analytics own-data-only, no cross-Farmer join (Invariant 9)         | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-05`, `TC-WB-PORTAL-01` | Not Started |
+| `REQ-FUNC-PORTAL.4`  | Dashboard analytics (volume/quality/earnings trends)                | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-04`                    | Done        |
+| `REQ-FUNC-PORTAL.5`  | Analytics own-data-only, no cross-Farmer join (Invariant 9)         | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-05`, `TC-WB-PORTAL-01` | Done        |
 | `REQ-FUNC-PORTAL.6`  | Inquiry submission, auto-inherited Collection Center                | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-06`                    | Not Started |
 | `REQ-FUNC-PORTAL.7`  | Inquiry visibility scoped to own Collection Center (Invariant 6)    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-07`, `TC-WB-PORTAL-02` | Not Started |
 | `REQ-FUNC-PORTAL.8`  | Inquiry reply — persisted                                           | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-08`                    | Not Started |
@@ -2715,6 +2742,7 @@ _[Wireframe image placeholder]_
 | TBD-32 | §3.6 (REQ-FUNC-DISB.1, .3); §4.3.4 (`POST /api/v1/disbursements`); REQ-NF-RELY-5.2; ADR-0013 | `POST /api/v1/disbursements` has no protection against double submission: two identical requests create two `INITIATED` Disbursements, and both can be confirmed if the balance allows. Intakes have a client idempotency key (REQ-NF-RELY-5.2); Disbursements do not. Options for a later decision: an `Idempotency-Key` header, or refusing a duplicate (same Farmer, method, amount and date while `INITIATED`). Neither is built. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-33 | §3.8 (REQ-FUNC-PDPA.3); §5 (REQ-NF-SEC-3.6); §3.6 (REQ-FUNC-DISB.10); §3.4 (REQ-FUNC-LEDGER.7); Appendix B.5, B.6; ADR-0010, ADR-0011 | Erasure versus permanent retention. REQ-FUNC-PDPA.3 and REQ-NF-SEC-3.6 require an erasure request to be completed within 21 days (Constraint 3). REQ-FUNC-DISB.10, REQ-FUNC-LEDGER.7, the append-only Ledger and the note under B.6 say that a `CONFIRMED` Disbursement and the Ledger history are retained permanently. Proof of Payment and Reversal justification files (encrypted on disk, ADR-0010) may contain a Farmer's name or bank details. No deletion or erasure path exists for them, for Disbursement rows or for Ledger entries, and no retention period is defined. NONE of the options below is implemented. Options for the owner, to be checked with the person who advises on the PDPA: (a) retain the financial records on a stated legal basis and answer an erasure request accordingly; (b) pseudonymise the Farmer's personal fields and delete the proof files after a defined retention period, keeping the rows; (c) per-Farmer encryption keys, so that deleting a key makes that Farmer's files unreadable (crypto-shredding; heavy). The owner must decide which option applies, the retention period (if any), and whether the permanent-retention requirements or the erasure requirements give way, and then have the affected requirements amended. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-34 | §3.6 (REQ-FUNC-DISB.4, .6, .7, .10, .11); Appendix B.6; ADR-0010, ADR-0011, ADR-0013 | Audit attribution. B.6 records who created a Disbursement (`initiating_staff_id`, which for a Reversal row is the approving Admin) and `created_at`. It does not record who confirmed it or when, who flagged it or when, why a Reversal was made (the reason is validated but not stored, TBD-30), or who changed a Collection Center's cadence (ADR-0013 D4). The SRS requires none of this. NONE of the options below is implemented. Options: (a) nullable columns `confirmed_at`, `confirmed_by_staff_id`, `flagged_at` and `flagged_by_staff_id` (a migration, a B.6 change and a few lines of code), plus a column or table for the Reversal reason and the cadence change if wanted; (b) a general append-only `disbursement_event` table (heavier, one design for every event). The owner must decide whether the audit needs these facts, and which option. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-35 | §3.7 (REQ-FUNC-PORTAL.4, .5); §4.3.4 (`GET /api/v1/portal/dashboard`); Appendix B.4, B.6; ADR-0014 | Dashboard assumptions (stage 2). (1) Months are UTC calendar months, because timestamps are stored in UTC; a Sri Lankan delivery between 00:00 and 05:30 local time falls in the previous UTC day, so near a month boundary it can be counted in the previous month. (2) The quality trend is the simple average per Intake, not volume-weighted; a volume-weighted average would reflect payout more closely. (3) `paidAmount` counts original Disbursements in `CONFIRMED`, `DISPUTED` or `FLAGGED` status (the Ledger decrease has been applied) by Disbursement date, and `reversedAmount` counts `CONFIRMED` Reversal Disbursements by Disbursement date; `INITIATED` and `PROOF_UPLOADED` rows count nowhere. (4) The window defaults to 6 months and is capped at 24. NONE of these is confirmed by the SRS. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
