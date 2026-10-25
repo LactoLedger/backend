@@ -198,7 +198,7 @@
     </build>
 
     <profiles>
-        <!-- Mutation gate for the pricing engine (knowledge_base.md 6b) and the Ledger service/arithmetic (6d): ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
+        <!-- Mutation gate for the pricing engine (knowledge_base.md 6b), the Ledger service/arithmetic (6d) and the Disbursement lifecycle (Component 6, ADR-0012): ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage -->
         <profile>
             <id>mutation</id>
             <build>
@@ -235,6 +235,18 @@
                                 <param>lk.lactoledger.intake.IntakeRequest</param>
                                 <param>lk.lactoledger.intake.IntakeResponse</param>
                                 <param>lk.lactoledger.intake.MilkIntakeRecordedEvent</param>
+                                <!-- Disbursement lifecycle (ADR-0012). DisbursementRepository (database-bound SQL glue),
+                                     DisbursementController (thin web glue), ProofStorageConfig (wiring), the exception
+                                     classes and the data records (Disbursement, requests, responses, history entry,
+                                     ProofUpload, ValidatedProof, NewDisbursement) are deliberately NOT targeted. They are
+                                     covered by the integration and web tests and the JaCoCo report. These exclusions are
+                                     pre-approved. -->
+                                <param>lk.lactoledger.disbursement.DisbursementService</param>
+                                <param>lk.lactoledger.disbursement.DisbursementStatus</param>
+                                <param>lk.lactoledger.disbursement.ProofFileType</param>
+                                <param>lk.lactoledger.disbursement.ProofFileValidator</param>
+                                <param>lk.lactoledger.disbursement.ProofStorageProperties</param>
+                                <param>lk.lactoledger.disbursement.EncryptedFileProofStorage</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -244,6 +256,21 @@
                                 <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
                                 <param>lk.lactoledger.ledger.LedgerDecreasePropertyTest</param>
                                 <param>lk.lactoledger.intake.IntakeServiceTest</param>
+                                <!-- Disbursement: only the fast unit and property tests that need neither Docker nor a
+                                     Spring context. -->
+                                <param>lk.lactoledger.disbursement.DisbursementServiceTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServicePropertyTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceUploadTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceFlagTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceReversalTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceCorrectionTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceHistoryTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementStatusTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementStatusPropertyTest</param>
+                                <param>lk.lactoledger.disbursement.ProofFileValidatorTest</param>
+                                <param>lk.lactoledger.disbursement.ProofFileValidatorPropertyTest</param>
+                                <param>lk.lactoledger.disbursement.ProofStoragePropertiesTest</param>
+                                <param>lk.lactoledger.disbursement.EncryptedFileProofStorageTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
