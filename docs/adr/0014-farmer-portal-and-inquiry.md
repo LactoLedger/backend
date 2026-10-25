@@ -78,3 +78,65 @@ New assumptions from this stage:
   `farmerId` differs from the caller's id).
 - Parameter names are matched case-sensitively, as the servlet container does; a differently cased name is never read, so it
   cannot change the scope.
+
+## Stage 2: dashboard analytics (REQ-FUNC-PORTAL.4, .5; Invariant 9; REQ-FUNC-PDPA.10; TBD-35)
+
+Every decision below is an ASSUMPTION unless it quotes the SRS. TBD-35 in SRS Appendix G records them and stays open.
+
+**D6. Route and window (ASSUMPTION).** `GET /api/v1/portal/dashboard?months=6`, Farmer only, `PortalScopeGuard` first. `months`
+is 1 to 24, default 6; anything else is `InvalidRequestException` (400). The list is bounded, so there is no pagination `meta`.
+The window is `months` calendar months ending with the current month, in UTC, from the injected `Clock`:
+`[first day of the oldest month 00:00, first day of next month 00:00)`. Every month in the window gets a point (gap-filled):
+zeros for totals, `null` for averages when the month has no Intake.
+
+**D7. UTC month buckets (ASSUMPTION).** Intake timestamps are stored in UTC (`IntakeRepository` converts to UTC), so months are
+UTC months. A delivery between 00:00 and 05:30 Sri Lanka time falls on the previous UTC day, so near a month boundary it is
+counted in the previous month. Disbursement dates are plain dates and are bucketed as stored.
+
+**D8. Quality trend (ASSUMPTION).** The simple average per Intake, not volume-weighted. SQL returns `SUM(fat_percent)`,
+`SUM(snf_percent)` and `COUNT(*)`; Java divides with scale 2 and `RoundingMode.HALF_UP`. No SQL `AVG`, no `float` or `double`.
+
+**D9. Earnings trend (ASSUMPTION; checked against ADR-0008, ADR-0011 and `DisbursementService`).**
+- `earnedAmount`: sum of the stored `payout_amount` by `intake_timestamp` month. Pricing stays in `PricingEngine`; nothing is
+  recomputed.
+- `paidAmount`: sum of `disbursement.amount` for originals (`reversal_of_disbursement_id IS NULL`) in `CONFIRMED`, `DISPUTED`
+  or `FLAGGED`, by `disbursement_date` month. The Ledger decrease is applied at the CONFIRMED transition and a flag does not undo
+  it (the Ledger is touched only by the Reversal), so all three statuses are money that has moved.
+- `reversedAmount`: sum of `amount` for Reversal Disbursements (`reversal_of_disbursement_id IS NOT NULL`, `CONFIRMED`), by
+  `disbursement_date` month. A Reversal row is inserted as `CONFIRMED` with its `REVERSAL_INCREASE`.
+- `INITIATED` and `PROOF_UPLOADED` rows count nowhere. The Ledger balance is never read or shown.
+
+**D10. Module placement (ASSUMPTION; same pattern as D3).** `lk.lactoledger.intake.FarmerIntakeTrendRepository` and
+`lk.lactoledger.disbursement.FarmerDisbursementTrendRepository` are public, scope-taking read repositories, one method each.
+`IntakeRepository` and `DisbursementRepository` stay as they are (their package rules say only their service uses them), and
+neither `ledger_entry` nor `ledger_balance` is read. Both take `FarmerScope` only (`CenterScope` and `AggregateScope` throw
+`AccessDeniedException`); the WHERE clause is `farmer_id = :scopeId` plus the date range; `GROUP BY` the month expression only;
+no JOIN and no second table. `DashboardAssembler` in `portal` is pure (no I/O) and builds `DashboardView`. These are the
+structural guarantees for Invariant 9: a static test reads the SQL constants and fails on any JOIN, second table or missing
+`farmer_id = :scopeId`; an architecture test limits what `FarmerPortalService` and the portal package may depend on.
+
+**D11. No new index (ASSUMPTION).** `idx_intake_farmer` and `idx_disbursement_farmer` are enough for one Farmer's rows. A
+composite `(farmer_id, intake_timestamp)` index is a possible later improvement; it is not built and there is no migration.
+
+**D12. Window and cap (ASSUMPTION).** Default 6 months, cap 24.
+
+## Stage 2 outcome
+
+Built: `GET /api/v1/portal/dashboard?months=6` (REQ-FUNC-PORTAL.4, .5) with `FarmerIntakeTrendRepository`,
+`FarmerDisbursementTrendRepository`, `DashboardAssembler`, `DashboardWindow`, the view records, `FarmerPortalService.dashboard` and
+one controller method. No migration. SRS Appendix F rows PORTAL.4 and .5 are `Done`; .6 to .9 are unchanged.
+
+Test mapping: PORTAL.4, TC-BB-PORTAL-04: `PortalDashboardIntegrationTest`, `DashboardAssemblerTest`, `FarmerPortalServiceTest`,
+`FarmerTrendRepositoriesIntegrationTest`. PORTAL.5, TC-BB-PORTAL-05 and TC-WB-PORTAL-01: `PortalDashboardIntegrationTest`
+(isolation, key set), `PortalDashboardIsolationPropertyIntegrationTest`, `TrendQueryRulesTest` (SQL rules, shown to fail on
+fixtures), `PortalStructureArchTest`.
+
+Gates: full suite 840 tests, 0 failures, 2 skipped (the same two as before). CRAP: no method of the new code above 5; ten
+existing methods elsewhere are above 5 (unchanged). Scoped PIT on `DashboardAssembler`, `DashboardWindow`, `FarmerPortalService`
+and the two trend repositories killed 37 of 37 (MSI 100%).
+
+Notes:
+- `CredentialsAccessArchTest.JDBC_CLIENT_USERS` gained both trend repositories.
+- `FarmerPortalService`'s constructor gained five parameters; `FarmerPortalServiceTest` was updated.
+- An empty `months=` is treated by Spring as absent, so the default of 6 applies (not a 400).
+- The DB-backed property test follows the existing pattern (seeded `java.util.Random`, 6 tries) because jqwik cannot take the Spring context.
