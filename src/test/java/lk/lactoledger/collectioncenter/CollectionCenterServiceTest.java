@@ -77,7 +77,7 @@ class CollectionCenterServiceTest {
 	// Then the boundary values are accepted trimmed, and the rest is rejected as invalid with nothing stored
 	@Test
 	void reqFuncFarmcc5_givenNameAndRegionBoundaries_whenCreating_thenLimitAcceptedAndOverOrBlankRejected() {
-		when(centers.insert(any(), any(), any())).thenReturn(new CollectionCenter("id", "n", "r"));
+		when(centers.insert(any(), any(), any())).thenReturn(new CollectionCenter("id", "n", "r", DisbursementFrequency.MONTHLY));
 
 		service.createCollectionCenter(scope, " " + "n".repeat(150) + " ", "r".repeat(100));
 		verify(centers).insert(scope, "n".repeat(150), "r".repeat(100));
