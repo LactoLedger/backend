@@ -60,7 +60,7 @@ public class NotificationService {
 
 	/**
 	 * Sends an Inquiry reply to the Farmer (REQ-FUNC-SMS.4, .6, .7). The reply is already persisted on the Inquiry row
-	 * by the Epic 9 reply service, so there is no repository and no sms_receipt row. No phone-type check. Logs only
+	 * by {@code InquiryService}, so there is no repository and no sms_receipt row. No phone-type check. Logs only
 	 * fixed words and the opaque inquiry id (ASSUMPTION A2).
 	 */
 	@Async("notificationExecutor")
