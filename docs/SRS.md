@@ -2627,16 +2627,16 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-DISB.9`    | Corrected payout — new Disbursement only                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-09`, `TC-WB-DISB-09`     | Done |
 | `REQ-FUNC-DISB.10`   | Permanent retention, original linked to Reversal                    | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-10`                      | Done |
 | `REQ-FUNC-DISB.11`   | Per-Collection-Center configurable cadence                          | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-11`                      | Done        |
-| `REQ-FUNC-PORTAL.1`  | Farmer Portal Session — smartphone-only, own-scope                  | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-01`                    | Not Started |
-| `REQ-FUNC-PORTAL.2`  | Own receipt history view                                            | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-02`                    | Not Started |
-| `REQ-FUNC-PORTAL.3`  | Own profile view                                                    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-03`                    | Not Started |
+| `REQ-FUNC-PORTAL.1`  | Farmer Portal Session — smartphone-only, own-scope                  | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-01`                    | Done        |
+| `REQ-FUNC-PORTAL.2`  | Own receipt history view                                            | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-02`                    | Done        |
+| `REQ-FUNC-PORTAL.3`  | Own profile view                                                    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-03`                    | Done        |
 | `REQ-FUNC-PORTAL.4`  | Dashboard analytics (volume/quality/earnings trends)                | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-04`                    | Not Started |
 | `REQ-FUNC-PORTAL.5`  | Analytics own-data-only, no cross-Farmer join (Invariant 9)         | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-05`, `TC-WB-PORTAL-01` | Not Started |
 | `REQ-FUNC-PORTAL.6`  | Inquiry submission, auto-inherited Collection Center                | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-06`                    | Not Started |
 | `REQ-FUNC-PORTAL.7`  | Inquiry visibility scoped to own Collection Center (Invariant 6)    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-07`, `TC-WB-PORTAL-02` | Not Started |
 | `REQ-FUNC-PORTAL.8`  | Inquiry reply — persisted                                           | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-08`                    | Not Started |
 | `REQ-FUNC-PORTAL.9`  | Inquiry reply — Portal visibility (additive to SMS)                 | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-09`                    | Not Started |
-| `REQ-FUNC-PORTAL.10` | Cross-Farmer access rejection                                       | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-10`, `TC-WB-PORTAL-03` | Not Started |
+| `REQ-FUNC-PORTAL.10` | Cross-Farmer access rejection                                       | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-10`, `TC-WB-PORTAL-03` | Done        |
 | `REQ-FUNC-PDPA.1`    | PDPA scope — PII and financial data incl. bank/PoP                  | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-01`                      | Not Started |
 | `REQ-FUNC-PDPA.2`    | Consent capture, digitally logged                                   | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-02`                      | Not Started |
 | `REQ-FUNC-PDPA.3`    | 21-day Data Subject Rights response window                          | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-03`                      | Not Started |

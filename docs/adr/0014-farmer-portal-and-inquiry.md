@@ -48,4 +48,33 @@ TBD-17 is not resolved.
 
 ## Stage 1 outcome
 
-(Appended when the stage-1 tests and gates have run.)
+Built: `GET /api/v1/portal/receipts` and `GET /api/v1/portal/profile` (REQ-FUNC-PORTAL.2, .3, .10), with
+`PortalScopeGuard`, `FarmerPortalService`, `SmsReceiptHistoryRepository`, `FarmerRepository.findProfile` and one handler in
+`GlobalExceptionHandler`. No migration was needed. SRS Appendix F rows PORTAL.1, .2, .3 and .10 are `Done`; .4 to .9 are unchanged.
+
+Test mapping (the Appendix F column keeps the TC IDs; the test classes are):
+
+- PORTAL.1, TC-BB-PORTAL-01: shown by the AUTH.2 tests, no new test needed. `LoginEndpointsIntegrationTest`
+  (`reqFuncAuth2_tcBbAuth02_givenSmartphoneFarmer_whenLogin_thenFarmerOnlyTokenAndOneFingerprintRow` and
+  `..._givenNotEligibleFarmers_whenLogin_then401ExactBodyAndNoSession`) and `AuthServiceTest` prove a session exists only
+  for a `SMARTPHONE` Farmer and carries only that Farmer's id; the PORTAL.2 and .10 tests below show the scope in use.
+- PORTAL.2, TC-BB-PORTAL-02: `PortalReadIntegrationTest`, `SmsReceiptHistoryRepositoryIntegrationTest`,
+  `FarmerPortalServiceTest`.
+- PORTAL.3, TC-BB-PORTAL-03: `PortalReadIntegrationTest` (exact key set), `FarmerPortalServiceTest`.
+- PORTAL.10, TC-BB-PORTAL-10 and TC-WB-PORTAL-03: `PortalReadIntegrationTest`, `PortalScopeGuardPropertyTest`,
+  `PortalStructureArchTest`.
+
+Gates: full suite 803 tests, 0 failures, 2 skipped (both skipped before this stage). The CRAP check lists no method of the
+new code above 5. A scoped PIT run on `PortalScopeGuard`, `FarmerPortalService` and `SmsReceiptHistoryRepository` killed 13 of
+13 mutations (MSI 100%); the repository was included only for this check, using its Testcontainers tests, although the
+`mutation` profile does not target database-bound repositories (ADR-0007 L6).
+
+New assumptions from this stage:
+
+- `CredentialsAccessArchTest.JDBC_CLIENT_USERS` gained `SmsReceiptHistoryRepository`. That rule lists every class allowed to
+  use `JdbcClient`, and the new repository genuinely is one; it touches receipt columns only.
+- A repeated `farmerId` parameter counts as foreign if any value differs from the caller's own.
+- A `farmerId` or `collectionCenterId` parameter with an empty value is still a named parameter, so it is rejected (empty
+  `farmerId` differs from the caller's id).
+- Parameter names are matched case-sensitively, as the servlet container does; a differently cased name is never read, so it
+  cannot change the scope.
