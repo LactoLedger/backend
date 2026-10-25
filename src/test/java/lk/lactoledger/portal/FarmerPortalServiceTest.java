@@ -42,9 +42,10 @@ class FarmerPortalServiceTest {
 	private final FarmerIntakeTrendRepository intakeTrend = mock(FarmerIntakeTrendRepository.class);
 	private final FarmerDisbursementTrendRepository disbursementTrend = mock(FarmerDisbursementTrendRepository.class);
 	private final DashboardAssembler assembler = mock(DashboardAssembler.class);
+	private final lk.lactoledger.inquiry.InquiryQueryService inquiryQueries = mock(lk.lactoledger.inquiry.InquiryQueryService.class);
 	private final Clock clock = Clock.fixed(Instant.parse("2026-10-15T12:00:00Z"), ZoneOffset.UTC);
 	private final FarmerPortalService service = new FarmerPortalService(receipts, farmers, intakeTrend,
-			disbursementTrend, assembler, clock);
+			disbursementTrend, assembler, clock, inquiryQueries);
 	private final CallerScope scope = new FarmerScope("fa");
 
 	// Given a repository page
@@ -150,5 +151,29 @@ class FarmerPortalServiceTest {
 		}
 		verifyNoInteractions(intakeTrend, disbursementTrend, assembler);
 		verify(assembler, org.mockito.Mockito.never()).assemble(any(), any(), any());
+	}
+
+	// Given a page of the Farmer's own Inquiries from the inquiry module
+	// When inquiries is called with page 2 and limit 5
+	// Then the same scope, page and limit reach InquiryQueryService and its page is returned unchanged
+	@Test
+	void reqFuncPortal9_givenPage_whenInquiries_thenScopePassedThroughAndPageReturned() {
+		lk.lactoledger.inquiry.InquiryRow row = new lk.lactoledger.inquiry.InquiryRow("i1", "fa", "cx", "question",
+				LocalDateTime.of(2026, 10, 1, 8, 0), "REPLIED", "answer", LocalDateTime.of(2026, 10, 2, 8, 0));
+		Page<lk.lactoledger.inquiry.InquiryRow> page = new Page<>(List.of(row), 6, 2, 5);
+		when(inquiryQueries.list(scope, 2, 5)).thenReturn(page);
+
+		assertThat(service.inquiries(scope, 2, 5)).isSameAs(page);
+		verify(inquiryQueries).list(scope, 2, 5);
+	}
+
+	// Given paging that InquiryQueryService refuses
+	// When inquiries is called
+	// Then InvalidRequestException reaches the caller
+	@Test
+	void reqFuncPortal9_givenInvalidPaging_whenInquiries_thenInvalidRequest() {
+		when(inquiryQueries.list(scope, 0, 5)).thenThrow(new InvalidRequestException());
+
+		assertThatThrownBy(() -> service.inquiries(scope, 0, 5)).isInstanceOf(InvalidRequestException.class);
 	}
 }
