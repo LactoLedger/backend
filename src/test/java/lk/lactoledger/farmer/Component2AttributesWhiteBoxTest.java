@@ -34,7 +34,7 @@ class Component2AttributesWhiteBoxTest {
 			"consentSignatureCaptured", "consentTimestamp", "registrationComplete", "bankName", "accountNumber",
 			"accountHolderName", "maskedAccountNumber", "bankDisbursementEligible", "farmerPortalEligible", "createdAt",
 			// Collection Center
-			"name", "region",
+			"name", "region", "disbursementFrequency",
 			// Staff/Admin account
 			"staffId", "username", "role", "password", "credentialsHash");
 
