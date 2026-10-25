@@ -60,6 +60,9 @@ public class FarmerRepository {
 			+ "contact_details, consent_signature_captured, consent_timestamp, bank_name, "
 			+ "bank_account_holder_name, bank_account_number IS NOT NULL AS bank_on_file FROM farmer "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
+	/** The Farmer Portal profile (ADR-0014 D4): exactly these columns, no ids, bank, balance or credential. */
+	private static final String PROFILE = "SELECT mobile_number, phone_type, contact_details, "
+			+ "consent_signature_captured, consent_timestamp FROM farmer WHERE farmer_id = :scopeId";
 	private static final String UPDATE_CONTACT_DETAILS = "UPDATE farmer SET contact_details = :contactDetails "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 
@@ -77,6 +80,11 @@ public class FarmerRepository {
 				rs.getString("bank_account_holder_name"), rs.getBoolean("bank_on_file"),
 				phoneType == PhoneType.SMARTPHONE);
 	};
+
+	private static final RowMapper<FarmerProfile> PROFILE_ROW = (rs, n) -> new FarmerProfile(
+			rs.getString("mobile_number"), PhoneType.valueOf(rs.getString("phone_type")),
+			rs.getString("contact_details"), rs.getBoolean("consent_signature_captured"),
+			rs.getObject("consent_timestamp", LocalDateTime.class));
 
 	private static final RowMapper<Farmer> ROW = (rs, n) -> new Farmer(rs.getString("farmer_id"),
 			rs.getString("collection_center_id"), rs.getString("mobile_number"),
@@ -199,6 +207,18 @@ public class FarmerRepository {
 	public Optional<FarmerDetail> findDetail(CallerScope scope, String farmerId) {
 		return jdbc.sql(DETAIL).param("farmerId", farmerId).param("scopeId", centerId(scope)).query(DETAIL_ROW)
 				.optional();
+	}
+
+	/**
+	 * The calling Farmer's own profile. Empty when the Farmer no longer exists.
+	 *
+	 * @throws AccessDeniedException when the scope is not a FarmerScope
+	 */
+	public Optional<FarmerProfile> findProfile(CallerScope scope) {
+		if (scope instanceof FarmerScope farmer) {
+			return jdbc.sql(PROFILE).param("scopeId", farmer.farmerId()).query(PROFILE_ROW).optional();
+		}
+		throw new AccessDeniedException("The profile is for a Farmer only");
 	}
 
 	/** Changes contact_details and nothing else. @return rows matched (see updateBankDetails) */
