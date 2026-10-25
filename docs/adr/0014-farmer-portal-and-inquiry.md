@@ -275,10 +275,32 @@ Architecture tests green in the full run: `PortalStructureArchTest`, `InquiryStr
   is aggregate-only by design. Info.
 - Error bodies and logs: no leak found; the end-to-end test and two integration tests check logs for texts, numbers and tokens. Info.
 - Request size: the submit and reply bodies are validated to 1000 characters only after Jackson has read the whole body; no explicit body-size limit is set, so an
-  authenticated caller could send a very large text. Medium (hardening, not built in this stage).
+  authenticated caller could send a very large text. Medium. **Fixed after closing: see "Post-closing hardening" (D23).**
 - Abuse: no limit on Inquiry submissions per Farmer, and each reply costs one SMS (about LKR 0.90, REQ-FUNC-PDPA.7). Medium; relates to TBD-19 and TBD-36.
 - Reply body ignores unknown properties; it carries no scope input, so this is acceptable. Low.
 - PDPA: Inquiry text and replies are personal data and no erasure or retention path exists (TBD-33, REQ-FUNC-PDPA.3). High as a compliance gap, open.
 - Data minimisation: Inquiry rows returned to a Farmer include `farmerId` and `collectionCenterId`, while the profile (D4) leaves ids out. Low; the Farmer's own ids, and the SRS says the record is returned as is.
 - TBD-20: Info/blocker for the pilot, see above.
 - Other: the dashboard buckets by UTC, so a late-night delivery near a month boundary can land in the previous month (TBD-35). Low.
+
+## Post-closing hardening
+
+**D23. Body-size cap on the Inquiry write routes (ASSUMPTION).** The JSON body of `POST /api/v1/inquiries` and
+`PUT /api/v1/inquiries/{id}/reply` is limited to **8192 bytes** (1000 characters are at most 4000 bytes in UTF-8, plus JSON
+overhead). The value is `InquiryBodyLimitFilter.DEFAULT_MAX_BYTES`, overridable with `INQUIRY_MAX_BODY_BYTES`
+(`lactoledger.inquiry.max-body-bytes`). Nothing else is limited: Intake, Disbursement and the 10 MB proof upload are untouched.
+- *Answer:* a body over the limit is `400 Invalid request`, the same answer as an over-long text (no new message, no 413). Nothing is
+  stored, no event is published and no SMS is sent, because the controller method never runs.
+- *Why a filter:* Spring binds `@RequestBody` before the method-level role check runs, so without a filter an authenticated Staff or
+  Farmer could make the server read a huge body on a route they cannot use. Validation of the text also only runs after the whole
+  body was read.
+- *Mechanism:* `InquiryBodyLimitFilter` (package `common.security`, built inside `SecurityConfig` and not a bean, like
+  `JwtAuthenticationFilter`) is added right after `JwtAuthenticationFilter`, so it runs after authentication. An unauthenticated caller
+  is passed on untouched and gets the normal 401 (no `Authentication` in the context). For the two routes it wraps the request so that
+  the input stream fails with `BodyTooLargeException` (an `IOException`) on the first read when the declared `Content-Length` is over
+  the limit, and otherwise as soon as more than the limit has been read. That covers a missing (chunked) and an understated
+  `Content-Length`. The failure reaches the existing `HttpMessageNotReadableException` mapping, which answers `400 Invalid request`; no
+  new handler was needed (verified by `InquiryApiIntegrationTest`). The size decision is `BodySizeLimit.accepts(length)`.
+- *Hygiene:* the filter never reads, logs or keeps the body; the exception message is fixed text.
+- *Not decided here:* a per-Farmer submission limit stays an owner decision (TBD-19, TBD-36); the Medium "abuse" finding above stays open.
+- *Tests:* `InquiryBodyLimitFilterTest`, `BodySizeLimitPropertyTest`, and the `findingBodySize_*` tests in `InquiryApiIntegrationTest`.
