@@ -18,6 +18,7 @@ import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
 import lk.lactoledger.ledger.UnsupportedLedgerMutationException;
+import lk.lactoledger.portal.NotAuthorizedResourceException;
 import lk.lactoledger.pricing.IntakeValidationException;
 
 import org.slf4j.Logger;
@@ -148,6 +149,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(UnsupportedLedgerMutationException.class)
 	ResponseEntity<ApiResponse<Void>> unauthorizedLedgerMutation() {
 		return respond(HttpStatus.FORBIDDEN, UnsupportedLedgerMutationException.MESSAGE);
+	}
+
+	/** REQ-FUNC-PORTAL.10: the fixed text from the requirement, in the standard envelope (ADR-0014 D2, TBD-22). */
+	@ExceptionHandler(NotAuthorizedResourceException.class)
+	ResponseEntity<ApiResponse<Void>> notAuthorizedResource() {
+		return respond(HttpStatus.FORBIDDEN, NotAuthorizedResourceException.MESSAGE);
 	}
 
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
