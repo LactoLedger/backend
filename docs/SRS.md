@@ -2650,10 +2650,10 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-SMS.1`     | Exactly one SMS Receipt per Intake (Invariant 3)                    | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-01`, `TC-WB-SMS-01`       | Done        |
 | `REQ-FUNC-SMS.2`     | SMS Receipt to all Farmers regardless of phone type                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-02`                       | Done        |
 | `REQ-FUNC-SMS.3`     | Non-blocking, async SMS Receipt dispatch                            | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-03`, `TC-WB-SMS-02`       | Done        |
-| `REQ-FUNC-SMS.4`     | Inquiry-reply SMS dispatch, persisted + sent                        | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-04`                       | In Progress |
-| `REQ-FUNC-SMS.5`     | Inquiry-reply Portal visibility (additive)                          | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-05`                       | Not Started |
-| `REQ-FUNC-SMS.6`     | Non-blocking Inquiry-reply dispatch                                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-06`                       | In Progress |
-| `REQ-FUNC-SMS.7`     | SMS Gateway failure does not roll back Intake/reply                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-07`                       | In Progress |
+| `REQ-FUNC-SMS.4`     | Inquiry-reply SMS dispatch, persisted + sent                        | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-04`                       | Done        |
+| `REQ-FUNC-SMS.5`     | Inquiry-reply Portal visibility (additive)                          | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-05`                       | Done        |
+| `REQ-FUNC-SMS.6`     | Non-blocking Inquiry-reply dispatch                                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-06`                       | Done        |
+| `REQ-FUNC-SMS.7`     | SMS Gateway failure does not roll back Intake/reply                 | Component 5 | Y.G.P.C. Thilakarathna | `TC-BB-SMS-07`                       | Done        |
 | `REQ-FUNC-DISB.1`    | Disbursement creation — INITIATED status                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-01`, `TC-WB-DISB-01`     | Done |
 | `REQ-FUNC-DISB.2`    | BANK method eligibility gate                                        | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-02`, `TC-WB-DISB-02`     | Done |
 | `REQ-FUNC-DISB.3`    | Mandatory Proof of Payment, both methods                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-03`, `TC-WB-DISB-03`     | Done |
