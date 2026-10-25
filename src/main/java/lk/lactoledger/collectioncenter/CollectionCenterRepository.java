@@ -7,6 +7,7 @@ import java.util.UUID;
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.common.Page;
+import lk.lactoledger.common.ResourceNotFoundException;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,17 +24,21 @@ public class CollectionCenterRepository {
 
 	private static final String INSERT = "INSERT INTO collection_center (collection_center_id, name, region) "
 			+ "VALUES (:collectionCenterId, :name, :region)";
-	private static final String FIND_BY_ID = "SELECT collection_center_id, name, region FROM collection_center "
+	private static final String FIND_BY_ID = "SELECT collection_center_id, name, region, disbursement_frequency FROM collection_center "
 			+ "WHERE collection_center_id = :collectionCenterId AND collection_center_id = :scopeId";
-	private static final String FIND_OWN = "SELECT collection_center_id, name, region FROM collection_center "
+	private static final String FIND_OWN = "SELECT collection_center_id, name, region, disbursement_frequency FROM collection_center "
 			+ "WHERE collection_center_id = :scopeId ORDER BY name, collection_center_id LIMIT :limit OFFSET :offset";
 	private static final String COUNT_OWN = "SELECT COUNT(*) FROM collection_center WHERE collection_center_id = :scopeId";
 
 	private static final String FIND_FREQUENCY = "SELECT disbursement_frequency FROM collection_center "
 			+ "WHERE collection_center_id = :scopeId";
 
+	private static final String UPDATE_FREQUENCY = "UPDATE collection_center SET disbursement_frequency = :frequency "
+			+ "WHERE collection_center_id = :scopeId";
+
 	private static final RowMapper<CollectionCenter> ROW = (rs, n) -> new CollectionCenter(
-			rs.getString("collection_center_id"), rs.getString("name"), rs.getString("region"));
+			rs.getString("collection_center_id"), rs.getString("name"), rs.getString("region"),
+			DisbursementFrequency.valueOf(rs.getString("disbursement_frequency")));
 
 	private final JdbcClient jdbc;
 
@@ -48,7 +53,8 @@ public class CollectionCenterRepository {
 		}
 		String id = UUID.randomUUID().toString();
 		jdbc.sql(INSERT).param("collectionCenterId", id).param("name", name).param("region", region).update();
-		return new CollectionCenter(id, name, region);
+		// A new center takes the column default (TBD-28), so the record can say it without a second read.
+		return new CollectionCenter(id, name, region, DisbursementFrequency.MONTHLY);
 	}
 
 	/** The caller's own center only, so the page holds at most one row. @throws AccessDeniedException for other scopes */
@@ -70,6 +76,19 @@ public class CollectionCenterRepository {
 	public Optional<DisbursementFrequency> findDisbursementFrequency(CallerScope scope) {
 		return jdbc.sql(FIND_FREQUENCY).param("scopeId", centerId(scope))
 				.query((rs, n) -> DisbursementFrequency.valueOf(rs.getString("disbursement_frequency"))).optional();
+	}
+
+	/**
+	 * Sets the cadence of the caller's own center and nothing else (REQ-FUNC-DISB.11, ADR-0013 D2).
+	 *
+	 * @throws ResourceNotFoundException when the center does not exist
+	 */
+	public void updateDisbursementFrequency(CallerScope scope, DisbursementFrequency frequency) {
+		int rows = jdbc.sql(UPDATE_FREQUENCY).param("frequency", frequency.name()).param("scopeId", centerId(scope))
+				.update();
+		if (rows != 1) {
+			throw new ResourceNotFoundException();
+		}
 	}
 
 	private static String centerId(CallerScope scope) {
