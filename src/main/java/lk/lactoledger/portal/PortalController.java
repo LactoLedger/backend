@@ -50,6 +50,14 @@ public class PortalController {
 		return ApiResponse.ok(service.profile(scope(request)));
 	}
 
+	// REQ-FUNC-PORTAL.4, .5.
+	@GetMapping("/dashboard")
+	@RequiresFarmer
+	public ApiResponse<DashboardView> dashboard(@RequestParam(defaultValue = "6") int months,
+			HttpServletRequest request) {
+		return ApiResponse.ok(service.dashboard(scope(request), months));
+	}
+
 	/** Checks the request first, then builds the scope from the verified token alone. */
 	private CallerScope scope(HttpServletRequest request) {
 		AuthenticatedPrincipal principal = currentCaller.require();
