@@ -361,7 +361,7 @@ At a high level, LactoLedger performs the following major functional categories:
 | `REQ-FUNC-FARMCC.2` | The system shall require, as a condition of completing Farmer registration, that a physical signature be captured on paper at the Collection Center and that this consent event be digitally logged with a timestamp against the Farmer's record, per Constraint 2. Farmer registration shall not be considered complete, and no Milk Intake Record shall be creatable for that Farmer, until this consent record exists.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Collection Center Admin registering a new Farmer`<br>`When the Farmer provides a physical signature at the Collection Center`<br>`Then the system digitally logs the consent event with a timestamp against the Farmer's record`<br>`And no Milk Intake Record can be created for that Farmer until this consent record exists`                           | [High]   |
 | `REQ-FUNC-FARMCC.3` | The system shall allow a Collection Center Admin to optionally add bank account details (bank name, account number, account holder name) to an existing Farmer's record. A Farmer with no bank account details on file shall be treated as eligible only for Cash Disbursement, per Rule 5.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Farmer record with no bank account details on file`<br>`When a Collection Center Admin adds bank name, account number, and account holder name`<br>`Then the Farmer becomes eligible for Bank Disbursement`<br>`And a Farmer with no bank details on file remains eligible only for Cash Disbursement`                                                                                                                                                                                  | [Medium] |
 | `REQ-FUNC-FARMCC.4` | The system shall allow a Collection Center Admin to update a Farmer's phone type (`FEATURE_PHONE` ↔ `SMARTPHONE`). Changing phone type to `SMARTPHONE` shall make the Farmer eligible for Farmer Portal login credential issuance (per REQ-FUNC-AUTH.2); changing phone type to `FEATURE_PHONE` shall not remove or affect the Farmer's unconditional SMS Receipt eligibility.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Farmer currently marked as FEATURE_PHONE`<br>`When a Collection Center Admin updates their phone type to SMARTPHONE`<br>`Then the Farmer becomes eligible for Farmer Portal login credentials`<br>`And the Farmer's SMS Receipt eligibility remains unchanged throughout`                                                                                                                            | [Medium] |
-| `REQ-FUNC-FARMCC.5` | The system shall allow creation of a Collection Center record capturing: a unique Center ID (system-generated), Center name, and region, per knowledge_base.md §2's Collection Center entity. No additional attributes (e.g. cooperative affiliation type, chilling capacity) shall be added unless a future knowledge_base.md revision introduces them. The Disbursement cadence (knowledge_base.md §2, REQ-FUNC-DISB.11) is a configuration attribute with a default (`MONTHLY`), set separately and not captured at creation.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a request to register a new Collection Center`<br>`When a name and region are submitted`<br>`Then the system creates a Collection Center record with a unique Center ID`                                                                                                                                                                                                                                                     | [Medium] |
+| `REQ-FUNC-FARMCC.5` | The system shall allow creation of a Collection Center record capturing: a unique Center ID (system-generated), Center name, and region, per knowledge_base.md §2's Collection Center entity. No additional attributes (e.g. cooperative affiliation type, chilling capacity) shall be added unless a future knowledge_base.md revision introduces them. The Disbursement cadence (knowledge_base.md §2, REQ-FUNC-DISB.11) is a configuration attribute with a default (`MONTHLY`), set separately through `PUT /api/v1/collection-centers/:id/disbursement-frequency` (Collection Center Admin only) and not captured at creation.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a request to register a new Collection Center`<br>`When a name and region are submitted`<br>`Then the system creates a Collection Center record with a unique Center ID`                                                                                                                                                                                                                                                     | [Medium] |
 | `REQ-FUNC-FARMCC.6` | The system shall allow a Collection Center Admin to create a Collection Center Staff/Admin account, affiliating it exclusively with the initiating Admin's own Collection Center. A Collection Center Staff/Admin account shall never be affiliated with more than one Collection Center `[TBD — see Appendix G: knowledge_base.md does not explicitly state whether multi-center staff affiliation is disallowed or simply unaddressed; this requirement adopts the single-affiliation reading as the safer default consistent with Invariant 6's center-scoping principle]`.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given a Collection Center Admin affiliated with Collection Center X`<br>`When they create a new Collection Center Staff/Admin account`<br>`Then the new account is affiliated with Collection Center X only` | [High]   |
 | `REQ-FUNC-FARMCC.7` | The system shall reject any attempt to register a Farmer without a registered mobile number, returning a standardized JSON error body `{ "success": false, "error": "Registered mobile number is required" }`, since all Farmers — regardless of phone type — must be reachable for the unconditional SMS Receipt behavior defined in Rule 4.<br><br>**Executable Acceptance Criteria (Gherkin):**<br>`Given an attempt to register a Farmer without a mobile number`<br>`When the registration request is submitted`<br>`Then the system rejects the request with a standardized error indicating the mobile number is required`                                                                                                                                                                                                                    | [High]   |
 | `REQ-FUNC-FARMCC.8` | The system shall never introduce a Farmer or Collection Center attribute not present in knowledge_base.md §2 (Core Entities & Data Structures) without first flagging it as a TBD for the project owner's confirmation and a corresponding knowledge_base.md update.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [Low]    |
@@ -787,7 +787,7 @@ _Description:_ Creates a Collection Center record with a system-generated ID, a 
 | `name` | `string` | required \| trimmed \| max: 150 characters | Center name. |
 | `region` | `string` | required \| trimmed \| max: 100 characters | Region of the island-wide network. |
 
-_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name` and `region`.
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name`, `region` and `disbursementFrequency` (a new center shows the default `MONTHLY`, TBD-28).
 
 _HTTP Error Responses:_
 
@@ -796,6 +796,27 @@ _HTTP Error Responses:_
 | `400 Bad Request` | `name` or `region` missing, `null`, blank or over its maximum, or an unreadable body | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
 | `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
 | `403 Forbidden` | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management are refused; ADR-0006 D5) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
+
+---
+
+##### PUT /api/v1/collection-centers/:id/disbursement-frequency — Request Payload
+
+_Description:_ Sets the Disbursement cadence of the caller's own Collection Center (REQ-FUNC-DISB.11, Rule 5; REQ-FUNC-FARMCC.5). `:id` must be the caller's own center. Collection Center Admin only (assumption under TBD-07: `SET_DISBURSEMENT_FREQUENCY`). Changing the cadence never alters an existing Disbursement: each keeps its own `frequency_context`; only a new Disbursement must match the new cadence. The change is not recorded in an audit trail (ADR-0013).
+
+| Field | Data Type | Constraints | Description |
+| ----- | --------- | ----------- | ----------- |
+| `disbursementFrequency` | `string` | required \| ENUM: `'WEEKLY'` \| `'MONTHLY'` | The new cadence. |
+
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name`, `region` and `disbursementFrequency`.
+
+_HTTP Error Responses:_
+
+| Status Code        | Condition | Error Body |
+| ------------------ | --------- | ---------- |
+| `400 Bad Request` | `disbursementFrequency` missing, `null` or not `WEEKLY`/`MONTHLY`, or an unreadable body; nothing is changed | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }` |
+| `404 Not Found` | `:id` is not the caller's own Collection Center, or does not exist (indistinguishable) | `{ "success": false, "data": null, "error": "Resource not found", "meta": null }` |
+| `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples) | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }` |
+| `403 Forbidden` | Caller is not a Collection Center Admin (Staff, Farmer and Aggregator Management are refused) | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }` |
 
 ---
 
@@ -925,7 +946,7 @@ _Description:_ Lists the Collection Centers visible to the caller: only the call
 | `page` | `integer` | optional \| default: 1 \| min: 1 | Page number, starting at 1. |
 | `limit` | `integer` | optional \| default: 20 \| min: 1, max: 100 | Records per page. |
 
-_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` an array of `collectionCenterId`, `name` and `region`. `meta` contains `total`, `page`, `limit` and `totalPages` (REQ-NF-PERF-1.4, §4.3.2).
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` an array of `collectionCenterId`, `name`, `region` and `disbursementFrequency`. `meta` contains `total`, `page`, `limit` and `totalPages` (REQ-NF-PERF-1.4, §4.3.2).
 
 _HTTP Error Responses:_
 
@@ -941,7 +962,7 @@ _HTTP Error Responses:_
 
 _Description:_ Returns the caller's own Collection Center.
 
-_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name` and `region`.
+_HTTP Success Response:_ `200 OK` — body conforms to the Standard Response Envelope with `data` containing `collectionCenterId`, `name`, `region` and `disbursementFrequency`.
 
 _HTTP Error Responses:_
 
@@ -1361,7 +1382,7 @@ _HTTP Error Responses (both endpoints):_
 | `collection_center_id` | `VARCHAR(36)`  | `PK, NOT NULL`                                          | Unique Center ID, per knowledge_base.md §2's Collection Center entity. |
 | `name`                 | `VARCHAR(150)` | `NOT NULL`                                              | Collection Center name.                                                |
 | `region`               | `VARCHAR(100)` | `NOT NULL`                                              | Region, part of the MILCO island-wide network.                         |
-| `disbursement_frequency` | `ENUM('WEEKLY','MONTHLY')` | `NOT NULL, DEFAULT 'MONTHLY'`             | The center's Disbursement cadence, per Rule 5 and REQ-FUNC-DISB.11. Default `MONTHLY` is an assumption (TBD-28); no endpoint changes it yet. |
+| `disbursement_frequency` | `ENUM('WEEKLY','MONTHLY')` | `NOT NULL, DEFAULT 'MONTHLY'`             | The center's Disbursement cadence, per Rule 5 and REQ-FUNC-DISB.11. Default `MONTHLY` is an assumption (TBD-28); `PUT /api/v1/collection-centers/:id/disbursement-frequency` changes it. |
 | `created_at`           | `DATETIME`     | `DEFAULT CURRENT_TIMESTAMP`                             | Audit timestamp.                                                       |
 | `updated_at`           | `DATETIME`     | `DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP` | Audit timestamp.                                                       |
 
@@ -2056,8 +2077,8 @@ erDiagram
     MILK_INTAKE_RECORD ||--|| SMS_RECEIPT : "triggers exactly one (Invariant 3)"
     MILK_INTAKE_RECORD ||--o{ LEDGER_ENTRY : "increases balance via"
 
-    DISBURSEMENT ||--o{ LEDGER_ENTRY : "decreases balance via (on CONFIRMED only)"
-    DISBURSEMENT ||--o| DISBURSEMENT : "reversed by (self-referencing)"
+    DISBURSEMENT ||--o{ LEDGER_ENTRY : "decreases balance via (on CONFIRMED); a Reversal row increases it"
+    DISBURSEMENT ||--o| DISBURSEMENT : "reversed by (self-referencing, at most one)"
 
     FARMER {
         string farmer_id PK
@@ -2072,6 +2093,7 @@ erDiagram
         string collection_center_id PK
         string name
         string region
+        string disbursement_frequency "ENUM WEEKLY, MONTHLY; default MONTHLY"
     }
 
     COLLECTION_CENTER_STAFF {
@@ -2095,7 +2117,7 @@ erDiagram
     LEDGER_ENTRY {
         string ledger_entry_id PK
         string farmer_id FK
-        string event_type
+        string event_type "INTAKE_INCREASE, DISBURSEMENT_DECREASE, REVERSAL_INCREASE"
         decimal amount
         string source_intake_id FK
         string source_disbursement_id FK
@@ -2106,10 +2128,15 @@ erDiagram
         string disbursement_id PK
         string farmer_id FK
         string initiating_staff_id FK
-        string method
+        string method "ENUM BANK, CASH"
         decimal amount
-        string status
+        date disbursement_date
+        string frequency_context "ENUM WEEKLY, MONTHLY"
+        string status "ENUM INITIATED, PROOF_UPLOADED, CONFIRMED, DISPUTED, FLAGGED"
+        string proof_of_payment_file_ref
+        string dispute_reason
         string reversal_of_disbursement_id FK
+        string reversal_justification_file_ref
     }
 
     SMS_RECEIPT {
@@ -2133,7 +2160,7 @@ erDiagram
     }
 ```
 
-_Consistency note: This ERD mirrors Appendix B exactly, including the `LEDGER_ENTRY` table's dual, mutually-exclusive FK relationship to either `MILK_INTAKE_RECORD` (increase) or `DISBURSEMENT` (decrease on `CONFIRMED` only) — enforcing Invariants 2, 4, and 5 at the modeled-relationship level._
+_Consistency note: This ERD mirrors Appendix B, including the `LEDGER_ENTRY` table's mutually exclusive FK to either `MILK_INTAKE_RECORD` (`INTAKE_INCREASE`) or `DISBURSEMENT`. A `DISBURSEMENT_DECREASE` entry points at the Disbursement that was confirmed and is written once, when it moves to `CONFIRMED`, with a negative amount. A `REVERSAL_INCREASE` entry points at the Reversal row (a new `CONFIRMED` Disbursement whose `reversal_of_disbursement_id` names the original) and is written once, with a positive amount equal to the original's. The original is never changed by the Reversal. Together with the unique index on `reversal_of_disbursement_id`, this enforces Invariants 2, 4, 5, 7 and 8 at the modeled-relationship level._
 
 ---
 
@@ -2159,14 +2186,29 @@ classDiagram
     class LedgerService {
         +lockLedger(scope, farmerId) LockedLedger
         +applyIntakeIncrease(ledger, intakeId, amount) LedgerEntryResult
+        +applyDisbursementDecrease(ledger, disbursementId, amount) LedgerEntryResult
+        +applyReversalIncrease(ledger, reversalDisbursementId, amount) LedgerEntryResult
+        +wouldGoNegative(scope, farmerId, amount) Boolean
     }
 
     class DisbursementLifecycleService {
-        +CreateDisbursement(farmerId, method, amount, date, frequency, staffId) Disbursement
-        +UploadProofOfPayment(disbursementId, proofFile) Disbursement
-        +FlagDisbursement(disbursementId, reason) Disbursement
-        +CreateReversal(originalId, justificationFile, approvingStaffId) Disbursement
-        +CreateCorrectingDisbursement(farmerId, method, amount, date, frequency, staffId) Disbursement
+        +createDisbursement(scope, staffId, request) DisbursementResponse
+        +uploadProofOfPayment(scope, disbursementId, upload) DisbursementResponse
+        +flagDisbursement(scope, disbursementId, request) DisbursementResponse
+        +createReversal(scope, approvingStaffId, originalId, reason, justification) ReversalResponse
+        +createCorrectingDisbursement(scope, staffId, request) DisbursementResponse
+        +history(scope, disbursementId, page, limit) Page
+    }
+
+    class ProofFileValidator {
+        +validate(upload) ValidatedProof
+    }
+
+    class ProofStorage {
+        <<interface>>
+        +save(type, content) String
+        +read(reference) bytes
+        +deleteQuietly(reference) void
     }
 
     class NotificationService {
@@ -2179,6 +2221,7 @@ classDiagram
         +CaptureConsent(farmerId, timestamp) void
         +AddBankDetails(farmerId, bankName, accountNumber, holderName) void
         +RegisterCollectionCenter(name, region) CollectionCenter
+        +SetDisbursementFrequency(collectionCenterId, frequency) CollectionCenter
     }
 
     class InquiryManagementService {
@@ -2194,7 +2237,10 @@ classDiagram
         -EnforceCollectionCenterScope(claims, resourceId) Boolean
     }
 
-    DisbursementLifecycleService --> LedgerService : invokes on CONFIRMED
+    DisbursementLifecycleService --> LedgerService : lockLedger, wouldGoNegative, applyDisbursementDecrease on CONFIRMED, applyReversalIncrease on Reversal
+    DisbursementLifecycleService --> ProofFileValidator : validate
+    DisbursementLifecycleService --> ProofStorage : save, deleteQuietly
+    DisbursementLifecycleService --> FarmerCollectionCenterService : cadence, bank eligibility
     IntakeService --> PricingEngine : price
     IntakeService --> FarmerCollectionCenterService : consent gate
     IntakeService --> LedgerService : lockLedger, applyIntakeIncrease
@@ -2205,7 +2251,7 @@ classDiagram
     FarmerCollectionCenterService --> AuthenticationRBACService : scope check
 ```
 
-_Architectural note: All classes above are business-service classes reflecting the layered separation mandated in REQ-NF-RELY-5.4 (isolated, unit-testable service modules) — no HTTP-controller or ORM-repository classes are shown here, consistent with Screaming Architecture and the "isolated delivery mechanism" constraint noted at the top of Appendix B._
+_Architectural note: All classes above are business-service classes reflecting the layered separation mandated in REQ-NF-RELY-5.4 (isolated, unit-testable service modules) — no HTTP-controller or ORM-repository classes are shown here, consistent with Screaming Architecture and the "isolated delivery mechanism" constraint noted at the top of Appendix B. In the code, `DisbursementLifecycleService` is the class `DisbursementService`; the Collection Center cadence (read for a Disbursement, set by the Admin) lives in `CollectionCenterService`, drawn here under the business name `FarmerCollectionCenterService` together with Collection Center registration and the cadence setter. `FarmerCollectionCenterService` also stands for `FarmerCCService` (bank eligibility). Method names follow the code's spelling for the Disbursement and Ledger services._
 
 ---
 
@@ -2213,39 +2259,50 @@ _Architectural note: All classes above are business-service classes reflecting t
 
 ```mermaid
 stateDiagram-v2
-    [*] --> INITIATED : CreateDisbursement()<br/>(Rule 5)
+    [*] --> INITIATED : createDisbursement()<br/>(Rule 5)<br/>Ledger untouched
 
-    INITIATED --> PROOF_UPLOADED : Proof of Payment uploaded
+    INITIATED --> PROOF_UPLOADED : Proof of Payment accepted<br/>(inside the confirmation transaction)
 
-    PROOF_UPLOADED --> CONFIRMED : Confirmation triggers<br/>Ledger decrease (Invariant 5)
+    PROOF_UPLOADED --> CONFIRMED : same transaction:<br/>Ledger decrease (Invariant 5)
 
-    CONFIRMED --> DISPUTED_FLAGGED : FlagDisbursement(reason)<br/>(Rule 7, item 1)<br/>Core fields unchanged (Invariant 8)
+    CONFIRMED --> DISPUTED : flagDisbursement(reason)<br/>(Rule 7, item 1)<br/>Core fields unchanged (Invariant 8)
 
-    DISPUTED_FLAGGED --> REVERSED : CreateReversal(justification)<br/>⚠️ PENDING CONFIRMATION:<br/>currently self-approved by initiating Admin<br/>(Rule 7 open question — see Appendix G)
-
-    REVERSED --> [*] : Ledger balance re-increased<br/>by exact additive inverse (Invariant 7)
-
-    REVERSED --> NEW_DISBURSEMENT : Corrected payout needed<br/>(Rule 7, item 3)
-
-    NEW_DISBURSEMENT --> INITIATED : Always a brand-new<br/>Disbursement — never a<br/>resurrection of the original
-
-    note right of DISPUTED_FLAGGED
-        Original CONFIRMED record is
-        retained permanently, linked to
-        its Reversal (Rule 7, item 4)
+    note right of PROOF_UPLOADED
+        INITIATED to PROOF_UPLOADED to CONFIRMED
+        happens inside ONE database transaction:
+        PROOF_UPLOADED is entered and left there,
+        and is never visible to another reader.
     end note
 
-    note right of REVERSED
-        ⚠️ TBD: Whether Reversal creation
+    note right of DISPUTED
+        The ORIGINAL stays DISPUTED permanently
+        (there is no REVERSED status). FLAGGED is a
+        reserved synonym, never written (TBD-30).
+        createReversal() adds a NEW CONFIRMED row
+        (reversal_of_disbursement_id = the original)
+        and a REVERSAL_INCREASE Ledger entry equal to
+        the original amount (Invariant 7). One Reversal
+        per original; a Reversal row can be neither
+        flagged nor reversed.
+    end note
+
+    note right of CONFIRMED
+        ⚠️ TBD-03: Whether Reversal creation
         requires a second, distinct approver
         identity above the initiating Admin
-        is unresolved (Rule 7). This diagram
-        reflects the currently-adopted
-        self-approved interpretation only.
+        is unresolved (Rule 7). Currently
+        self-approved. See Appendix G.
+    end note
+
+    note left of INITIATED
+        A corrected payout (Rule 7, item 3) is always a
+        brand-new Disbursement entering here via
+        createDisbursement(): never a resurrection of the
+        original or its Reversal.
     end note
 ```
 
-_Consistency note: State names (`INITIATED`, `PROOF_UPLOADED`, `CONFIRMED`, `DISPUTED`/`FLAGGED`, Reversal) are reproduced exactly from knowledge_base.md Rules 5 and 7, matching Appendix B's `Disbursement.status` ENUM and Appendix C.3's pseudo-code state machine, with no renamed or invented states._
+_Consistency note: Every state drawn above is a value of the Appendix B.6 `status` ENUM (`INITIATED`, `PROOF_UPLOADED`, `CONFIRMED`, `DISPUTED`; `FLAGGED` is the reserved synonym), matching Appendix C.3 and knowledge_base.md Rules 5 and 7. There is no `REVERSED` status and no pseudo-state: the Reversal is a separate row in status `CONFIRMED`, linked to the original by `reversal_of_disbursement_id`._
 
 ---
 
@@ -2528,7 +2585,7 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-DISB.8`    | Reversal approval — self-approved (TBD, Rule 7)                     | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-08`, `TC-WB-DISB-08`     | In Progress |
 | `REQ-FUNC-DISB.9`    | Corrected payout — new Disbursement only                            | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-09`, `TC-WB-DISB-09`     | Done |
 | `REQ-FUNC-DISB.10`   | Permanent retention, original linked to Reversal                    | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-10`                      | Done |
-| `REQ-FUNC-DISB.11`   | Per-Collection-Center configurable cadence                          | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-11`                      | In Progress |
+| `REQ-FUNC-DISB.11`   | Per-Collection-Center configurable cadence                          | Component 6 | Y.G.P.C. Thilakarathna | `TC-BB-DISB-11`                      | Done        |
 | `REQ-FUNC-PORTAL.1`  | Farmer Portal Session — smartphone-only, own-scope                  | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-01`                    | Not Started |
 | `REQ-FUNC-PORTAL.2`  | Own receipt history view                                            | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-02`                    | Not Started |
 | `REQ-FUNC-PORTAL.3`  | Own profile view                                                    | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-03`                    | Not Started |
@@ -2610,10 +2667,11 @@ _[Wireframe image placeholder]_
 | TBD-25 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | The acceptable window for a client-supplied `X-Recorded-At` (maximum age and maximum future skew) before it is treated as implausible and ignored. The header is currently ignored; **not implemented**. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-26 | §3.5 (REQ-FUNC-SMS.4); §4.4 (Notify.lk API Contract); ADR-0009 | Inquiry-reply SMS: maximum length and Unicode handling. The SRS does not say what happens to a reply longer than the 621 character gateway limit; ASSUMPTION A1 (ADR-0009): the body is the brand name plus the reply, cut to 621 characters and ending with "...". Sinhala or Tamil replies are sent with `type=unicode` (ASSUMPTION A3); Notify.lk may count and price Unicode messages per shorter segment, and that segment size and cost are not verified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 | TBD-27 | §3.2 (REQ-FUNC-FARMCC.1, .7); §4.3 (`mobileNumber`); Appendix B.1, B.7; ADR-0009 | Farmer mobile number format is not validated at registration (only length at most 20), while the SMS gateway accepts only Sri Lankan mobile formats; a malformed number means the Farmer never receives an SMS Receipt and the only trace is a WARN log (Rule 4, INV-03). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
-| TBD-28 | §3.6 (REQ-FUNC-DISB.1, .11); §4.3.4 (`POST /api/v1/disbursements`); Appendix B.2 | The default Disbursement cadence of a Collection Center is `MONTHLY` (assumption; existing and new centers get it, knowledge_base.md §2 leaves it to the cooperative). No endpoint exists to change a center's cadence, so it can only be changed by SQL until one is specified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-28 | §3.6 (REQ-FUNC-DISB.1, .11); §4.3.4 (`POST /api/v1/disbursements`, `PUT /api/v1/collection-centers/:id/disbursement-frequency`); Appendix B.2; ADR-0013 | The default Disbursement cadence of a Collection Center is `MONTHLY` (assumption; existing and new centers get it, knowledge_base.md §2 leaves it to the cooperative). The cadence is changed by `PUT /api/v1/collection-centers/:id/disbursement-frequency` (Admin-only, an assumption under TBD-07; no audit trail of the change; ADR-0013); the default stays an open assumption. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-29 | §3.6 (REQ-FUNC-DISB.3); §4.3.4 (`PUT /api/v1/disbursements/:id/proof-of-payment`); Appendix B.6; ADR-0010 | Proof of Payment upload limits and storage, all assumptions. (1) The maximum file size is a placeholder of 5 MB (`PROOF_MAX_BYTES`); an oversize file is a 400. (2) Accepted types are PDF, JPEG and PNG, decided from the file's content, not its name or `Content-Type`. (3) There is no malware scan (accepted risk). (4) Files live on a local volume, encrypted with AES-256-GCM under their own key (`PROOF_ENCRYPTION_KEY`), instead of object storage (Spaces). (5) There is no download endpoint. (6) A file can be orphaned if the process dies between saving the file and the commit. (7) An INITIATED Disbursement that can never be confirmed (for example the balance is too low) cannot be cancelled: no cancel endpoint exists. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-30 | §3.6 (REQ-FUNC-DISB.6, .7, .8); §4.3.4 (`POST /api/v1/disbursements/:id/flag`, `POST /api/v1/disbursements/:id/reversal`); Appendix B.5, B.6, C.3; ADR-0011 | Stage 3 assumptions, decided by the project owner but not yet in a source document. (1) Endpoint shapes and status codes: flag is `POST` with a JSON `reason` and answers 200; the Reversal is a `POST` with a multipart `justificationFile` and a `reason` field and answers 201; both are Admin-only (TBD-07). (2) A Reversal's Ledger effect is a third event type `REVERSAL_INCREASE` in `ledger_entry` (positive amount, source = the Reversal's id), which extends Invariant 2. (3) The Reversal's `reason` is validated but not stored (no column in B.6). (4) Only `DISPUTED` is ever written; `FLAGGED` stays a reserved synonym that is accepted when read. (5) An oversize Reversal file that the servlet container rejects before our validator gets the Proof of Payment text ("A valid Proof of Payment file (PDF or image) is required"), not the justification text. (6) The Reversal date is the server date. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-31 | §3.6 (REQ-FUNC-DISB.9, .10); §4.3.4 (`GET /api/v1/disbursements/:id/history`, `POST /api/v1/disbursements`); Appendix B.6; ADR-0012 | Stage 4 assumptions. (1) The history links a correcting Disbursement to its original only by Farmer and creation time, so an unrelated later Disbursement of that Farmer is listed as SUBSEQUENT_DISBURSEMENT too; an explicit link would need a new column in B.6 (for example `corrects_disbursement_id`) and a migration. (2) The history is Admin-only (TBD-07) and paginated (page default 1, limit default 20). (3) `createCorrectingDisbursement` exists as a named service method that delegates to `createDisbursement`, without its own route. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-32 | §3.6 (REQ-FUNC-DISB.1, .3); §4.3.4 (`POST /api/v1/disbursements`); REQ-NF-RELY-5.2; ADR-0013 | `POST /api/v1/disbursements` has no protection against double submission: two identical requests create two `INITIATED` Disbursements, and both can be confirmed if the balance allows. Intakes have a client idempotency key (REQ-NF-RELY-5.2); Disbursements do not. Options for a later decision: an `Idempotency-Key` header, or refusing a duplicate (same Farmer, method, amount and date while `INITIATED`). Neither is built. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
