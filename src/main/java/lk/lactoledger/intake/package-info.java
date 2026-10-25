@@ -6,6 +6,6 @@
  * insert the Intake ({@code IntakeRepository}), apply the increase ({@code LedgerService}), publish one
  * {@code MilkIntakeRecordedEvent}. Ownership: pricing arithmetic belongs to {@code pricing}, balance arithmetic and
  * every {@code ledger} write to {@code ledger}; this package owns only the endpoint, the order and the Intake row.
- * The SMS consumer of the event is Epic 7; nothing here calls {@code notification}.
+ * The SMS consumer of the event is in {@code notification} (ADR-0009); nothing here calls {@code notification}.
  */
 package lk.lactoledger.intake;
