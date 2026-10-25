@@ -16,6 +16,9 @@ import lk.lactoledger.disbursement.InvalidProofOfPaymentException;
 import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
+import lk.lactoledger.inquiry.InquiryAlreadyRepliedException;
+import lk.lactoledger.inquiry.InquiryTextRequiredException;
+import lk.lactoledger.inquiry.ReplyTextRequiredException;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
 import lk.lactoledger.ledger.UnsupportedLedgerMutationException;
 import lk.lactoledger.portal.NotAuthorizedResourceException;
@@ -155,6 +158,24 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(NotAuthorizedResourceException.class)
 	ResponseEntity<ApiResponse<Void>> notAuthorizedResource() {
 		return respond(HttpStatus.FORBIDDEN, NotAuthorizedResourceException.MESSAGE);
+	}
+
+	/** REQ-FUNC-PORTAL.6: the fixed text from the SRS; it holds none of the input. */
+	@ExceptionHandler(InquiryTextRequiredException.class)
+	ResponseEntity<ApiResponse<Void>> inquiryTextRequired() {
+		return respond(HttpStatus.BAD_REQUEST, InquiryTextRequiredException.MESSAGE);
+	}
+
+	/** REQ-FUNC-PORTAL.8: the reply counterpart of the text above (ASSUMPTION, TBD-36). */
+	@ExceptionHandler(ReplyTextRequiredException.class)
+	ResponseEntity<ApiResponse<Void>> replyTextRequired() {
+		return respond(HttpStatus.BAD_REQUEST, ReplyTextRequiredException.MESSAGE);
+	}
+
+	/** An Inquiry takes one reply (ADR-0014 D16, TBD-36). */
+	@ExceptionHandler(InquiryAlreadyRepliedException.class)
+	ResponseEntity<ApiResponse<Void>> inquiryAlreadyReplied() {
+		return respond(HttpStatus.CONFLICT, InquiryAlreadyRepliedException.MESSAGE);
 	}
 
 	/** A failed login: 401 with the endpoint family's fixed message, never the token message (ADR-0004, F4, F5). */
