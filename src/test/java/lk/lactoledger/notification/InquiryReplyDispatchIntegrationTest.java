@@ -22,8 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Async Inquiry-reply SMS after the reply commits, on a real MySQL 8.4 with the fake gateway (REQ-FUNC-SMS.4, .6, .7).
- * The reply WRITE path is Epic 9; {@link #reply} is a test-only stand-in for the Epic 9 reply service: it sets the
- * reply columns and publishes the event in one transaction. Not @Transactional: a rolled-back test never fires
+ * {@code InquiryService} is the real publisher of the event; {@link #reply} is a test-only helper that sets the reply
+ * columns and publishes the event in one transaction, so the dispatch can be tested without the HTTP layer.
+ * {@code InquiryReplySmsIntegrationTest} covers the real reply path. Not @Transactional: a rolled-back test never fires
  * AFTER_COMMIT listeners.
  * Traceability (SRS Appendix F): TC-BB-SMS-04, TC-BB-SMS-06, TC-BB-SMS-07.
  */
@@ -58,7 +59,7 @@ class InquiryReplyDispatchIntegrationTest extends AbstractMySqlIntegrationTest {
 		return fixtures.inquiry(farmer, center);
 	}
 
-	/** Stand-in for the Epic 9 reply service: persist the reply and publish the event in ONE transaction. */
+	/** Test helper in place of {@code InquiryService.reply}: persist the reply and publish the event in ONE transaction. */
 	private void reply(String inquiryId, String farmer, String text, boolean rollback) {
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			jdbcTemplate.update("UPDATE inquiry SET reply_text = ?, reply_timestamp = ? WHERE inquiry_id = ?", text,
