@@ -115,7 +115,7 @@ class DataSubjectRequestApiIntegrationTest extends AbstractMySqlIntegrationTest 
 		intakeA = giveHistory(farmerA, centerX, adminX, "11.00");
 		intakeB = giveHistory(farmerB, centerX, adminX, "22.00");
 		intakeC = giveHistory(farmerC, centerY, adminY, "33.00");
-		jdbcTemplate.update("UPDATE farmer SET contact_details = 'Near the well' WHERE farmer_id = ?", farmerA);
+		PiiFixtures.putFarmerText(jdbcTemplate, farmerA, "contact_details", "Near the well");
 		jdbcTemplate.update("INSERT INTO farmer_portal_session (session_id, farmer_id, session_token, expires_at) "
 				+ "VALUES (?, ?, 'fingerprint', ?)", DbFixtures.id(), farmerA, LocalDateTime.of(2030, 1, 1, 0, 0));
 	}
