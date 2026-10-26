@@ -23,6 +23,7 @@ import lk.lactoledger.common.security.BankAccountProtector;
 import lk.lactoledger.common.security.JwtAuthentication;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +188,14 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(response).doesNotContain(ACCOUNT, stored, "v1:", "ledger", "credential");
 		assertThat(stored).startsWith("v1:").doesNotContain(ACCOUNT);
 		assertThat(protector.reveal(farmerId, stored)).isEqualTo(ACCOUNT);
+		// ADR-0015 D19: the bank name and the holder name are ciphertext too, and no column holds the plaintext.
+		Map<String, Object> raw = row(farmerId);
+		assertThat((String) raw.get("bank_name")).startsWith("v1:");
+		assertThat((String) raw.get("bank_account_holder_name")).startsWith("v1:");
+		assertThat(PiiFixtures.reveal(farmerId, (String) raw.get("bank_name"))).isEqualTo("Fake Bank");
+		assertThat(PiiFixtures.reveal(farmerId, (String) raw.get("bank_account_holder_name"))).isEqualTo("A. Holder");
+		assertThat(raw.values().stream().filter(String.class::isInstance).map(String::valueOf))
+				.noneMatch(v -> v.contains("Fake Bank") || v.contains("A. Holder"));
 		assertThatThrownBy(() -> protector.reveal(db.farmer(centerX), stored)).isInstanceOf(IllegalStateException.class);
 		runAsStaff();
 		assertThat(service.isBankEligible(new CenterScope(centerX), farmerId)).isTrue();
@@ -205,8 +214,9 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 		putBank(x, farmerId, bank("Second Bank", "NEW-9876543210", "Second Holder"), 200);
 
 		Map<String, Object> stored = row(farmerId);
-		assertThat(stored.get("bank_name")).isEqualTo("Second Bank");
-		assertThat(stored.get("bank_account_holder_name")).isEqualTo("Second Holder");
+		assertThat(PiiFixtures.reveal(farmerId, (String) stored.get("bank_name"))).isEqualTo("Second Bank");
+		assertThat(PiiFixtures.reveal(farmerId, (String) stored.get("bank_account_holder_name")))
+				.isEqualTo("Second Holder");
 		assertThat(stored.get("bank_account_number")).isNotEqualTo(firstStored);
 		assertThat(protector.reveal(farmerId, (String) stored.get("bank_account_number"))).isEqualTo("NEW-9876543210");
 	}
@@ -373,8 +383,8 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 	void reqFuncFarmcc4_givenFullFarmerRow_whenChangingPhoneType_thenNoOtherColumnChanges() throws Exception {
 		String farmerId = db.farmerWithPortal(centerX, "0770000001", "FEATURE_PHONE", encoder.encode(PASSWORD));
 		jdbcTemplate.update("UPDATE farmer SET ledger_balance = 123.45, consent_signature_captured = TRUE, "
-				+ "consent_timestamp = '2026-01-02 03:04:05', contact_details = 'Near the well' WHERE farmer_id = ?",
-				farmerId);
+				+ "consent_timestamp = '2026-01-02 03:04:05' WHERE farmer_id = ?", farmerId);
+		PiiFixtures.putFarmerText(jdbcTemplate, farmerId, "contact_details", "Near the well");
 		String x = staffToken(adminX);
 		putBank(x, farmerId, bank("Fake Bank", ACCOUNT, "A. Holder"), 200);
 		Map<String, Object> before = row(farmerId);
@@ -395,6 +405,43 @@ class FarmerBankDetailsIntegrationTest extends AbstractMySqlIntegrationTest {
 		}
 		assertThat(before.get("ledger_balance")).isEqualTo(DbFixtures.dec("123.45"));
 		assertThat(after.get("phone_type")).isEqualTo("SMARTPHONE");
+	}
+
+	// ---- REQ-FUNC-PDPA.9 ------------------------------------------------------------------------------------------
+
+	// Given the body type of the bank details route
+	// When its components are listed
+	// Then they are exactly bank name, account number and holder name
+	@Test
+	void reqFuncPdpa9_givenBankDetailsRequest_whenListingComponents_thenExactlyThreeFields() {
+		assertThat(java.util.Arrays.stream(BankDetailsRequest.class.getRecordComponents())
+				.map(java.lang.reflect.RecordComponent::getName)).containsExactly("bankName", "accountNumber",
+						"accountHolderName");
+	}
+
+	// Given a Farmer of Center X
+	// When the bank details request also carries a fourth property (data the Farmer was never asked for)
+	// Then the property is ignored (the route answers 200, as Spring Boot ignores unknown JSON properties by default,
+	//      it is NOT a 400), and it is stored nowhere: only the three bank columns (and updated_at) changed
+	@Test
+	void reqFuncPdpa9_givenExtraPropertyInBankDetails_whenPut_thenIgnoredAndOnlyThreeColumnsChange() throws Exception {
+		String farmerId = db.farmer(centerX);
+		Map<String, Object> before = row(farmerId);
+
+		putBank(staffToken(adminX), farmerId,
+				"{\"bankName\":\"Fake Bank\",\"accountNumber\":\"" + ACCOUNT
+						+ "\",\"accountHolderName\":\"A. Holder\",\"nationalId\":\"000000000V\"}",
+				200);
+
+		Map<String, Object> after = row(farmerId);
+		for (String column : new String[] { "bank_name", "bank_account_number", "bank_account_holder_name",
+				"updated_at" }) {
+			before.remove(column);
+			after.remove(column);
+		}
+		assertThat(after).isEqualTo(before);
+		assertThat(jdbcTemplate.queryForList("SELECT bank_name, bank_account_holder_name FROM farmer "
+				+ "WHERE farmer_id = ?", farmerId).toString()).doesNotContain("000000000V");
 	}
 
 	// ---- logs ---------------------------------------------------------------------------------------------
