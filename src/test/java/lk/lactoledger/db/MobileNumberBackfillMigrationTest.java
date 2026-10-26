@@ -11,6 +11,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import lk.lactoledger.migration.V17__encrypt_farmer_mobile_numbers;
+import lk.lactoledger.migration.V21__encrypt_farmer_contact_and_bank_text;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
@@ -59,7 +60,7 @@ class MobileNumberBackfillMigrationTest {
 			config.target(target);
 		}
 		if (withJavaMigration) {
-			config.javaMigrations(migration());
+			config.javaMigrations(migration(), new V21__encrypt_farmer_contact_and_bank_text(PiiFixtures.protector()));
 		}
 		return config.load();
 	}
@@ -121,7 +122,7 @@ class MobileNumberBackfillMigrationTest {
 				+ "WHERE table_schema = DATABASE() AND table_name = 'farmer' AND column_name = 'mobile_number_hash'",
 				String.class)).isEqualTo("NO");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class))
-				.isEqualTo(19);
+				.isEqualTo(21);
 	}
 
 	// Given a database where the backfill already ran
