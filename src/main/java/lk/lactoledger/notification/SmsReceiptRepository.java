@@ -5,10 +5,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import lk.lactoledger.auth.CallerScope;
+import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.common.security.PiiProtector;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -27,6 +30,11 @@ class SmsReceiptRepository {
 			+ "volume_liters, lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
 			+ "VALUES (:id, :intakeId, :mobile, :volume, :lr, :fat, :snf, :balance, :deliveredAt)";
 
+	private static final String ERASE_NUMBERS = "UPDATE sms_receipt r JOIN milk_intake_record i "
+			+ "ON i.intake_id = r.intake_id JOIN farmer f ON f.farmer_id = i.farmer_id "
+			+ "SET r.farmer_mobile_number = :placeholder "
+			+ "WHERE i.farmer_id = :farmerId AND f.collection_center_id = :scopeId";
+
 	private final JdbcClient jdbc;
 	private final Clock clock;
 	private final PiiProtector pii;
@@ -35,6 +43,15 @@ class SmsReceiptRepository {
 		this.jdbc = jdbc;
 		this.clock = clock;
 		this.pii = pii;
+	}
+
+	/** Replaces the number of every receipt of one Farmer of the caller's center (erasure, ADR-0015 D3). */
+	int replaceNumbersOfFarmer(CallerScope scope, String farmerId, String protectedPlaceholder) {
+		if (!(scope instanceof CenterScope center)) {
+			throw new AccessDeniedException("Only a Collection Center caller may erase receipt numbers");
+		}
+		return jdbc.sql(ERASE_NUMBERS).param("placeholder", protectedPlaceholder).param("farmerId", farmerId)
+				.param("scopeId", center.collectionCenterId()).update();
 	}
 
 	boolean existsForIntake(String intakeId) {
