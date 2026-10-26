@@ -39,6 +39,7 @@ class FarmerReadServiceTest {
 	void setUp() {
 		repository = mock(FarmerRepository.class);
 		service = new FarmerCCService(repository, Clock.systemUTC(), mock(BankAccountProtector.class));
+		when(repository.lockAndReadErased(any(), anyString())).thenReturn(Optional.of(false));
 		when(repository.findPage(any(), any(), any(), any(), anyInt(), anyInt()))
 				.thenReturn(new Page<>(List.of(), 0, 1, 20));
 	}
