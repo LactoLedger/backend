@@ -263,7 +263,11 @@ tell me directly and I will build a distinct refund feature instead.
     Staff/Admin who logged it, the Collection Center Admin who fulfilled it.
   - **Behaviors:** Logged by a Collection Center Staff/Admin on behalf of a
     Farmer of their own Collection Center; fulfilled by a Collection Center
-    Admin. "Overdue" is derived, not stored.
+    Admin. "Overdue" is derived, not stored (strictly after the due timestamp).
+    Fulfilling an `ACCESS` request returns the Farmer's own data, Ledger entries
+    included, and can be repeated; fulfilling an `ERASURE` request pseudonymises
+    the Farmer's personal fields and keeps the Ledger, Milk Intake Records and
+    Disbursements (ADR-0015 D3, D13 to D15; TBD-33 still open).
 
 ---
 
