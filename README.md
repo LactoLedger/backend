@@ -15,20 +15,25 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment
 variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`,
-`PROOF_STORAGE_DIR`, `PROOF_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`.
+`PII_ENCRYPTION_KEY`, `PII_BLIND_INDEX_KEY`, `PROOF_STORAGE_DIR`, `PROOF_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`,
+`NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`.
 `PROOF_STORAGE_DIR` is a directory the backend can write: Proof of Payment files are stored there, encrypted.
 `PROOF_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (a key of its own, not the bank account key) or
 startup fails; `PROOF_MAX_BYTES` is optional (default 5242880, a placeholder, TBD-29). Operations runbook for the proof
 store: [docs/runbooks/proof-storage.md](docs/runbooks/proof-storage.md). `JWT_SECRET` must be at least 32
 bytes or startup
 fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or
-startup fails; `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real
+startup fails; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` (Farmer mobile numbers, ADR-0015) must each be the base64
+of
+exactly 32 random bytes and must differ from each other, or startup fails (back both up together, apart from the
+database backup); `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real
 secrets.
 
 ```sh
 CORS_ORIGIN=http://localhost:5173 JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long \
 DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dummy \
 BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
+PII_ENCRYPTION_KEY=MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY= PII_BLIND_INDEX_KEY=VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA= \
 PROOF_STORAGE_DIR=./proof-storage PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA= \
 NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy NOTIFY_LK_SENDER_ID=dummy ./mvnw spring-boot:run
 ```
@@ -77,6 +82,8 @@ set DB_PASSWORD=your_db_password
 set CORS_ORIGIN=http://localhost:5173
 set JWT_SECRET=fake-local-jwt-secret-at-least-32-bytes-long
 set BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+set PII_ENCRYPTION_KEY=MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY=
+set PII_BLIND_INDEX_KEY=VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA=
 set PROOF_STORAGE_DIR=proof-storage
 set PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=
 ```
@@ -90,6 +97,8 @@ $env:DB_PASSWORD="your_db_password"
 $env:CORS_ORIGIN="http://localhost:5173"
 $env:JWT_SECRET="dummy"
 $env:BANK_ACCOUNT_ENCRYPTION_KEY="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+$env:PII_ENCRYPTION_KEY="MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY="
+$env:PII_BLIND_INDEX_KEY="VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA="
 $env:PROOF_STORAGE_DIR="proof-storage"
 $env:PROOF_ENCRYPTION_KEY="ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
 ```
