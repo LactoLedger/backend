@@ -35,7 +35,7 @@ import org.springframework.stereotype.Repository;
 public class FarmerRepository {
 
 	private static final String COLUMNS = "farmer_id, collection_center_id, mobile_number, phone_type, "
-			+ "consent_signature_captured, consent_timestamp";
+			+ "consent_signature_captured, consent_timestamp, erased_at";
 
 	private static final String INSERT = "INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, "
 			+ "mobile_number_hash, phone_type, contact_details) "
@@ -72,6 +72,17 @@ public class FarmerRepository {
 	/** The Farmer Portal profile (ADR-0014 D4): exactly these columns, no ids, bank, balance or credential. */
 	private static final String PROFILE = "SELECT farmer_id, mobile_number, phone_type, contact_details, "
 			+ "consent_signature_captured, consent_timestamp FROM farmer WHERE farmer_id = :scopeId";
+	/** Locking read for a Data Subject request: serialises two creates for the same Farmer (ADR-0015 D5). */
+	private static final String LOCK_ERASED = "SELECT erased_at IS NOT NULL AS erased FROM farmer "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId FOR UPDATE";
+	/** The personal fields of ADR-0015 D3, except the Portal credential, which stays with the login repository. */
+	private static final String PSEUDONYMISE = "UPDATE farmer SET mobile_number = :mobileNumber, "
+			+ "mobile_number_hash = :mobileNumberHash, contact_details = NULL, bank_name = NULL, "
+			+ "bank_account_number = NULL, bank_account_holder_name = NULL, erased_at = :erasedAt "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId AND erased_at IS NULL";
+	private static final String EXPORT = "SELECT farmer_id, mobile_number, phone_type, contact_details, "
+			+ "consent_timestamp, bank_name, bank_account_number, bank_account_holder_name, erased_at FROM farmer "
+			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 	private static final String UPDATE_CONTACT_DETAILS = "UPDATE farmer SET contact_details = :contactDetails "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 
@@ -97,7 +108,8 @@ public class FarmerRepository {
 			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class));
 	private final RowMapper<Farmer> row = (rs, n) -> new Farmer(rs.getString("farmer_id"),
 			rs.getString("collection_center_id"), mobile(rs), PhoneType.valueOf(rs.getString("phone_type")),
-			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class));
+			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class),
+			rs.getObject("erased_at", LocalDateTime.class));
 
 	public FarmerRepository(JdbcClient jdbc, PiiProtector pii, MobileNumberIndex mobileIndex) {
 		this.jdbc = jdbc;
@@ -236,6 +248,47 @@ public class FarmerRepository {
 			return jdbc.sql(PROFILE).param("scopeId", farmer.farmerId()).query(profileRow).optional();
 		}
 		throw new AccessDeniedException("The profile is for a Farmer only");
+	}
+
+	/**
+	 * Locks the Farmer row and says whether the Farmer was erased. Empty when the Farmer does not exist or is outside
+	 * the caller's center; the two cases are indistinguishable (ADR-0005 G5).
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public Optional<Boolean> lockAndReadErased(CallerScope scope, String farmerId) {
+		return jdbc.sql(LOCK_ERASED).param("farmerId", farmerId).param("scopeId", centerId(scope))
+				.query((rs, n) -> rs.getBoolean("erased")).optional();
+	}
+
+	/**
+	 * Erasure of a Farmer's personal fields (ADR-0015 D3, TBD-33 option (b)): the number becomes the given placeholder
+	 * and its hash, the contact and bank fields become NULL, and {@code erased_at} is set. Matches only a Farmer of the
+	 * caller's center who is not yet erased.
+	 *
+	 * @param protectedPlaceholder the output of PiiProtector.protect for the placeholder text
+	 * @return the number of rows changed: 1, or 0 when the Farmer is missing, out of scope or already erased
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public int pseudonymise(CallerScope scope, String farmerId, String protectedPlaceholder, String placeholderHash,
+			LocalDateTime erasedAt) {
+		return jdbc.sql(PSEUDONYMISE).param("mobileNumber", protectedPlaceholder)
+				.param("mobileNumberHash", placeholderHash).param("erasedAt", erasedAt).param("farmerId", farmerId)
+				.param("scopeId", centerId(scope)).update();
+	}
+
+	/**
+	 * The profile fields of the ACCESS export (ADR-0015 D6). Package-private on purpose: it carries the stored account
+	 * number, which only {@link FarmerExportReader} may reveal.
+	 */
+	Optional<FarmerExportRow> findExportRow(CallerScope scope, String farmerId) {
+		return jdbc.sql(EXPORT).param("farmerId", farmerId).param("scopeId", centerId(scope)).query((rs, n) -> {
+			return new FarmerExportRow(rs.getString("farmer_id"), mobile(rs),
+					PhoneType.valueOf(rs.getString("phone_type")), rs.getString("contact_details"),
+					rs.getObject("consent_timestamp", LocalDateTime.class), rs.getString("bank_name"),
+					rs.getString("bank_account_number"), rs.getString("bank_account_holder_name"),
+					rs.getObject("erased_at", LocalDateTime.class));
+		}).optional();
 	}
 
 	/** Changes contact_details and nothing else. @return rows matched (see updateBankDetails) */
