@@ -39,6 +39,7 @@ class DisbursementServiceFlagTest {
 	private static final LocalDate DATE = LocalDate.of(2026, 10, 24);
 
 	private DisbursementRepository repository;
+	private FarmerCCService farmers;
 	private LedgerService ledger;
 	private ProofStorage storage;
 	private ProofFileValidator validator;
@@ -55,19 +56,21 @@ class DisbursementServiceFlagTest {
 		ledger = mock(LedgerService.class);
 		storage = mock(ProofStorage.class);
 		validator = mock(ProofFileValidator.class);
-		service = new DisbursementService(mock(CollectionCenterService.class), mock(FarmerCCService.class), ledger,
+		farmers = mock(FarmerCCService.class);
+		service = new DisbursementService(mock(CollectionCenterService.class), farmers, ledger,
 				repository, storage, validator, mock(TransactionOperations.class), Clock.systemUTC());
 	}
 
 	private void assertNothingMarked() {
 		verify(repository, never()).markDisputed(any(), any(), any());
-		verifyNoInteractions(ledger, storage, validator);
+		verifyNoInteractions(ledger, storage, validator, farmers);
 	}
 
 	// Given a CONFIRMED Disbursement
 	// When it is flagged with a reason that has surrounding spaces
-	// Then find -> markDisputed (with the stripped reason) -> find run in order, the response is the DISPUTED record, and
-	//      the Ledger, the storage and the validator are never touched
+	// Then find -> Farmer row lock -> markDisputed (with the stripped reason) -> find run in order (ADR-0015 D28: the
+	//      Farmer is locked before the Disbursement row), the response is the DISPUTED record, and the Ledger, the
+	//      storage and the validator are never touched
 	@Test
 	void reqFuncDisb6_givenConfirmed_whenFlagged_thenOrderedStepsAndLedgerUntouched() {
 		when(repository.findById(SCOPE, "disbursement-1")).thenReturn(Optional.of(row(DisbursementStatus.CONFIRMED, null)),
@@ -77,8 +80,9 @@ class DisbursementServiceFlagTest {
 		DisbursementResponse response = service.flagDisbursement(SCOPE, "disbursement-1",
 				new FlagRequest("  wrong amount  "));
 
-		InOrder order = inOrder(repository);
+		InOrder order = inOrder(repository, farmers);
 		order.verify(repository).findById(SCOPE, "disbursement-1");
+		order.verify(farmers).lockFarmer(SCOPE, "farmer-1");
 		order.verify(repository).markDisputed(SCOPE, "disbursement-1", "wrong amount");
 		order.verify(repository).findById(SCOPE, "disbursement-1");
 		assertThat(response.status()).isEqualTo(DisbursementStatus.DISPUTED);
