@@ -39,6 +39,11 @@ lactoledger:
   bank-account:
     # Base64 of exactly 32 random bytes (AES-256); startup fails otherwise (ADR-0006 D3, TBD-16).
     encryption-key: ${BANK_ACCOUNT_ENCRYPTION_KEY}
+  pii:
+    # Farmer mobile number at rest (ADR-0015 D1, D10). Each is base64 of exactly 32 random bytes and the two must differ;
+    # no defaults, so a missing or invalid value stops startup. Keys of their own, not the bank or proof key.
+    encryption-key: ${PII_ENCRYPTION_KEY}
+    blind-index-key: ${PII_BLIND_INDEX_KEY}
   proof:
     # Proof of Payment files (ADR-0010). No defaults for the directory and the key: a missing one must stop startup.
     storage-dir: ${PROOF_STORAGE_DIR}
