@@ -168,8 +168,9 @@ public class FarmerCCService {
 
 	/**
 	 * One page of the caller's own center's Farmers (REQ-NF-PERF-1.4, Appendix E.3). {@code search} is an optional
-	 * prefix of the mobile number (at most 20 characters after stripping); sort is mobileNumber or createdAt (default),
-	 * order is asc or desc (default).
+	 * mobile number (at most 20 characters after stripping), matched exactly after normalisation (ADR-0015 D1: the
+	 * number is encrypted, so there is no prefix search); sort is createdAt (the only and default value), order is asc
+	 * or desc (default).
 	 *
 	 * @throws InvalidRequestException when page, limit, search, sort or order is invalid
 	 */
@@ -179,11 +180,11 @@ public class FarmerCCService {
 	public Page<FarmerListItem> listFarmers(CallerScope scope, String search, String sort, String order, int page,
 			int limit) {
 		PageParams params = PageParams.of(page, limit);
-		String prefix = search == null || search.isBlank() ? null : search.strip();
-		if (tooLong(prefix, MAX_MOBILE_NUMBER)) {
+		String number = search == null || search.isBlank() ? null : search.strip();
+		if (tooLong(number, MAX_MOBILE_NUMBER)) {
 			throw new InvalidRequestException();
 		}
-		return repository.findPage(scope, prefix, FarmerSortField.parse(sort), SortDirection.parse(order),
+		return repository.findPage(scope, number, FarmerSortField.parse(sort), SortDirection.parse(order),
 				params.page(), params.limit());
 	}
 
