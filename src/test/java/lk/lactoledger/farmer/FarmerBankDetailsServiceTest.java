@@ -42,6 +42,7 @@ class FarmerBankDetailsServiceTest {
 		when(protector.protect(anyString(), anyString())).thenReturn(STORED);
 		when(repository.updateBankDetails(any(), anyString(), anyString(), anyString(), anyString())).thenReturn(1);
 		service = new FarmerCCService(repository, Clock.systemUTC(), protector);
+		when(repository.lockAndReadErased(any(), anyString())).thenReturn(Optional.of(false));
 	}
 
 	private BankDetailsView add(String bank, String account, String holder) {
