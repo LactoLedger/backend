@@ -421,5 +421,10 @@ final class InMemoryDisbursementDoubles {
 		public boolean isBankEligible(CallerScope scope, String farmerId) {
 			return bankEligible.contains(farmerId);
 		}
+
+		/** No Farmer is erased in this double (ADR-0015 D20). */
+		@Override
+		public void requireNotErased(CallerScope scope, String farmerId) {
+		}
 	}
 }
