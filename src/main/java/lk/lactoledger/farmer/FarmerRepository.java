@@ -1,5 +1,7 @@
 package lk.lactoledger.farmer;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +13,8 @@ import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.auth.CallerScope.FarmerScope;
 import lk.lactoledger.auth.PhoneType;
 import lk.lactoledger.common.Page;
+import lk.lactoledger.common.security.MobileNumberIndex;
+import lk.lactoledger.common.security.PiiProtector;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.RowMapper;
@@ -22,6 +26,10 @@ import org.springframework.stereotype.Repository;
  * Access to Farmers (SRS Appendix B.1). The CallerScope decides the SQL (ADR-0005, G3). The SQL strings are fixed
  * constants; only values are bound, by name. Nothing here reads or writes ledger_balance (Invariant 3: only the Ledger
  * module writes it, and the database default applies on insert), the bank columns or the Farmer Portal credential column.
+ * <p>
+ * The mobile number is stored as ciphertext bound to the Farmer id, next to a keyed hash that carries the unique index
+ * (ADR-0015 D1, REQ-FUNC-PDPA.4). Every read decrypts it here, so records, services, events and responses still carry
+ * the plaintext number. Search is an exact match on the hash; there is no prefix search and no sort by mobile number.
  */
 @Repository
 public class FarmerRepository {
@@ -30,7 +38,8 @@ public class FarmerRepository {
 			+ "consent_signature_captured, consent_timestamp";
 
 	private static final String INSERT = "INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, "
-			+ "phone_type, contact_details) VALUES (:farmerId, :scopeId, :mobileNumber, :phoneType, :contactDetails)";
+			+ "mobile_number_hash, phone_type, contact_details) "
+			+ "VALUES (:farmerId, :scopeId, :mobileNumber, :mobileNumberHash, :phoneType, :contactDetails)";
 	private static final String FIND_BY_CENTER = "SELECT " + COLUMNS
 			+ " FROM farmer WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 	private static final String FIND_BY_FARMER = "SELECT " + COLUMNS
@@ -53,48 +62,52 @@ public class FarmerRepository {
 			+ "consent_signature_captured, consent_timestamp, bank_account_number IS NOT NULL AS bank_on_file, "
 			+ "created_at FROM farmer WHERE collection_center_id = :scopeId";
 	private static final String LIST_COUNT = "SELECT COUNT(*) FROM farmer WHERE collection_center_id = :scopeId";
-	/** Prefix match: the bound value is the escaped prefix plus '%'; the backslash is the escape character. */
-	private static final String SEARCH_PREFIX = " AND mobile_number LIKE :prefix ESCAPE '\\\\'";
+	/** Exact match on the blind index of the normalised number (ADR-0015 D1); at most one Farmer can match. */
+	private static final String SEARCH_EXACT = " AND mobile_number_hash = :mobileNumberHash";
 	private static final String PAGING = " LIMIT :limit OFFSET :offset";
 	private static final String DETAIL = "SELECT farmer_id, collection_center_id, mobile_number, phone_type, "
 			+ "contact_details, consent_signature_captured, consent_timestamp, bank_name, "
 			+ "bank_account_holder_name, bank_account_number IS NOT NULL AS bank_on_file FROM farmer "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 	/** The Farmer Portal profile (ADR-0014 D4): exactly these columns, no ids, bank, balance or credential. */
-	private static final String PROFILE = "SELECT mobile_number, phone_type, contact_details, "
+	private static final String PROFILE = "SELECT farmer_id, mobile_number, phone_type, contact_details, "
 			+ "consent_signature_captured, consent_timestamp FROM farmer WHERE farmer_id = :scopeId";
 	private static final String UPDATE_CONTACT_DETAILS = "UPDATE farmer SET contact_details = :contactDetails "
 			+ "WHERE farmer_id = :farmerId AND collection_center_id = :scopeId";
 
-	private static final RowMapper<FarmerListItem> LIST_ROW = (rs, n) -> new FarmerListItem(rs.getString("farmer_id"),
-			rs.getString("mobile_number"), PhoneType.valueOf(rs.getString("phone_type")),
+	private final JdbcClient jdbc;
+	private final PiiProtector pii;
+	private final MobileNumberIndex mobileIndex;
+	private final RowMapper<FarmerListItem> listRow = (rs, n) -> new FarmerListItem(rs.getString("farmer_id"),
+			mobile(rs), PhoneType.valueOf(rs.getString("phone_type")),
 			rs.getBoolean("consent_signature_captured") && rs.getObject("consent_timestamp") != null,
 			rs.getBoolean("bank_on_file"), rs.getObject("created_at", LocalDateTime.class));
-	private static final RowMapper<FarmerDetail> DETAIL_ROW = (rs, n) -> {
+	private final RowMapper<FarmerDetail> detailRow = (rs, n) -> {
 		PhoneType phoneType = PhoneType.valueOf(rs.getString("phone_type"));
 		LocalDateTime consentTimestamp = rs.getObject("consent_timestamp", LocalDateTime.class);
 		boolean consent = rs.getBoolean("consent_signature_captured");
-		return new FarmerDetail(rs.getString("farmer_id"), rs.getString("collection_center_id"),
-				rs.getString("mobile_number"), phoneType, rs.getString("contact_details"), consent, consentTimestamp,
+		return new FarmerDetail(rs.getString("farmer_id"), rs.getString("collection_center_id"), mobile(rs),
+				phoneType, rs.getString("contact_details"), consent, consentTimestamp,
 				consent && consentTimestamp != null, rs.getString("bank_name"),
 				rs.getString("bank_account_holder_name"), rs.getBoolean("bank_on_file"),
 				phoneType == PhoneType.SMARTPHONE);
 	};
+	private final RowMapper<FarmerProfile> profileRow = (rs, n) -> new FarmerProfile(mobile(rs),
+			PhoneType.valueOf(rs.getString("phone_type")), rs.getString("contact_details"),
+			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class));
+	private final RowMapper<Farmer> row = (rs, n) -> new Farmer(rs.getString("farmer_id"),
+			rs.getString("collection_center_id"), mobile(rs), PhoneType.valueOf(rs.getString("phone_type")),
+			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class));
 
-	private static final RowMapper<FarmerProfile> PROFILE_ROW = (rs, n) -> new FarmerProfile(
-			rs.getString("mobile_number"), PhoneType.valueOf(rs.getString("phone_type")),
-			rs.getString("contact_details"), rs.getBoolean("consent_signature_captured"),
-			rs.getObject("consent_timestamp", LocalDateTime.class));
-
-	private static final RowMapper<Farmer> ROW = (rs, n) -> new Farmer(rs.getString("farmer_id"),
-			rs.getString("collection_center_id"), rs.getString("mobile_number"),
-			PhoneType.valueOf(rs.getString("phone_type")), rs.getBoolean("consent_signature_captured"),
-			rs.getObject("consent_timestamp", LocalDateTime.class));
-
-	private final JdbcClient jdbc;
-
-	public FarmerRepository(JdbcClient jdbc) {
+	public FarmerRepository(JdbcClient jdbc, PiiProtector pii, MobileNumberIndex mobileIndex) {
 		this.jdbc = jdbc;
+		this.pii = pii;
+		this.mobileIndex = mobileIndex;
+	}
+
+	/** The plaintext mobile number of the current row, decrypted with the row's own Farmer id (ADR-0015 D1). */
+	private String mobile(ResultSet rs) throws SQLException {
+		return pii.reveal(rs.getString("farmer_id"), rs.getString("mobile_number"));
 	}
 
 	/**
@@ -108,11 +121,14 @@ public class FarmerRepository {
 		String farmerId = UUID.randomUUID().toString();
 		try {
 			jdbc.sql(INSERT).param("farmerId", farmerId).param("scopeId", centerId)
-					.param("mobileNumber", farmer.mobileNumber()).param("phoneType", farmer.phoneType().name())
+					.param("mobileNumber", pii.protect(farmerId, farmer.mobileNumber()))
+					.param("mobileNumberHash", mobileIndex.hash(farmer.mobileNumber()))
+					.param("phoneType", farmer.phoneType().name())
 					.param("contactDetails", farmer.contactDetails()).update();
 		}
 		catch (DuplicateKeyException duplicate) {
-			// 409 discloses that the number exists, possibly at another center; accepted, ADR-0006 D7.
+			// 409 discloses that the number exists, possibly at another center; accepted, ADR-0006 D7. The unique
+			// index is on the hash (ADR-0015 D1).
 			throw new DuplicateMobileNumberException();
 		}
 		return new Farmer(farmerId, centerId, farmer.mobileNumber(), farmer.phoneType(), false, null);
@@ -122,9 +138,9 @@ public class FarmerRepository {
 	public Optional<Farmer> findById(CallerScope scope, String farmerId) {
 		return switch (scope) {
 			case CenterScope center -> jdbc.sql(FIND_BY_CENTER).param("farmerId", farmerId)
-					.param("scopeId", center.collectionCenterId()).query(ROW).optional();
+					.param("scopeId", center.collectionCenterId()).query(row).optional();
 			case FarmerScope farmer -> jdbc.sql(FIND_BY_FARMER).param("farmerId", farmerId)
-					.param("scopeId", farmer.farmerId()).query(ROW).optional();
+					.param("scopeId", farmer.farmerId()).query(row).optional();
 			case AggregateScope aggregate -> throw new AccessDeniedException(
 					"Aggregator Management has no access to individual records");
 		};
@@ -175,8 +191,9 @@ public class FarmerRepository {
 	}
 
 	/**
-	 * One page of the caller's own center's Farmers. {@code search} is an optional, already validated prefix of the
-	 * mobile number (null for none); sort and order choose fixed SQL, never text from the caller.
+	 * One page of the caller's own center's Farmers. {@code search} is an optional, already validated mobile number
+	 * (null for none), matched exactly through its hash (ADR-0015 D1); sort and order choose fixed SQL, never text
+	 * from the caller.
 	 *
 	 * @throws AccessDeniedException when the scope is not a Collection Center scope
 	 */
@@ -184,16 +201,16 @@ public class FarmerRepository {
 			int page, int limit) {
 		String centerId = centerId(scope);
 		boolean searching = search != null && !search.isEmpty();
-		String filter = searching ? SEARCH_PREFIX : "";
+		String filter = searching ? SEARCH_EXACT : "";
 		JdbcClient.StatementSpec rows = jdbc.sql(LIST_SELECT + filter + orderBy(sort, order) + PAGING)
 				.param("scopeId", centerId).param("limit", limit).param("offset", (long) (page - 1) * limit);
 		JdbcClient.StatementSpec count = jdbc.sql(LIST_COUNT + filter).param("scopeId", centerId);
 		if (searching) {
-			String prefix = escapeLike(search) + "%";
-			rows = rows.param("prefix", prefix);
-			count = count.param("prefix", prefix);
+			String hash = mobileIndex.hash(search);
+			rows = rows.param("mobileNumberHash", hash);
+			count = count.param("mobileNumberHash", hash);
 		}
-		List<FarmerListItem> items = rows.query(LIST_ROW).list();
+		List<FarmerListItem> items = rows.query(listRow).list();
 		long total = count.query(Long.class).single();
 		return new Page<>(items, total, page, limit);
 	}
@@ -205,7 +222,7 @@ public class FarmerRepository {
 	 * @throws AccessDeniedException when the scope is not a Collection Center scope
 	 */
 	public Optional<FarmerDetail> findDetail(CallerScope scope, String farmerId) {
-		return jdbc.sql(DETAIL).param("farmerId", farmerId).param("scopeId", centerId(scope)).query(DETAIL_ROW)
+		return jdbc.sql(DETAIL).param("farmerId", farmerId).param("scopeId", centerId(scope)).query(detailRow)
 				.optional();
 	}
 
@@ -216,7 +233,7 @@ public class FarmerRepository {
 	 */
 	public Optional<FarmerProfile> findProfile(CallerScope scope) {
 		if (scope instanceof FarmerScope farmer) {
-			return jdbc.sql(PROFILE).param("scopeId", farmer.farmerId()).query(PROFILE_ROW).optional();
+			return jdbc.sql(PROFILE).param("scopeId", farmer.farmerId()).query(profileRow).optional();
 		}
 		throw new AccessDeniedException("The profile is for a Farmer only");
 	}
@@ -227,15 +244,8 @@ public class FarmerRepository {
 				.param("scopeId", centerId(scope)).update();
 	}
 
-	/** Escapes the LIKE wildcards and the escape character, so a prefix only ever matches itself. */
-	static String escapeLike(String prefix) {
-		return prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-	}
-
 	private static String orderBy(FarmerSortField sort, SortDirection order) {
 		return switch (sort) {
-			case MOBILE_NUMBER -> order == SortDirection.ASC ? " ORDER BY mobile_number ASC, farmer_id ASC"
-					: " ORDER BY mobile_number DESC, farmer_id ASC";
 			case CREATED_AT -> order == SortDirection.ASC ? " ORDER BY created_at ASC, farmer_id ASC"
 					: " ORDER BY created_at DESC, farmer_id ASC";
 		};
