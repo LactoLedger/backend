@@ -1,0 +1,206 @@
+# ADR-0015: PDPA Compliance and Data Subject Rights (SRS §3.8, REQ-NF-SEC-3.1 to 3.6, Appendix B.1, B.7, B.11)
+
+- **Status:** **Proposed (documentation only; nothing is built). Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37.**
+- **Date:** 2026-10-26
+- **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
+
+## Context
+
+- Component 8 (PDPA Compliance & Data Subject Rights) has no code. `lk.lactoledger.pdpa` holds only `package-info.java`, there
+  is no `data_subject_request` table (Appendix B ends at B.10), no `/api/v1/pdpa` route, and `@EnableScheduling` is not used.
+  The last migration is V15.
+- Already built and not redesigned here: `bank_account_number` is AES-256-GCM encrypted by `BankAccountProtector` under
+  `BANK_ACCOUNT_ENCRYPTION_KEY` with a `v1:` prefix (ADR-0006 D3); Proof of Payment files are AES-256-GCM encrypted under
+  `PROOF_ENCRYPTION_KEY` (ADR-0010). The data layer is Spring `JdbcClient`, no JPA, so no `AttributeConverter` exists
+  (ADR-0006 D4).
+- `farmer.mobile_number` is plaintext `VARCHAR(20)` with the unique index `idx_farmer_mobile_number` (V1). It is read in these
+  places: `FarmerRepository` (single-row reads, the list with prefix search and `ORDER BY mobile_number`, the detail, the Portal
+  profile), `PortalLoginRepository` (exact match for Farmer Portal login), and, through the Farmer record, `IntakeService`
+  (SMS Receipt event), `InquiryService` (Inquiry-reply SMS) and `FarmerCCService`. It is copied into
+  `sms_receipt.farmer_mobile_number` (V6).
+- `consent_signature_captured` and `consent_timestamp` are tied by `chk_farmer_consent_consistency` (V12) and read by the
+  consent gate in SQL.
+- Constraint 3 (21-day window), Constraint 4 (AES-256 at rest, TLS in transit) and Constraint 8 (data minimization) are the
+  source rules. The SRS does not define "authorized representative", a retention period, or a Farmer-facing route for a request.
+
+## Decisions
+
+**D1. Mobile number protection (ASSUMPTION).** `farmer.mobile_number` is stored as AES-256-GCM ciphertext with a version
+prefix (`v1:` + base64, bound to the Farmer id as associated data, the same scheme as D3 of ADR-0006) and widened to
+`VARCHAR(255)`. A new column `mobile_number_hash CHAR(64) NOT NULL` holds the lowercase hex HMAC-SHA256 of the normalised
+number under a separate blind-index key. The unique index moves from `mobile_number` to `mobile_number_hash`. Portal login and
+the duplicate check on registration use the hash. Two new environment variables: `PII_ENCRYPTION_KEY` (32 bytes, base64) and
+`PII_BLIND_INDEX_KEY` (same format; length to be fixed in Prompt 2). `BANK_ACCOUNT_ENCRYPTION_KEY` is unchanged and existing
+bank ciphertext is not migrated. Reasoning: the SRS requires AES-256 for the registered mobile number (REQ-FUNC-PDPA.4); a
+plaintext column cannot satisfy that. Encryption with a random IV is not searchable, so login and uniqueness need a
+deterministic, keyed value. A keyed HMAC (not a plain SHA-256) matters because Sri Lankan mobile numbers are a tiny space and an
+unkeyed hash could be reversed by trying every number. Using two different keys means a leak of one does not open the other
+function.
+
+- *Normalisation (ASSUMPTION).* The hash input is the number in Notify.lk form (`94XXXXXXXXX`) when the existing rule A2 of
+  ADR-0009 (`NotifyLkMobileNumbers`) recognises it, otherwise the trimmed input with spaces, hyphens and one leading `+`
+  removed. Today `0712345678` and `+94712345678` are two different rows; after this change they are the same Farmer, so the
+  duplicate check becomes stricter. This changes behaviour and is flagged in TBD-37 (TBD-27, the missing format validation,
+  stays open).
+- *`sms_receipt.farmer_mobile_number`.* Also stored as ciphertext (same scheme, same `PII_ENCRYPTION_KEY`), widened to
+  `VARCHAR(255)`. Facts from the code: the only statement touching this column is the `INSERT` in `SmsReceiptRepository`;
+  no query reads it back (`SmsReceiptHistoryRepository` does not select it, and the Portal receipt never contains the number).
+  The SMS itself is addressed from `event.mobileNumber()` (`MilkIntakeRecordedEvent`, `InquiryReplySubmittedEvent`), which
+  carries the plaintext number read from the Farmer row when the event is created. So the column becomes a write-only audit
+  copy: it is encrypted on insert and nothing decrypts it. The plaintext number exists only in memory on the dispatch path, as
+  it does today. `SmsReceiptRow` must also carry the Farmer id (needed as associated data); that is a Prompt 2 detail.
+- *Consequence, stated plainly.* Prefix search and sort by mobile number cannot work on ciphertext. The Farmer list search
+  becomes an exact match on the hash and the `mobileNumber` sort option is removed. Both are documented in SRS §4.3.4
+  (`GET /api/v1/farmers`: the `search` row "Prefix of the mobile number" and the `sort` row "`mobileNumber` or `createdAt`");
+  the exact edits are made in SRS §4.3.4 by this task. The code (`FarmerRepository.SEARCH_PREFIX`, `orderBy`,
+  `FarmerSortField.MOBILE_NUMBER`) changes in Prompt 2. The `search` length limit of 20 characters stays; a `sort=mobileNumber`
+  request becomes `400 Invalid request` like any unknown sort value.
+- *Backfill risk.* Existing rows hold plaintext numbers, so a backfill migration (planned V16, see below) must encrypt and hash
+  every row, then add the hash index, then drop the old unique index. Risks: (1) a duplicate hash after normalisation (two
+  existing rows that were different strings before) makes the unique index fail, so the migration must first report such pairs;
+  (2) the migration cannot be written in pure SQL because the key is held by the application, so it needs a Java-based Flyway
+  migration or a one-off runner, which is new to this project (ADR-0001 uses SQL files); (3) rollback after the plaintext is
+  overwritten is impossible without the keys and a backup. Rollback note: take a database backup first; keep the plaintext
+  until a verification step passes; the reverse path is decrypt-and-restore with the same keys. Nothing is written now.
+
+**D2. Consent fields stay in plaintext (ASSUMPTION; deviation from the SRS wording).** `consent_signature_captured` and
+`consent_timestamp` are not encrypted. They hold no identity content beyond `farmer_id`, and `chk_farmer_consent_consistency`
+(V12) and the SQL consent gate depend on comparing them in the database. REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 list "consent
+records" among the data to encrypt, so this is a deviation. It is not made silently: the SRS keeps the original statements and
+adds a proposed amendment for the owner to accept or reject (see SRS §3.8 and §5.3). Proposed wording: the registered mobile
+number, bank account details and Proof of Payment files are encrypted with AES-256; the consent flag and consent timestamp
+are stored in plaintext because they carry no identity content and the database enforces and queries them, and they are
+protected by database access control only. If the owner rejects the amendment, the alternative is encrypting only the
+timestamp and keeping the flag, which would break the CHECK and the SQL gate; that is not recommended.
+
+**D3. Erasure versus retention, TBD-33 option (b) (ASSUMPTION; TBD-33 stays Open).** Erasure is implemented behind an
+`ErasureHandler` interface (built in Prompt 3), so the policy can be swapped when the owner decides. On an `ERASURE` request
+the handler pseudonymises the Farmer's personal fields, in one transaction with the request update:
+
+- `mobile_number` and `mobile_number_hash`: replaced by a placeholder derived from the Farmer id (for example the ciphertext of
+  `ERASED:<farmerId>` and the HMAC of the same text), so the unique hash index still holds and the number can never match a
+  login or a new registration;
+- `contact_details`, `bank_name`, `bank_account_number`, `bank_account_holder_name`: set to `NULL`;
+- `portal_credentials_hash`: set to `NULL`, and the Farmer's rows in `farmer_portal_session` are deleted;
+- `sms_receipt.farmer_mobile_number` of that Farmer's receipts: replaced by the same placeholder;
+- a new nullable column `erased_at DATETIME` on `farmer` is set to the server UTC time.
+
+Every `ledger_entry`, `milk_intake_record` and `disbursement` row is kept (REQ-FUNC-DISB.10, REQ-FUNC-LEDGER.7, Rule 7). Proof
+of Payment files and Reversal justification files are **not touched**. That gap is **not solved**: those files may contain a
+Farmer's name or bank details, there is no deletion path, and it stays listed in TBD-33. No retention period is defined. The
+response to the Farmer must state that financial records are retained. This choice, the wording of the response and the legal
+basis for keeping financial records must be checked with whoever advises on the PDPA before the pilot; nothing here is legal
+advice. Two limits follow from the current design and are recorded rather than hidden: (1) Farmer Portal request
+authentication is stateless (B.8 clarification, REQ-NF-SCAL-6.1), so deleting session rows does not invalidate a JWT that is
+already issued; it stays valid until it expires (TBD-06) unless the authentication path is later made to check `erased_at`;
+login itself stops working because the hash and the number are gone; (2) free text the Farmer wrote (`inquiry.inquiry_text`,
+`inquiry.reply_text`) is not in the list above and is left as is; the owner must decide whether it counts as personal data to
+erase. The erased Farmer's `erased_at` is the one new Farmer attribute: per REQ-FUNC-FARMCC.8 it is flagged in TBD-37 and in
+knowledge_base.md §2 for the owner's confirmation.
+
+**D4. Who logs a request (ASSUMPTION).** A Collection Center Staff or a Collection Center Admin logs a Data Subject request on
+behalf of a Farmer of their own Collection Center, because many Farmers have feature phones and cannot use the Farmer Portal
+(knowledge_base.md §2 says the Farmer "requests PDPA data access/erasure" but names no channel). No Farmer Portal route is
+built in this task. "Authorized representative" (REQ-FUNC-PDPA.3 stimulus 3) is not defined in the SRS and is out of scope.
+Listing and fulfilling are Collection Center Admin only, through two new entries in the `AdminOnlyActions` seam
+(`VIEW_DATA_SUBJECT_REQUESTS`, `FULFIL_DATA_SUBJECT_REQUEST`; TBD-07 pattern). All three routes are scoped to the caller's own
+Collection Center through the Farmer join (Invariant 6). A request for a Farmer of another center, or an unknown request id,
+is `404 Resource not found` (ADR-0005 G5). Reasoning: fulfilling an erasure is irreversible and is the highest-risk action in
+the system, so it follows the same Admin-only rule as the Reversal; logging is low-risk and Staff do the Farmer-facing work.
+
+**D5. Data model (ASSUMPTION).** New table `data_subject_request` (SRS B.11):
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `request_id` | `VARCHAR(36)` | PK |
+| `farmer_id` | `VARCHAR(36)` | FK to `farmer`, NOT NULL |
+| `request_type` | `ENUM('ACCESS','ERASURE')` | NOT NULL |
+| `status` | `ENUM('OPEN','FULFILLED')` | NOT NULL |
+| `received_at` | `DATETIME` | NOT NULL; server UTC clock, never client-supplied (REQ-NF-SEC-3.6) |
+| `due_at` | `DATETIME` | NOT NULL; `received_at` plus 21 days (Constraint 3) |
+| `resolved_at` | `DATETIME` | NULL until fulfilled |
+| `logged_by_staff_id` | `VARCHAR(36)` | FK to `collection_center_staff`, NOT NULL |
+| `resolved_by_staff_id` | `VARCHAR(36)` | FK to `collection_center_staff`, NULL until fulfilled |
+| `created_at` | `DATETIME` | default current timestamp |
+
+There is no `collection_center_id` column: scope comes from the Farmer join, as the Disbursement code does. "Overdue" is
+derived (`status = OPEN` and `due_at` in the past), not a stored status, so it can never go stale. At most one `OPEN` request
+per Farmer per request type; a second one is `409`. MySQL has no partial unique index, so Prompt 3 enforces this inside the
+create transaction (lock the Farmer row, then check). Indexes: `(status, due_at)` for the overdue scan and the list, and
+`(farmer_id)`. The export itself is never stored (data minimization, Constraint 8).
+
+**D6. API contract (ASSUMPTION).** All under `/api/v1/pdpa/requests`, standard envelope (§4.3.2), standard 401 and 403 texts.
+
+- `POST /api/v1/pdpa/requests` (Staff or Admin): body `farmerId`, `requestType`. `201` with the request record (`requestId`,
+  `farmerId`, `requestType`, `status`, `receivedAt`, `dueAt`, `resolvedAt`). `400 Invalid request` for a missing or unknown
+  field or an unknown property; `404` for a missing or other-center Farmer; `409` for a duplicate `OPEN` request of the same
+  type.
+- `GET /api/v1/pdpa/requests` (Admin): paginated (`page` default 1, `limit` default 20, max 100), filter `status` (default
+  `OPEN`), sorted by `due_at` ascending, each item with a derived `overdue` flag. No personal data in the items except
+  `farmerId`.
+- `POST /api/v1/pdpa/requests/:id/fulfil` (Admin): for `ACCESS` returns the export in `data`; for `ERASURE` runs the
+  `ErasureHandler` and returns a confirmation that says financial records are retained. Sets `resolved_at`,
+  `resolved_by_staff_id` and `status = FULFILLED` in ONE transaction with the work, so a failure leaves the request `OPEN`.
+  `404` for an unknown or other-center request, `409` when already fulfilled.
+- *ACCESS export content.* That Farmer's own data only (Invariant 9): profile (decrypted mobile number, phone type, contact
+  details, consent timestamp, bank name and account holder name, and the bank account number as its last four digits only,
+  never the full number), Milk Intake (Intake history), Disbursement history, Inquiry history and Ledger entries. It is **not**
+  the Ledger balance field. Including Ledger entries is an ASSUMPTION: the SRS names Intake, Disbursement and Inquiry data as
+  the Farmer's records but does not list Ledger entries as part of an access response. Note the tension: each Ledger entry
+  carries `resulting_balance`, so the balance can be read from the export even though Farmer views avoid it (ADR-0006
+  addendum 4); the owner must confirm. Proof of Payment files are not part of the export (assumption; also listed under
+  TBD-33). It is one document, not a list endpoint, so it is not paginated. The export is built by one read-only service and is
+  never logged.
+
+**D7. Daily overdue check (ASSUMPTION).** One scheduled job (`@Scheduled`, cron from `PDPA_OVERDUE_CHECK_CRON`, default
+`0 0 6 * * *` in zone `Asia/Colombo`, with a new `@EnableScheduling`). It logs one `WARN` with request ids and counts only,
+for `OPEN` requests that are due within `PDPA_DUE_SOON_DAYS` (default 3) or already overdue. No personal data in the logs.
+There is no DPO at pilot scale (Constraint 5, TBD-10), so the solo developer acts manually on the warning; nothing is sent or
+escalated automatically. One instance is assumed (REQ-NF-SCAL-6.1 says the tier is stateless; with several instances the job
+would warn once per instance, which is harmless).
+
+**D8. TLS and CORS (planned for Prompt 4).** `CORS_ORIGIN` handling in `SecurityConfig` already exists and rejects wildcards at
+startup. Prompt 4 adds an integration test for an unlisted `Origin` (preflight and actual request). HSTS and the other security
+headers need either `server.forward-headers-strategy` or an explicit always-on HSTS matcher, because Spring Security sends
+HSTS only on requests it sees as secure, and behind Nginx the application sees plain HTTP. There are no cookies, so HTTPS-only
+cookie flags do not apply. TLS termination itself belongs to the Nginx and Let's Encrypt infrastructure work, not to this
+codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from application code alone.
+
+## Key management and rotation
+
+- The `v1:` prefix on the ciphertext lets a later scheme coexist with the first. Rotating `PII_ENCRYPTION_KEY` or
+  `PII_BLIND_INDEX_KEY` needs a re-encrypt or re-hash migration and is out of scope for the pilot (as for the bank key, TBD-16,
+  and the proof key, TBD-29 item 9).
+- Losing `PII_ENCRYPTION_KEY` makes every stored mobile number unreadable and the system could no longer send an SMS Receipt.
+  Losing `PII_BLIND_INDEX_KEY` makes login and duplicate checks fail for existing Farmers, although it can be recomputed from
+  decrypted numbers if the encryption key survives. Back the two keys up together, separately from the database backup, and
+  never in version control (REQ-NF-SEC-3.4). A database backup is useless without both keys.
+- Compare ADR-0010 and `docs/runbooks/proof-storage.md`: the proof key is also separate, has no rotation tool, and losing it
+  makes every file unreadable. The runbook for PII keys is a Prompt 4 item.
+- Three separate keys (bank, PII encryption, blind index) plus the proof key means a leak of one does not open the others.
+
+## Consequences
+
+- Positive: the registered mobile number meets REQ-FUNC-PDPA.4; a 21-day request is logged, auditable and visible; an
+  erasure keeps the Ledger intact; every new decision is reviewable.
+- Negative: the Farmer list loses prefix search and mobile sort (a usability change for Staff); a backfill migration with real
+  risk is needed; key loss is unrecoverable; erasure leaves proof files and free-text Inquiry content untouched until TBD-33 is
+  decided; an issued Farmer Portal JWT survives an erasure until it expires.
+- Deviation: consent fields stay in plaintext (D2) until the owner accepts or rejects the proposed wording.
+- Open items for the owner: D2 wording, `erased_at`, Ledger entries and `resulting_balance` in the export, hash normalisation,
+  what a second `ERASURE` request for an already erased Farmer does (not decided; Prompt 3 must ask), the PDPA adviser check.
+
+## What Prompts 2 to 4 will build (high level, not binding)
+
+- **Prompt 2 (mobile and SMS protection):** migration V16 (widen columns, `mobile_number_hash`, `erased_at`, backfill, hash
+  unique index; a Java-based or one-off backfill); a `PiiProtector` in `common.security` beside the bank protector and its
+  properties; changes to `FarmerRepository`, `PortalLoginRepository`, `SmsReceiptRepository`/`SmsReceiptRow`, the Farmer list
+  search and `FarmerSortField`; tests for round trip, tamper, duplicate-after-normalisation, login by hash, list search by
+  exact number.
+- **Prompt 3 (Data Subject Requests):** migration V17 (`data_subject_request`); `lk.lactoledger.pdpa` repository, service and
+  controller; `ErasureHandler` and its pseudonymising implementation; the read-only export service; the two
+  `AdminOnlyActions` entries; the overdue job and `@EnableScheduling`; tests for scoping (404), the 21-day `due_at`, the
+  duplicate 409, the single transaction, erasure and the export content.
+- **Prompt 4 (hardening):** CORS integration test for an unlisted origin, HSTS and forwarded-header handling, a PII key
+  runbook, `.env.example` and `application.yml` entries for the new variables, Appendix F status updates, and a final
+  traceability check.
