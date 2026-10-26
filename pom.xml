@@ -254,6 +254,19 @@
                                 <param>lk.lactoledger.common.security.HmacMobileNumberIndex</param>
                                 <param>lk.lactoledger.common.security.MobileNumberNormalizer</param>
                                 <param>lk.lactoledger.common.security.PiiProperties</param>
+                                <!-- Data Subject requests (ADR-0015 D4 to D7, D13 to D18): the pure logic and the service's
+                                     decisions. DataSubjectRequestRepository, OpenRequestScanRepository (database-bound SQL
+                                     glue), DataSubjectRequestController (thin web glue), the export service, the erasure
+                                     handler (collaborator wiring, covered by the integration tests) and the data records are
+                                     deliberately NOT targeted. These exclusions are pre-approved. -->
+                                <param>lk.lactoledger.pdpa.DataSubjectRequestStatus</param>
+                                <param>lk.lactoledger.pdpa.DataSubjectRequestType</param>
+                                <param>lk.lactoledger.pdpa.DsrDeadlines</param>
+                                <param>lk.lactoledger.pdpa.OverdueSelector</param>
+                                <param>lk.lactoledger.pdpa.ErasurePlaceholder</param>
+                                <param>lk.lactoledger.pdpa.PdpaProperties</param>
+                                <param>lk.lactoledger.pdpa.OverdueRequestCheck</param>
+                                <param>lk.lactoledger.pdpa.DataSubjectRequestService</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -284,6 +297,13 @@
                                 <param>lk.lactoledger.common.security.MobileNumberNormalizerTest</param>
                                 <param>lk.lactoledger.common.security.PiiPropertiesTest</param>
                                 <param>lk.lactoledger.notification.NotifyLkMobileNumbersPropertyTest</param>
+                                <param>lk.lactoledger.pdpa.DsrDeadlinesTest</param>
+                                <param>lk.lactoledger.pdpa.DataSubjectRequestEnumsTest</param>
+                                <param>lk.lactoledger.pdpa.OverdueSelectorTest</param>
+                                <param>lk.lactoledger.pdpa.ErasurePlaceholderTest</param>
+                                <param>lk.lactoledger.pdpa.PdpaPropertiesTest</param>
+                                <param>lk.lactoledger.pdpa.OverdueRequestCheckTest</param>
+                                <param>lk.lactoledger.pdpa.DataSubjectRequestServiceTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
