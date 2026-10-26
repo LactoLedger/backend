@@ -241,6 +241,20 @@ public class FarmerCCService {
 		refuseErased(scope, farmerId);
 	}
 
+	/**
+	 * Takes the Farmer row lock and nothing else: no erased check, no write (ADR-0015 D28). A transaction that is about to
+	 * lock a Disbursement row calls it first, so the Farmer row is always locked before a Disbursement or Ledger row. The
+	 * Farmer row is the one {@code LedgerService.lockLedger} locks.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional
+	public void lockFarmer(CallerScope scope, String farmerId) {
+		repository.lockAndReadErased(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+	}
+
 	private void refuseErased(CallerScope scope, String farmerId) {
 		if (repository.lockAndReadErased(scope, farmerId).orElseThrow(ResourceNotFoundException::new)) {
 			throw new FarmerAlreadyErasedException();
