@@ -26,7 +26,9 @@ fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random byt
 startup fails; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` (Farmer mobile numbers, ADR-0015) must each be the base64
 of
 exactly 32 random bytes and must differ from each other, or startup fails (back both up together, apart from the
-database backup); `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional. The values below are placeholders, not real
+database backup); `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional; so are `PDPA_OVERDUE_CHECK_CRON` (default `0 0 6 * * *`,
+Asia/Colombo time) and `PDPA_DUE_SOON_DAYS` (default 3), which set the daily check for overdue Data Subject requests
+(ADR-0015 D7). The values below are placeholders, not real
 secrets.
 
 ```sh
