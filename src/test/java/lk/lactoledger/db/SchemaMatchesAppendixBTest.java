@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
-	static final List<String> TABLES = List.of("aggregator_management_official", "collection_center", "collection_center_staff", "disbursement",
+	static final List<String> TABLES = List.of("aggregator_management_official", "collection_center", "collection_center_staff", "data_subject_request", "disbursement",
 			"farmer", "farmer_portal_session", "inquiry", "ledger_entry", "milk_intake_record", "sms_receipt");
 
 	private static final String ON_UPDATE = "on update CURRENT_TIMESTAMP";
@@ -197,6 +197,20 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 				List.of());
 	}
 
+	private static Spec dataSubjectRequestSpec() {
+		return spec("data_subject_request",
+				List.of(notNull("request_id", "varchar(36)"), notNull("farmer_id", "varchar(36)"),
+						notNull("request_type", "enum('ACCESS','ERASURE')"),
+						notNull("status", "enum('OPEN','FULFILLED')"), notNull("received_at", "datetime"),
+						notNull("due_at", "datetime"), nullable("resolved_at", "datetime"),
+						notNull("logged_by_staff_id", "varchar(36)"), nullable("resolved_by_staff_id", "varchar(36)"),
+						createdAt()),
+				List.of(pk("request_id"), idx("idx_dsr_status_due", "status", "due_at"),
+						idx("idx_dsr_farmer", "farmer_id")),
+				Map.of(), Map.of("request_type", List.of("ACCESS", "ERASURE"), "status", List.of("OPEN", "FULFILLED")),
+				List.of("fk_dsr_logged_by_staff_id", "fk_dsr_resolved_by_staff_id"));
+	}
+
 	private static Spec inquirySpec() {
 		return spec("inquiry",
 				List.of(notNull("inquiry_id", "varchar(36)"), notNull("farmer_id", "varchar(36)"),
@@ -223,6 +237,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		fks.put("disbursement.reversal_of_disbursement_id", "disbursement.disbursement_id");
 		fks.put("sms_receipt.intake_id", "milk_intake_record.intake_id");
 		fks.put("farmer_portal_session.farmer_id", "farmer.farmer_id");
+		fks.put("data_subject_request.farmer_id", "farmer.farmer_id");
+		fks.put("data_subject_request.logged_by_staff_id", "collection_center_staff.staff_id");
+		fks.put("data_subject_request.resolved_by_staff_id", "collection_center_staff.staff_id");
 		fks.put("inquiry.farmer_id", "farmer.farmer_id");
 		fks.put("inquiry.collection_center_id", "collection_center.collection_center_id");
 		return fks;
@@ -239,7 +256,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -300,9 +317,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When listing tables (excluding flyway_schema_history)
-	// Then exactly the ten Appendix B tables exist
+	// Then exactly the eleven Appendix B tables exist
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheTenAppendixBTables() {
+	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheElevenAppendixBTables() {
 		assertThat(new SchemaInspector(jdbcTemplate).tableNames()).containsExactlyElementsOf(TABLES);
 	}
 
@@ -398,6 +415,14 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqNfScal62_givenMigratedDatabase_whenInspectingFarmerPortalSession_thenMatchesAppendixB8() {
 		assertMatchesAppendixB(sessionSpec());
+	}
+
+	// Given a migrated database
+	// When inspecting data_subject_request
+	// Then it matches Appendix B.11 exactly (ADR-0015 D5): no collection_center_id column, the two indexes
+	@Test
+	void reqFuncPdpa3_givenMigratedDatabase_whenInspectingDataSubjectRequest_thenMatchesAppendixB11() {
+		assertMatchesAppendixB(dataSubjectRequestSpec());
 	}
 
 	// Given a migrated database
