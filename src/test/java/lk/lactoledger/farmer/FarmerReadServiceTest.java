@@ -48,19 +48,8 @@ class FarmerReadServiceTest {
 				false, null, null, false, true);
 	}
 
-	// ---- search escaping ----------------------------------------------------------------------------------
-
-	// Given a prefix made only of %, _ and \
-	// When it is escaped for LIKE
-	// Then every character is escaped, so the prefix can only match itself
-	@Test
-	void reqNfPerf14_givenOnlyWildcardsAndEscapeCharacters_whenEscaping_thenEveryCharacterEscaped() {
-		assertThat(FarmerRepository.escapeLike("%")).isEqualTo("\\%");
-		assertThat(FarmerRepository.escapeLike("_")).isEqualTo("\\_");
-		assertThat(FarmerRepository.escapeLike("\\")).isEqualTo("\\\\");
-		assertThat(FarmerRepository.escapeLike("%_\\%")).isEqualTo("\\%\\_\\\\\\%");
-		assertThat(FarmerRepository.escapeLike("0771")).isEqualTo("0771");
-	}
+	// ---- search ---------------------------------------------------------------------------------------------
+	// The search is an exact match on the mobile number hash since ADR-0015 D1 (no LIKE, so nothing to escape).
 
 	// Given a search of 20 and of 21 characters, padded, blank and null
 	// When the Farmers are listed
@@ -84,10 +73,10 @@ class FarmerReadServiceTest {
 	// Then allowed values reach the repository as enums, and anything else is rejected before the repository
 	@Test
 	void reqNfPerf14_givenSortAndOrderValues_whenListing_thenOnlyClosedSetAccepted() {
-		service.listFarmers(scope, null, "mobileNumber", "asc", 2, 10);
-		verify(repository).findPage(scope, null, FarmerSortField.MOBILE_NUMBER, SortDirection.ASC, 2, 10);
+		service.listFarmers(scope, null, "createdAt", "asc", 2, 10);
+		verify(repository).findPage(scope, null, FarmerSortField.CREATED_AT, SortDirection.ASC, 2, 10);
 		service.listFarmers(scope, null, "createdAt", "desc", 1, 10);
-		for (String bad : new String[] { "MOBILENUMBER", "mobile_number", "ledger_balance", "", "createdAt; DROP" }) {
+		for (String bad : new String[] { "mobileNumber", "MOBILENUMBER", "mobile_number", "ledger_balance", "", "createdAt; DROP" }) {
 			assertThatThrownBy(() -> service.listFarmers(scope, null, bad, null, 1, 10))
 					.isInstanceOf(InvalidRequestException.class);
 		}
