@@ -1,6 +1,6 @@
 # ADR-0015: PDPA Compliance and Data Subject Rights (SRS §3.8, REQ-NF-SEC-3.1 to 3.6, Appendix B.1, B.7, B.11)
 
-- **Status:** **Accepted (D1 to D8). The owner accepted D2 and `erased_at` on 2026-10-26. Hash normalisation is accepted as part of D1. Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37. Addendum D9 to D12 (Prompt 2) is at the end.**
+- **Status:** **Accepted (D1 to D8). The owner accepted D2 and `erased_at` on 2026-10-26. Hash normalisation is accepted as part of D1. Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37. Addenda D9 to D12 (Prompt 2), D13 to D18 (Prompt 3) and D19 to D24 (Prompt 4) are at the end.**
 - **Date:** 2026-10-26
 - **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
 
@@ -160,7 +160,7 @@ There is no DPO at pilot scale (Constraint 5, TBD-10), so the solo developer act
 escalated automatically. One instance is assumed (REQ-NF-SCAL-6.1 says the tier is stateless; with several instances the job
 would warn once per instance, which is harmless).
 
-**D8. TLS and CORS (planned for Prompt 4).** `CORS_ORIGIN` handling in `SecurityConfig` already exists and rejects wildcards at
+**D8. TLS and CORS (planned here; built in Prompt 4, see D22 to D24).** `CORS_ORIGIN` handling in `SecurityConfig` already exists and rejects wildcards at
 startup. Prompt 4 adds an integration test for an unlisted `Origin` (preflight and actual request). HSTS and the other security
 headers need either `server.forward-headers-strategy` or an explicit always-on HSTS matcher, because Spring Security sends
 HSTS only on requests it sees as secure, and behind Nginx the application sees plain HTTP. There are no cookies, so HTTPS-only
@@ -188,10 +188,15 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
   risk is needed; key loss is unrecoverable; erasure leaves proof files and free-text Inquiry content untouched until TBD-33 is
   decided; an issued Farmer Portal JWT survives an erasure until it expires.
 - Deviation: consent fields stay in plaintext (D2); accepted by the owner 2026-10-26 and applied to REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1.
+- Prompt 4 (D19 to D24): contact details, bank name and holder name are now ciphertext too, so the PII key protects more and its loss costs more; an erased Farmer can no longer be changed or paid; the application emits HSTS and four other headers; the unlisted-Origin 403 is Spring's plain text, not the envelope. Still not Done: REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 (no host), REQ-FUNC-PDPA.3 and REQ-NF-SEC-3.6 (TBD-33).
 - Open items for the owner: the PDPA adviser check; the Proof of Payment and Reversal justification files (TBD-33); the
   Inquiry free text (`inquiry_text`, `reply_text`); an issued Farmer Portal JWT surviving an erasure; the paths an erased
-  Farmer can still reach (D16 addendum). Decided in Prompt 3: Ledger entries and `resulting_balance` are in the export (D13)
-  and a second `ERASURE` request is `409` (D14).
+  Farmer can still reach (D16 addendum, narrowed by D20: the Farmer write routes and a new Disbursement are closed; an issued
+  Portal JWT, an Admin reply to an old Inquiry, the Inquiry free text and re-registering the old number stay open). Decided in
+  Prompt 3: Ledger entries and `resulting_balance` are in the export (D13) and a second `ERASURE` request is `409` (D14).
+  Prompt 4 adds: key rotation for all four keys (TBD-16); verification of TLS on a real host (D24); the HSTS max-age choice
+  (D23); whether the 403 for an unlisted Origin should be the envelope (D22); whether the bank details body should reject
+  unknown properties with 400 (today an extra property is ignored and stored nowhere, REQ-FUNC-PDPA.9).
 
 ## What Prompts 2 to 4 will build (high level, not binding)
 
@@ -336,3 +341,74 @@ is `received_at` plus 21 days, computed only in `DsrDeadlines.dueAt`.
   `AdminOnlyActions` gained `VIEW_DATA_SUBJECT_REQUESTS` and `FULFIL_DATA_SUBJECT_REQUEST`.
 - *Limits:* the export reads every row of the Farmer into one document (no paging), fine at pilot scale; the TBD-33 gaps stay
   open: Proof of Payment files, Reversal justification files, Inquiry free text, an issued Portal JWT.
+
+## Addendum (Prompt 4): D19 to D24, field encryption finished, erased-Farmer gaps, transport hardening
+
+The owner accepted D19, D20 and D21 by asking for the recommended solution. All six are ASSUMPTIONS. Migrations are **V20** (SQL)
+and **V21** (Java); V1 to V19 are not edited.
+
+**D19. Contact details, bank name and holder name are encrypted (ASSUMPTION).** `farmer.contact_details`, `farmer.bank_name` and
+`farmer.bank_account_holder_name` are stored with `PiiProtector` (`PII_ENCRYPTION_KEY`, the Farmer id as associated data, the `v1:`
+form). REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 say "bank account details", and REQ-FUNC-FARMCC.3 defines them as bank name, account
+number and holder name; the contact details are Farmer PII. `bank_account_number` stays under `BankAccountProtector` and is NOT
+migrated. NULL stays NULL. `FarmerRepository` protects on insert and update and reveals on every read (detail, Portal profile,
+ACCESS export row; erasure keeps writing NULL); `FarmerCCService` still validates plaintext lengths, so no input limit was shortened.
+The `pdpa` package did not change for this: the export reads through `FarmerExportReader`. No class other than `FarmerRepository`
+mentioned the three columns in `src/main` (searched before the build); `FarmerTextColumnAccessArchTest` now keeps it so, with V21
+as the only other file allowed.
+Widths (V20, arithmetic in the file): stored form is `v1:` + base64(12-byte IV, n bytes, 16-byte tag), n at most 4 bytes per
+character; 255 characters give 1403 stored characters, 100 give 575. Columns: `contact_details VARCHAR(1536)`, `bank_name`
+and `bank_account_holder_name` `VARCHAR(640)` (margin about 9 to 11 percent). Consequence: these three columns can no longer be
+searched or sorted in SQL (nothing did). The PII key now protects more data, so losing it has a larger effect
+(`docs/runbooks/pii-keys.md`).
+
+**D20. Two paths of an erased Farmer are closed (ASSUMPTION).** With the existing `409` text "Farmer already erased"
+(`FarmerAlreadyErasedException`, mapped in `GlobalExceptionHandler`): (a) the Farmer write routes (contact details, bank details,
+phone type, consent capture) refuse an erased Farmer; (b) a new Disbursement for an erased Farmer is refused. Both use one method,
+`FarmerCCService.requireNotErased` (private `refuseErased`), which locks the Farmer row (`FarmerRepository.lockAndReadErased`,
+`FOR UPDATE`) so an erasure cannot slip in between the check and the write of the same transaction. A missing or other-center
+Farmer is still the generic `404` (checked first, so the erased state is never disclosed across centers).
+`DisbursementService.createDisbursement` calls it once, after the cadence check and before the BANK eligibility check (the other
+Farmer checks there are for BANK only or for the balance, so none of them is a common place). Reading, the ACCESS export and the
+existing Disbursement steps (proof, flag, reversal) are unchanged. Still open and listed in TBD-37: an already issued Farmer Portal
+JWT, an Admin reply to an old Inquiry, the Inquiry free text, and registering the old number again as a new Farmer. Structure
+note: `farmer` and `disbursement` now import `FarmerAlreadyErasedException` from `pdpa`, while `pdpa` already depends on `farmer`;
+no architecture rule forbids the package cycle, and the exception was not moved because the owner asked to reuse it.
+
+**D21. V21 encrypts every non-NULL value, with no "already encrypted" test (ASSUMPTION).** Free text can legitimately start with
+`v1:`, so a text test could skip a real plaintext value. Safety comes from Flyway running the migration once, in one transaction:
+a failure part-way rolls every row back and leaves V21 unapplied. This differs from V17 on purpose (V17 is idempotent, because a
+mobile number cannot look like ciphertext). Rows are read once, then written in batches of 500 with one `UPDATE` per Farmer for the
+three columns. Proven on a real MySQL: a forced failure on the 510th protect call (after a full batch was sent) leaves all 520 rows
+unchanged and V21 unrecorded; a run by hand a second time wraps the values again (documented, not prevented). V21 imports no
+`javax.crypto`. Rollback (in the class Javadoc): back up first; the reverse is decrypt-and-restore with the same key, then V20's
+commented `ALTER`s.
+
+**D22. CORS rejection stays Spring's own 403 (ASSUMPTION).** A request from an Origin that is not listed is answered `403` before
+any controller runs, on protected routes, on login and on a preflight, with no `Access-Control-Allow-Origin`. Measured body: the
+plain text `Invalid CORS request` (not the standard envelope, and not JSON). SRS §4.3.1 asks for "HTTP 403" and does not ask for the
+envelope, so NO custom handler was added. A request with no `Origin` header is not blocked by CORS. An empty or wildcard
+`CORS_ORIGIN` already stopped startup; a test now says so.
+
+**D23. Transport headers (ASSUMPTION).** Measured before the change (Spring Security 7.1.1 defaults, plain HTTP request): `Vary`,
+`X-Content-Type-Options: nosniff`, `X-XSS-Protection: 0`, `Cache-Control: no-cache, no-store, max-age=0, must-revalidate`,
+`Pragma: no-cache`, `Expires: 0`, `X-Frame-Options: DENY`, and NO `Strict-Transport-Security` (Spring sends it only on requests it
+sees as secure, and behind Nginx it sees plain HTTP). Added in `SecurityConfig`: `Strict-Transport-Security` on every request
+(matcher `AnyRequestMatcher`), max-age from `HSTS_MAX_AGE_SECONDS` (property `lactoledger.security.hsts-max-age-seconds`),
+`Referrer-Policy: no-referrer`, and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (a JSON API serves no
+page). HSTS default **2592000 seconds (30 days)**: long enough to protect a returning browser, short enough that a broken HTTPS
+set-up is undone within a month; the trade-off is that a long max-age is hard to undo if HTTPS breaks, so raise it only after a
+stable period (31536000 is the usual next step). `includeSubDomains` is OFF because the host name is not known and the setting
+would bind every subdomain; `preload` is OFF because it is very hard to undo. A negative value stops startup; 0 is the rollback
+value. `server.forward-headers-strategy` is NOT used, so the application never trusts `X-Forwarded-*` from a caller (a test reads
+`application.yml` and sends forged headers). HSTS is emitted by the application and NEVER by Nginx (the runbook says so). Each
+header is checked by a test on a protected route, on 401, 403 and 405 responses and on a CORS rejection.
+
+**D24. REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be Done from application code (ASSUMPTION).** TLS ends at Nginx on the Droplet
+(Infrastructure epic). Both stay In Progress until a deployed host has been verified with the commands in
+`docs/runbooks/transport-security.md`. Managed MySQL over TLS is a connection-string setting (`sslMode`, Connector/J) that no host
+exists to test.
+
+**Built or changed in Prompt 4.** Code: `FarmerRepository`, `FarmerCCService`, `DisbursementService`, `SecurityConfig`, V21.
+Migration: V20. Config: `HSTS_MAX_AGE_SECONDS` in `application.yml`, `.env.example` and the README (not a secret). Docs:
+`docs/runbooks/transport-security.md`, `pii-keys.md`, `data-subject-requests.md`, `docs/viva/pdpa-notes.md`.
