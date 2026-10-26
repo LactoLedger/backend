@@ -21,6 +21,9 @@ import lk.lactoledger.inquiry.InquiryTextRequiredException;
 import lk.lactoledger.inquiry.ReplyTextRequiredException;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
 import lk.lactoledger.ledger.UnsupportedLedgerMutationException;
+import lk.lactoledger.pdpa.FarmerAlreadyErasedException;
+import lk.lactoledger.pdpa.RequestAlreadyFulfilledException;
+import lk.lactoledger.pdpa.RequestAlreadyOpenException;
 import lk.lactoledger.portal.NotAuthorizedResourceException;
 import lk.lactoledger.pricing.IntakeValidationException;
 
@@ -182,6 +185,24 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ResponseEntity<ApiResponse<Void>> invalidCredentials(InvalidCredentialsException error) {
 		return respond(HttpStatus.UNAUTHORIZED, error.getMessage());
+	}
+
+	/** An OPEN Data Subject request of the same type exists already (ADR-0015 D5, D17); the Farmer id is not echoed. */
+	@ExceptionHandler(RequestAlreadyOpenException.class)
+	ResponseEntity<ApiResponse<Void>> requestAlreadyOpen() {
+		return respond(HttpStatus.CONFLICT, RequestAlreadyOpenException.MESSAGE);
+	}
+
+	/** A repeat fulfil of an ERASURE request (ADR-0015 D15, D17). */
+	@ExceptionHandler(RequestAlreadyFulfilledException.class)
+	ResponseEntity<ApiResponse<Void>> requestAlreadyFulfilled() {
+		return respond(HttpStatus.CONFLICT, RequestAlreadyFulfilledException.MESSAGE);
+	}
+
+	/** An ERASURE request for a Farmer who is erased already (ADR-0015 D14, D17). */
+	@ExceptionHandler(FarmerAlreadyErasedException.class)
+	ResponseEntity<ApiResponse<Void>> farmerAlreadyErased() {
+		return respond(HttpStatus.CONFLICT, FarmerAlreadyErasedException.MESSAGE);
 	}
 
 	/** Method security throws this inside controllers; without this mapping the catch-all would make it a 500. */
