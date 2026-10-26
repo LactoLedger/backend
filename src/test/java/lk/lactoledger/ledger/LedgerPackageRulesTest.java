@@ -63,7 +63,9 @@ class LedgerPackageRulesTest {
 	/** The public types a class outside the package may depend on; a new public type must be added on purpose. */
 	static final Set<String> PUBLIC_API = Set.of(LedgerService.class.getName(), LockedLedger.class.getName(),
 			LedgerEntryResult.class.getName(), LedgerAudit.class.getName(),
-			InsufficientLedgerBalanceException.class.getName(), UnsupportedLedgerMutationException.class.getName());
+			InsufficientLedgerBalanceException.class.getName(), UnsupportedLedgerMutationException.class.getName(),
+			// Read-only row of the ACCESS export of a Data Subject request (ADR-0015 D13).
+			LedgerEntryRow.class.getName());
 	/** The BigDecimal methods that compute or compare a balance (REQ-FUNC-LEDGER.5). */
 	static final Set<String> BALANCE_METHODS = Set.of("add", "subtract", "negate", "compareTo", "multiply", "divide");
 
