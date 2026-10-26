@@ -40,6 +40,7 @@ class FarmerCCServiceTest {
 	void setUp() {
 		repository = mock(FarmerRepository.class);
 		service = new FarmerCCService(repository, Clock.fixed(NOW, ZoneOffset.UTC), mock(BankAccountProtector.class));
+		when(repository.lockAndReadErased(any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(Optional.of(false));
 	}
 
 	private static Farmer farmer(boolean consent, LocalDateTime timestamp) {
