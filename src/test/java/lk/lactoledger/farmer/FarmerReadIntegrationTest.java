@@ -330,7 +330,7 @@ class FarmerReadIntegrationTest extends AbstractMySqlIntegrationTest {
 		Map<String, Object> afterBlank = row(farmerId);
 
 		assertThat((String) JsonPath.read(changed, "$.data.contactDetails")).isEqualTo("New address 5");
-		assertThat(afterChange.get("contact_details")).isEqualTo("New address 5");
+		assertThat(PiiFixtures.reveal(farmerId, (String) afterChange.get("contact_details"))).isEqualTo("New address 5");
 		assertThat(afterBlank.get("contact_details")).isNull();
 		for (Map<String, Object> after : List.of(afterChange, afterBlank)) {
 			Map<String, Object> left = new LinkedHashMap<>(before);
