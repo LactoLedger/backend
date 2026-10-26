@@ -106,6 +106,7 @@ class DisbursementServiceTest {
 
 		InOrder order = inOrder(centers, farmers, ledger, repository);
 		order.verify(centers).findDisbursementFrequency(SCOPE);
+		order.verify(farmers).requireNotErased(SCOPE, "farmer-1");
 		order.verify(farmers).isBankEligible(SCOPE, "farmer-1");
 		order.verify(ledger).wouldGoNegative(SCOPE, "farmer-1", d("1500.00"));
 		order.verify(repository).insert(SCOPE, new NewDisbursement("farmer-1", "staff-1", DisbursementMethod.BANK,
@@ -152,7 +153,7 @@ class DisbursementServiceTest {
 
 		service.createDisbursement(SCOPE, "staff-1", request(DisbursementMethod.CASH, "5.00"));
 
-		verifyNoInteractions(farmers);
+		verify(farmers, never()).isBankEligible(any(), any());
 		verify(repository).insert(any(), any());
 	}
 
