@@ -170,7 +170,7 @@ tell me directly and I will build a distinct refund feature instead.
     details (bank name, account number, account holder name — only if the
     Farmer has a bank account), profile/contact details, Portal login
     credentials (only if smartphone-enabled), erased-at timestamp (**new,
-    flagged for owner confirmation** per REQ-FUNC-FARMCC.8: empty unless a
+    accepted by the owner 2026-10-26** per REQ-FUNC-FARMCC.8: empty unless a
     Data Subject erasure request was fulfilled; see ADR-0015 D3, SRS TBD-37).
   - **Behaviors:** Receives SMS Receipts (always); optionally logs into Farmer
     Portal to view receipt history, profile, and dashboard; submits inquiries;
@@ -538,7 +538,7 @@ CONFIRMED`. The balance must be provably unchanged while the Disbursement is
   transit — now explicitly including bank account numbers and uploaded Proof of
   Payment files, which are more sensitive than the original scope's SMS/ledger
   data and deserve explicit mention rather than assumed coverage.
-- _Note on Constraints 2 to 4 (ASSUMPTION, ADR-0015, awaiting owner review):_
+- _Note on Constraints 2 to 4 (ASSUMPTION, ADR-0015; D2 and `erased_at` accepted by the owner 2026-10-26):_
   the consent flag and consent timestamp are kept in plaintext because the
   database consistency CHECK and the consent gate depend on them (D2); they
   hold no identity content beyond the Farmer ID. Separately, Constraint 3
