@@ -38,9 +38,16 @@ public final class AdminOnlyActions {
 	/** ASSUMPTION under TBD-07: replying to an Inquiry is Admin-only, as BR-06 says (ADR-0014 D14); the inbox is open to Staff. */
 	public static final String REPLY_TO_INQUIRY = "REPLY_TO_INQUIRY";
 
+	/** ASSUMPTION under TBD-07: listing Data Subject requests is Admin-only (ADR-0015 D4). */
+	public static final String VIEW_DATA_SUBJECT_REQUESTS = "VIEW_DATA_SUBJECT_REQUESTS";
+
+	/** ASSUMPTION under TBD-07: fulfilling a Data Subject request, which can erase a Farmer, is Admin-only (ADR-0015 D4). */
+	public static final String FULFIL_DATA_SUBJECT_REQUEST = "FULFIL_DATA_SUBJECT_REQUEST";
+
 	public static final Set<String> ACTIONS = Set.of(CREATE_COLLECTION_CENTER, CREATE_STAFF_ACCOUNT,
 			VIEW_LEDGER_AUDIT, CREATE_DISBURSEMENT, CONFIRM_DISBURSEMENT, FLAG_DISBURSEMENT, REVERSE_DISBURSEMENT,
-			VIEW_DISBURSEMENT_HISTORY, SET_DISBURSEMENT_FREQUENCY, REPLY_TO_INQUIRY);
+			VIEW_DISBURSEMENT_HISTORY, SET_DISBURSEMENT_FREQUENCY, REPLY_TO_INQUIRY, VIEW_DATA_SUBJECT_REQUESTS,
+			FULFIL_DATA_SUBJECT_REQUEST);
 
 	private AdminOnlyActions() {
 	}
