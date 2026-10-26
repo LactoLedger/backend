@@ -61,6 +61,30 @@ public final class PiiFixtures {
 				jdbc.queryForObject("SELECT mobile_number FROM farmer WHERE farmer_id = ?", String.class, farmerId));
 	}
 
+	private static final java.util.Set<String> PROTECTED_TEXT_COLUMNS = java.util.Set.of("contact_details",
+			"bank_name", "bank_account_holder_name");
+
+	/** Stores a protected text column of a Farmer (ADR-0015 D19) the way the application does; NULL stays NULL. */
+	public static void putFarmerText(JdbcTemplate jdbc, String farmerId, String column, String plaintext) {
+		requireProtectedColumn(column);
+		jdbc.update("UPDATE farmer SET " + column + " = ? WHERE farmer_id = ?",
+				plaintext == null ? null : cipher(farmerId, plaintext), farmerId);
+	}
+
+	/** The plaintext of a protected text column of a Farmer row, read through the real column; null for NULL. */
+	public static String farmerText(JdbcTemplate jdbc, String farmerId, String column) {
+		requireProtectedColumn(column);
+		String stored = jdbc.queryForObject("SELECT " + column + " FROM farmer WHERE farmer_id = ?", String.class,
+				farmerId);
+		return stored == null ? null : reveal(farmerId, stored);
+	}
+
+	private static void requireProtectedColumn(String column) {
+		if (!PROTECTED_TEXT_COLUMNS.contains(column)) {
+			throw new IllegalArgumentException("Not a protected text column");
+		}
+	}
+
 	/** The id of the Farmer whose number is this one (through the hash), or null. */
 	public static String farmerIdOf(JdbcTemplate jdbc, String mobileNumber) {
 		return jdbc.query("SELECT farmer_id FROM farmer WHERE mobile_number_hash = ?",
