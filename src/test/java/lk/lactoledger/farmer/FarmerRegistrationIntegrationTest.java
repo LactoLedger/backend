@@ -22,6 +22,7 @@ import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -216,7 +217,14 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 
 		Map<String, Object> stored = row(farmerId);
 		assertThat(stored.get("collection_center_id")).isEqualTo(centerX);
-		assertThat(stored.get("mobile_number")).isEqualTo(mobile);
+		// REQ-FUNC-PDPA.4, TC-WB-PDPA-01 (mobile number): ciphertext bound to the Farmer id plus a 64-hex hash, and no
+		// plaintext number anywhere in the row.
+		assertThat((String) stored.get("mobile_number")).startsWith("v1:").doesNotContain(mobile);
+		assertThat(PiiFixtures.reveal(farmerId, (String) stored.get("mobile_number"))).isEqualTo(mobile);
+		assertThat((String) stored.get("mobile_number_hash")).matches("[0-9a-f]{64}")
+				.isEqualTo(PiiFixtures.hash(mobile));
+		assertThat(stored.values().stream().filter(v -> v instanceof String).map(String::valueOf))
+				.noneMatch(v -> v.contains(mobile));
 		assertThat(stored.get("contact_details")).isEqualTo("Near the well");
 		assertThat(stored.get("ledger_balance")).isEqualTo(DbFixtures.dec("0.00"));
 		assertThat(stored.get("consent_signature_captured")).isIn(false, 0);
@@ -283,8 +291,25 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(register(staffToken(adminX), body("  " + mobile + "  "), 409)).isEqualTo(DUPLICATE);
 		assertThat(register(staffToken(adminY), body(mobile), 409)).isEqualTo(DUPLICATE);
 
-		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM farmer WHERE mobile_number = ?", Integer.class,
-				mobile)).isEqualTo(1);
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM farmer WHERE mobile_number_hash = ?",
+				Integer.class, PiiFixtures.hash(mobile))).isEqualTo(1);
+	}
+
+	// Given a registered mobile number in the local spelling 07XXXXXXXX
+	// When the same number is registered as +94XXXXXXXXX, 94XXXXXXXXX and 7XXXXXXXX
+	// Then 409 each time and still one row (ADR-0015 D1, D11: one normalisation rule for the duplicate check)
+	@Test
+	void reqFuncFarmcc7_givenRegisteredMobile_whenRegisteredInAnotherSpelling_then409AndStillOneRow()
+			throws Exception {
+		String local = "07" + String.valueOf(Math.abs(UUID.randomUUID().getMostSignificantBits())).substring(0, 8);
+		register(staffToken(adminX), body(local), 201);
+
+		for (String spelling : new String[] { "+94" + local.substring(1), "94" + local.substring(1),
+				local.substring(1), local.substring(0, 4) + " " + local.substring(4) }) {
+			assertThat(register(staffToken(adminX), body(spelling), 409)).as(spelling).isEqualTo(DUPLICATE);
+		}
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM farmer WHERE mobile_number_hash = ?",
+				Integer.class, PiiFixtures.hash(local))).isEqualTo(1);
 	}
 
 	// ---- authorization ------------------------------------------------------------------------------------
