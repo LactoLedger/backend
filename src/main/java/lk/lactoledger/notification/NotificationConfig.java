@@ -14,10 +14,15 @@ import org.springframework.web.client.RestClient;
 
 /** Wiring for the SMS gateway seam (SRS 4.4). */
 @Configuration
-@EnableConfigurationProperties(NotifyProperties.class)
+@EnableConfigurationProperties({ NotifyProperties.class, SmsCostProperties.class })
 public class NotificationConfig {
 
 	private static final Logger log = LoggerFactory.getLogger(NotificationConfig.class);
+
+	@Bean
+	SmsCostEstimator smsCostEstimator(SmsCostProperties properties) {
+		return new SmsCostEstimator(properties);
+	}
 
 	@Bean(destroyMethod = "close")
 	SmsGatewayClient smsGatewayClient(NotifyProperties properties, ObjectProvider<RestClient.Builder> builders) {
