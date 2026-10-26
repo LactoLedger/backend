@@ -23,12 +23,13 @@ startup fails; `PROOF_MAX_BYTES` is optional (default 5242880, a placeholder, TB
 store: [docs/runbooks/proof-storage.md](docs/runbooks/proof-storage.md). `JWT_SECRET` must be at least 32
 bytes or startup
 fails; `BANK_ACCOUNT_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (`openssl rand -base64 32`) or
-startup fails; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` (Farmer mobile numbers, ADR-0015) must each be the base64
+startup fails; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` (Farmer mobile numbers, contact details, bank name and holder name, ADR-0015) must each be the base64
 of
 exactly 32 random bytes and must differ from each other, or startup fails (back both up together, apart from the
 database backup); `JWT_EXPIRY_MINUTES` and `BCRYPT_STRENGTH` are optional; so are `PDPA_OVERDUE_CHECK_CRON` (default `0 0 6 * * *`,
 Asia/Colombo time) and `PDPA_DUE_SOON_DAYS` (default 3), which set the daily check for overdue Data Subject requests
-(ADR-0015 D7). The values below are placeholders, not real
+(ADR-0015 D7); `HSTS_MAX_AGE_SECONDS` is optional too (default 2592000, 30 days; ADR-0015 D23, see
+`docs/runbooks/transport-security.md`). The values below are placeholders, not real
 secrets.
 
 ```sh
