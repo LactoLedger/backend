@@ -2,6 +2,8 @@ package lk.lactoledger.auth;
 
 import java.util.Optional;
 
+import lk.lactoledger.common.security.MobileNumberIndex;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -13,15 +15,17 @@ public class PortalLoginRepository {
 	}
 
 	private final JdbcClient jdbc;
+	private final MobileNumberIndex mobileIndex;
 
-	public PortalLoginRepository(JdbcClient jdbc) {
+	public PortalLoginRepository(JdbcClient jdbc, MobileNumberIndex mobileIndex) {
 		this.jdbc = jdbc;
+		this.mobileIndex = mobileIndex;
 	}
 
-	/** Never reads the credential hash. */
+	/** Never reads the credential hash. Matches the blind index of the normalised number (ADR-0015 D1, D11). */
 	public Optional<Row> findByMobileNumber(String mobileNumber) {
-		return jdbc.sql("SELECT farmer_id, phone_type FROM farmer WHERE mobile_number = :mobileNumber")
-				.param("mobileNumber", mobileNumber)
+		return jdbc.sql("SELECT farmer_id, phone_type FROM farmer WHERE mobile_number_hash = :mobileNumberHash")
+				.param("mobileNumberHash", mobileIndex.hash(mobileNumber))
 				.query((rs, n) -> new Row(rs.getString("farmer_id"), PhoneType.valueOf(rs.getString("phone_type"))))
 				.optional();
 	}
