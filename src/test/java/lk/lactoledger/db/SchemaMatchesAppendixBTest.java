@@ -82,7 +82,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	private static Spec farmerSpec() {
 		return spec("farmer",
 				List.of(notNull("farmer_id", "varchar(36)"), notNull("collection_center_id", "varchar(36)"),
-						notNull("mobile_number", "varchar(20)"),
+						notNull("mobile_number", "varchar(255)"), notNull("mobile_number_hash", "char(64)"),
 						notNull("phone_type", "enum('FEATURE_PHONE','SMARTPHONE')"),
 						notNullDefault("consent_signature_captured", "tinyint(1)", "0"),
 						nullable("consent_timestamp", "datetime"),
@@ -90,9 +90,10 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						nullable("bank_name", "varchar(100)"), nullable("bank_account_number", "varchar(255)"),
 						nullable("bank_account_holder_name", "varchar(100)"),
 						nullable("contact_details", "varchar(255)"),
-						nullable("portal_credentials_hash", "varchar(255)"), createdAt(), updatedAt()),
+						nullable("portal_credentials_hash", "varchar(255)"), nullable("erased_at", "datetime"),
+						createdAt(), updatedAt()),
 				List.of(pk("farmer_id"), idx("idx_farmer_collection_center", "collection_center_id"),
-						unique("idx_farmer_mobile_number", "mobile_number")),
+						unique("idx_farmer_mobile_number_hash", "mobile_number_hash")),
 				Map.of("chk_farmer_ledger_balance", "ledger_balance>=0", "chk_farmer_consent_consistency",
 						"consent_signature_captured=0andconsent_timestampisnullor"
 								+ "consent_signature_captured=1andconsent_timestampisnotnull"),
@@ -180,7 +181,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	private static Spec smsReceiptSpec() {
 		return spec("sms_receipt",
 				List.of(notNull("sms_receipt_id", "varchar(36)"), notNull("intake_id", "varchar(36)"),
-						notNull("farmer_mobile_number", "varchar(20)"), notNull("volume_liters", "decimal(10,2)"),
+						notNull("farmer_mobile_number", "varchar(255)"), notNull("volume_liters", "decimal(10,2)"),
 						notNull("lr_clr", "decimal(6,2)"), notNull("fat_percent", "decimal(5,2)"),
 						notNull("snf_percent", "decimal(5,2)"), notNull("accumulated_ledger_balance", "decimal(15,2)"),
 						notNull("delivery_timestamp", "datetime")),
@@ -238,7 +239,7 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
