@@ -20,6 +20,7 @@ import com.nimbusds.jwt.SignedJWT;
 
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -279,7 +280,8 @@ class LoginEndpointsIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(jdbcTemplate.queryForObject("SELECT credentials_hash FROM collection_center_staff "
 				+ "WHERE username = ?", String.class, username)).startsWith("$2").doesNotContain(PASSWORD);
 		assertThat(jdbcTemplate.queryForObject("SELECT portal_credentials_hash FROM farmer "
-				+ "WHERE mobile_number = ?", String.class, number)).startsWith("$2").doesNotContain(farmerPassword);
+				+ "WHERE mobile_number_hash = ?", String.class, PiiFixtures.hash(number))).startsWith("$2")
+				.doesNotContain(farmerPassword);
 		assertThat(output.getAll()).doesNotContain(PASSWORD, farmerPassword, "Wrong-Password", username, number,
 				staffToken, farmerToken, "Bearer");
 	}
