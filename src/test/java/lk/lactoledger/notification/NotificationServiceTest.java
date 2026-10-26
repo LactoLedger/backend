@@ -72,7 +72,7 @@ class NotificationServiceTest {
 		order.verify(policy).dispatch(NUMBER, SmsReceiptMessageFormatter.format(EVENT));
 		ArgumentCaptor<SmsReceiptRow> row = ArgumentCaptor.forClass(SmsReceiptRow.class);
 		order.verify(repository).insert(row.capture());
-		assertThat(row.getValue()).isEqualTo(new SmsReceiptRow("intake-1", NUMBER, EVENT.volumeLiters(), EVENT.lr(),
+		assertThat(row.getValue()).isEqualTo(new SmsReceiptRow("intake-1", EVENT.farmerId(), NUMBER, EVENT.volumeLiters(), EVENT.lr(),
 				EVENT.fatPercent(), EVENT.snf(), EVENT.accumulatedBalance()));
 		assertThat(messages()).isEmpty();
 	}
