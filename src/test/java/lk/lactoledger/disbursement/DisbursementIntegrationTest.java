@@ -12,6 +12,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,8 +88,9 @@ class DisbursementIntegrationTest extends AbstractMySqlIntegrationTest {
 	}
 
 	private void putBankDetails(String farmerId) {
-		jdbcTemplate.update("UPDATE farmer SET bank_name = 'Test Bank', bank_account_number = 'v1:fake', "
-				+ "bank_account_holder_name = 'Test Holder' WHERE farmer_id = ?", farmerId);
+		jdbcTemplate.update("UPDATE farmer SET bank_name = ?, bank_account_number = 'v1:fake', "
+				+ "bank_account_holder_name = ? WHERE farmer_id = ?", PiiFixtures.cipher(farmerId, "Test Bank"),
+				PiiFixtures.cipher(farmerId, "Test Holder"), farmerId);
 	}
 
 	private static String body(String farmerId, String method, String amount, String frequency) {
