@@ -9,6 +9,7 @@ import java.util.UUID;
 import lk.lactoledger.auth.AuthenticatedPrincipal;
 import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
+import lk.lactoledger.db.PiiFixtures;
 import lk.lactoledger.notification.SmsTestSupport;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,16 +69,17 @@ public final class IntakeTestSupport {
 
 	private String farmer(String centerId, String balance, boolean consent) {
 		String id = UUID.randomUUID().toString();
-		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
-				+ "consent_signature_captured, consent_timestamp, ledger_balance) "
-				+ "VALUES (?, ?, ?, 'FEATURE_PHONE', ?, ?, ?)", id, centerId, "M" + id.substring(0, 12), consent,
-				consent ? LocalDateTime.now() : null, new BigDecimal(balance));
+		String mobile = "M" + id.substring(0, 12);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type, consent_signature_captured, consent_timestamp, ledger_balance) "
+				+ "VALUES (?, ?, ?, ?, 'FEATURE_PHONE', ?, ?, ?)", id, centerId, PiiFixtures.cipher(id, mobile),
+				PiiFixtures.hash(mobile), consent, consent ? LocalDateTime.now() : null, new BigDecimal(balance));
 		farmers.add(id);
 		return id;
 	}
 
 	public String mobileOf(String farmerId) {
-		return jdbc.queryForObject("SELECT mobile_number FROM farmer WHERE farmer_id = ?", String.class, farmerId);
+		return PiiFixtures.mobileOf(jdbc, farmerId);
 	}
 
 	BigDecimal balance(String farmerId) {
