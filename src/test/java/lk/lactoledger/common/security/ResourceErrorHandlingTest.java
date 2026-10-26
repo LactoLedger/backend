@@ -23,7 +23,9 @@ import org.springframework.test.web.servlet.MockMvc;
 		ProbeService.class })
 @TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
 		"lactoledger.jwt.secret=fake-resource-error-test-secret-32-bytes!", "lactoledger.jwt.expiry-minutes=60",
-		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" })
+		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"lactoledger.pii.encryption-key=MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY=",
+		"lactoledger.pii.blind-index-key=VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA=" })
 class ResourceErrorHandlingTest {
 
 	@Autowired
