@@ -39,6 +39,11 @@ lactoledger:
   bank-account:
     # Base64 of exactly 32 random bytes (AES-256); startup fails otherwise (ADR-0006 D3, TBD-16).
     encryption-key: ${BANK_ACCOUNT_ENCRYPTION_KEY}
+  pdpa:
+    # Daily check for Data Subject requests that are overdue or due soon (ADR-0015 D7). Not secrets; both optional.
+    # Spring cron (six fields), run in the Asia/Colombo zone.
+    overdue-check-cron: ${PDPA_OVERDUE_CHECK_CRON:0 0 6 * * *}
+    due-soon-days: ${PDPA_DUE_SOON_DAYS:3}
   pii:
     # Farmer mobile number at rest (ADR-0015 D1, D10). Each is base64 of exactly 32 random bytes and the two must differ;
     # no defaults, so a missing or invalid value stops startup. Keys of their own, not the bank or proof key.
