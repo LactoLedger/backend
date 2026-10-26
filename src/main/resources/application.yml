@@ -29,6 +29,9 @@ lactoledger:
     expiry-minutes: ${JWT_EXPIRY_MINUTES:60}
   security:
     bcrypt-strength: ${BCRYPT_STRENGTH:12}
+    # Strict-Transport-Security max-age in seconds (ADR-0015 D23): 30 days. Not a secret; optional. A long value is hard to
+    # undo if HTTPS breaks; 0 tells browsers to forget the host. The application, not Nginx, emits this header.
+    hsts-max-age-seconds: ${HSTS_MAX_AGE_SECONDS:2592000}
   bootstrap:
     # First Collection Center and Admin (TBD-18 assumption, ADR-0006 addendum 3). All four empty means disabled.
     center-name: ${BOOTSTRAP_CENTER_NAME:}
@@ -45,7 +48,7 @@ lactoledger:
     overdue-check-cron: ${PDPA_OVERDUE_CHECK_CRON:0 0 6 * * *}
     due-soon-days: ${PDPA_DUE_SOON_DAYS:3}
   pii:
-    # Farmer mobile number at rest (ADR-0015 D1, D10). Each is base64 of exactly 32 random bytes and the two must differ;
+    # Farmer mobile number, contact details, bank name and account holder name at rest (ADR-0015 D1, D10, D19). Each is base64 of exactly 32 random bytes and the two must differ;
     # no defaults, so a missing or invalid value stops startup. Keys of their own, not the bank or proof key.
     encryption-key: ${PII_ENCRYPTION_KEY}
     blind-index-key: ${PII_BLIND_INDEX_KEY}
