@@ -2,6 +2,7 @@ package lk.lactoledger.ledger;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import lk.lactoledger.auth.CallerScope;
@@ -79,6 +80,13 @@ public class LedgerRepository {
 			+ "LEFT JOIN ledger_entry le ON le.farmer_id = f.farmer_id "
 			+ "WHERE f.farmer_id = :farmerId AND f.collection_center_id = :scopeId "
 			+ "GROUP BY f.farmer_id, f.ledger_balance";
+
+	/** Every entry of one Farmer of the caller's center, oldest first (the ACCESS export of ADR-0015 D13). */
+	private static final String LIST_ENTRIES = "SELECT le.ledger_entry_id, le.event_type, le.amount, "
+			+ "le.resulting_balance, le.source_intake_id, le.source_disbursement_id, le.created_at "
+			+ "FROM ledger_entry le JOIN farmer f ON f.farmer_id = le.farmer_id "
+			+ "WHERE le.farmer_id = :farmerId AND f.collection_center_id = :scopeId "
+			+ "ORDER BY le.created_at, le.ledger_entry_id";
 
 	private final JdbcClient jdbc;
 
@@ -196,6 +204,21 @@ public class LedgerRepository {
 				.query((rs, row) -> new LedgerBalances(rs.getBigDecimal("replayed_balance"),
 						rs.getBigDecimal("stored_balance")))
 				.optional();
+	}
+
+	/**
+	 * Every Ledger entry of the Farmer, oldest first. Read-only, no lock. Empty for a Farmer without entries, and also
+	 * for a Farmer who is missing or outside the scope (the caller checks the Farmer first).
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public List<LedgerEntryRow> findEntriesOfFarmer(CallerScope scope, String farmerId) {
+		return jdbc.sql(LIST_ENTRIES).param("farmerId", farmerId).param("scopeId", centerId(scope))
+				.query((rs, n) -> new LedgerEntryRow(rs.getString("ledger_entry_id"), rs.getString("event_type"),
+						rs.getBigDecimal("amount"), rs.getBigDecimal("resulting_balance"),
+						rs.getString("source_intake_id"), rs.getString("source_disbursement_id"),
+						rs.getObject("created_at", LocalDateTime.class)))
+				.list();
 	}
 
 	private static String centerId(CallerScope scope) {
