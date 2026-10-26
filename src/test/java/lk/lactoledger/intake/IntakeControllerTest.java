@@ -44,7 +44,9 @@ import org.springframework.test.web.servlet.MvcResult;
 @Import({ SecurityConfig.class, AuthConfig.class, GlobalExceptionHandler.class, CurrentCaller.class })
 @TestPropertySource(properties = { "lactoledger.cors.allowed-origins=http://localhost:5173",
 		"lactoledger.jwt.secret=fake-intake-controller-test-secret-32-bytes!", "lactoledger.jwt.expiry-minutes=60",
-		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" })
+		"lactoledger.bank-account.encryption-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"lactoledger.pii.encryption-key=MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY=",
+		"lactoledger.pii.blind-index-key=VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA=" })
 class IntakeControllerTest {
 
 	private static final String MEASUREMENT_ERROR = "{\"success\":false,\"data\":null,"
