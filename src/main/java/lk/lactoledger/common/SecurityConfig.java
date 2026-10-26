@@ -25,6 +25,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -37,15 +39,33 @@ import tools.jackson.databind.ObjectMapper;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+	/**
+	 * Strict-Transport-Security max-age in seconds when HSTS_MAX_AGE_SECONDS is not set: 30 days (ADR-0015 D23,
+	 * ASSUMPTION). Long enough to protect a returning browser, short enough that a broken HTTPS set-up can be undone
+	 * within a month; raise it once the host has been stable.
+	 */
+	public static final long DEFAULT_HSTS_MAX_AGE_SECONDS = 2_592_000L;
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationEntryPoint entryPoint,
 			AccessDeniedHandler accessDeniedHandler, JwtTokenProvider tokenProvider,
-			@Value("${lactoledger.inquiry.max-body-bytes:" + InquiryBodyLimitFilter.DEFAULT_MAX_BYTES + "}") int inquiryMaxBodyBytes)
+			@Value("${lactoledger.inquiry.max-body-bytes:" + InquiryBodyLimitFilter.DEFAULT_MAX_BYTES + "}") int inquiryMaxBodyBytes,
+			@Value("${lactoledger.security.hsts-max-age-seconds:" + DEFAULT_HSTS_MAX_AGE_SECONDS + "}") long hstsMaxAgeSeconds)
 			throws Exception {
+		long hstsMaxAge = checkedHstsMaxAge(hstsMaxAgeSeconds);
 		return http
 				// Stateless API with no cookie auth, so there is no ambient credential for CSRF to abuse.
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
+				// Behind Nginx the application sees plain HTTP, and it never trusts X-Forwarded headers (no
+				// server.forward-headers-strategy), so HSTS is matched on every request instead of only secure ones. A
+				// browser ignores it over plain HTTP, so it is harmless locally (ADR-0015 D23). The other defaults
+				// (nosniff, X-Frame-Options: DENY, Cache-Control: no-store) stay on.
+				.headers(h -> h
+						.httpStrictTransportSecurity(hsts -> hsts.requestMatcher(AnyRequestMatcher.INSTANCE)
+								.maxAgeInSeconds(hstsMaxAge).includeSubDomains(false).preload(false))
+						.referrerPolicy(r -> r.policy(ReferrerPolicy.NO_REFERRER))
+						.contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
@@ -62,6 +82,14 @@ public class SecurityConfig {
 						.authenticationEntryPoint(entryPoint)
 						.accessDeniedHandler(accessDeniedHandler))
 				.build();
+	}
+
+	/** A negative max-age is a typo, not a policy: startup fails. Zero is allowed; it tells browsers to forget HSTS. */
+	static long checkedHstsMaxAge(long seconds) {
+		if (seconds < 0) {
+			throw new IllegalStateException("HSTS_MAX_AGE_SECONDS must not be negative");
+		}
+		return seconds;
 	}
 
 	@Bean
