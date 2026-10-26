@@ -141,15 +141,16 @@ create transaction (lock the Farmer row, then check). Indexes: `(status, due_at)
 - `POST /api/v1/pdpa/requests/:id/fulfil` (Admin): for `ACCESS` returns the export in `data`; for `ERASURE` runs the
   `ErasureHandler` and returns a confirmation that says financial records are retained. Sets `resolved_at`,
   `resolved_by_staff_id` and `status = FULFILLED` in ONE transaction with the work, so a failure leaves the request `OPEN`.
-  `404` for an unknown or other-center request, `409` when already fulfilled.
+  `404` for an unknown or other-center request. A repeat `fulfil` of a `FULFILLED` ERASURE request is `409`; a repeat on a
+  `FULFILLED` ACCESS request is a read-only re-read of the export, `200`, with `resolved_at` and `resolved_by_staff_id`
+  unchanged (D15, replacing "409 when already fulfilled" for ACCESS).
 - *ACCESS export content.* That Farmer's own data only (Invariant 9): profile (decrypted mobile number, phone type, contact
   details, consent timestamp, bank name and account holder name, and the bank account number as its last four digits only,
-  never the full number), Milk Intake (Intake history), Disbursement history, Inquiry history and Ledger entries. It is **not**
-  the Ledger balance field. Including Ledger entries is an ASSUMPTION: the SRS names Intake, Disbursement and Inquiry data as
-  the Farmer's records but does not list Ledger entries as part of an access response. Note the tension: each Ledger entry
-  carries `resulting_balance`, so the balance can be read from the export even though Farmer views avoid it (ADR-0006
-  addendum 4); the owner must confirm. Proof of Payment files are not part of the export (assumption; also listed under
-  TBD-33). It is one document, not a list endpoint, so it is not paginated. The export is built by one read-only service and is
+  never the full number), Milk Intake (Intake history), Disbursement history, Inquiry history and Ledger entries, including
+  each entry's `resulting_balance` (D13: an access response should be complete, and the Collection Center Admin who fulfils
+  it can already see the Ledger). Including Ledger entries is an ASSUMPTION: the SRS names Intake, Disbursement and Inquiry
+  data as the Farmer's records but does not list Ledger entries as part of an access response. Proof of Payment files are not
+  part of the export (assumption; also listed under TBD-33). It is one document, not a list endpoint, so it is not paginated. The export is built by one read-only service and is
   never logged.
 
 **D7. Daily overdue check (ASSUMPTION).** One scheduled job (`@Scheduled`, cron from `PDPA_OVERDUE_CHECK_CRON`, default
@@ -187,8 +188,10 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
   risk is needed; key loss is unrecoverable; erasure leaves proof files and free-text Inquiry content untouched until TBD-33 is
   decided; an issued Farmer Portal JWT survives an erasure until it expires.
 - Deviation: consent fields stay in plaintext (D2); accepted by the owner 2026-10-26 and applied to REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1.
-- Open items for the owner: Ledger entries and `resulting_balance` in the export, what a second `ERASURE` request for an
-  already erased Farmer does (not decided; Prompt 3 must ask), the PDPA adviser check.
+- Open items for the owner: the PDPA adviser check; the Proof of Payment and Reversal justification files (TBD-33); the
+  Inquiry free text (`inquiry_text`, `reply_text`); an issued Farmer Portal JWT surviving an erasure; the paths an erased
+  Farmer can still reach (D16 addendum). Decided in Prompt 3: Ledger entries and `resulting_balance` are in the export (D13)
+  and a second `ERASURE` request is `409` (D14).
 
 ## What Prompts 2 to 4 will build (high level, not binding)
 
@@ -197,7 +200,7 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
   properties; changes to `FarmerRepository`, `PortalLoginRepository`, `SmsReceiptRepository`/`SmsReceiptRow`, the Farmer list
   search and `FarmerSortField`; tests for round trip, tamper, duplicate-after-normalisation, login by hash, list search by
   exact number.
-- **Prompt 3 (Data Subject Requests):** migration V17 (`data_subject_request`); `lk.lactoledger.pdpa` repository, service and
+- **Prompt 3 (Data Subject Requests, built; migration V19, see the D13 to D18 addendum):** migration V19 (`data_subject_request`); `lk.lactoledger.pdpa` repository, service and
   controller; `ErasureHandler` and its pseudonymising implementation; the read-only export service; the two
   `AdminOnlyActions` entries; the overdue job and `@EnableScheduling`; tests for scoping (404), the 21-day `due_at`, the
   duplicate 409, the single transaction, erasure and the export content.
@@ -256,3 +259,80 @@ What changed for callers: `FarmerRepository` decrypts on every read and returns 
 services, events and responses are unchanged; `GET /api/v1/farmers` search is an exact match and `sort=mobileNumber` is a
 `400 Invalid request`; `SmsReceiptRepository` encrypts the receipt number with the Farmer id from `MilkIntakeRecordedEvent`.
 Still open: key rotation (TBD-16), phone number format validation (TBD-27).
+
+## Addendum (Prompt 3): D13 to D18, Data Subject request workflow built
+
+The owner accepted D13 to D15 before the build. All six are ASSUMPTIONS. They record how D3 to D7 were built. The migration
+is **V19** (V17 and V18 are the mobile number steps of D9); the table is SRS B.11.
+
+**D13. Ledger entries are part of the ACCESS export, `resulting_balance` included.** An access response should be complete,
+and the Admin who fulfils the request can already read the Ledger. The ADR D6 sentence that said the export was not the
+balance field is removed. Entries are listed exactly as stored (no arithmetic), oldest first, through a new read method of
+`LedgerService`, because only `LedgerService` may use `LedgerRepository` and only the ledger package may name the ledger
+tables.
+
+**D14. A second ERASURE request for an erased Farmer is `409` "Farmer already erased".** The check is at creation, after the
+Farmer is found in the caller's center (a Farmer of another center is still the generic 404). An ACCESS request for an erased
+Farmer is allowed; the export shows the profile as erased: the personal fields (number, contact details, bank fields,
+last four digits) are `null` and `erasedAt` is set; the Intake, Disbursement, Inquiry and Ledger parts are unchanged.
+
+**D15. The ACCESS export is re-readable.** `fulfil` locks the request row (`FOR UPDATE`). On a `FULFILLED` ACCESS request it
+re-reads the export, answers `200`, and changes nothing, because the first response can be lost and the export is never
+stored. On a `FULFILLED` ERASURE request it answers `409` "Request already fulfilled". A repeat that races the first one waits
+on the lock and then sees `FULFILLED`.
+
+**D16. Erased Farmer guard, and what an erased Farmer can still reach.** Facts found: `IntakeService` calls
+`FarmerCCService.requireRegisteredFarmer`, which accepts a Farmer when `consent_signature_captured` is set and
+`consent_timestamp` exists, in the caller's center; nothing looked at erasure. The SMS path takes the number from the
+Farmer record, passes it to `NotifyLkMobileNumbers.normalize`, which does not recognise the placeholder (it has letters), and
+`NotifyLkSmsGatewayClient` answers a failure without calling the gateway. So an SMS would not have been sent, but an Intake
+(Ledger increase and receipt row) would have been recorded for an erased Farmer. The smallest guard: `Farmer` carries
+`erasedAt`, and `requireRegisteredFarmer` refuses an erased Farmer with the existing `FarmerNotRegisteredException` text
+(`404 Farmer not found or registration incomplete`). Nothing else was changed. Paths an erased Farmer can still reach (listed
+in TBD-37, not changed): (1) a new **Disbursement** can be created for the Farmer (CASH when the balance is above zero; BANK
+is refused because the bank number is gone); (2) an **Inquiry** reply by an Admin to an old Inquiry of the Farmer sends an
+SMS to the placeholder number, which the gateway client rejects and logs as a failure; (3) an already issued **Farmer Portal**
+JWT keeps working until it expires (request authentication does not read the session rows, ADR-0004 F7), so the Farmer can
+still read the Portal and submit an Inquiry; new Portal login is impossible; (4) Staff and Admin can still call the Farmer
+update routes (bank details, contact details, phone type, consent) on an erased Farmer, which can store new personal data
+on the row; (5) the erased number can be registered again as a new Farmer; (6) a free-text Inquiry the Farmer wrote stays
+readable by the center's Admins.
+
+**D17. Fixed error texts, none echoing input, each mapped in `GlobalExceptionHandler`.** `409 Request already open`,
+`409 Request already fulfilled`, `409 Farmer already erased`. A missing Farmer, a Farmer of another center, and an unknown or
+other-center request id are the existing `404 Resource not found` and write nothing (ADR-0005 G5).
+
+**D18. Overdue rule and clock.** A request is overdue only when `now` is strictly after `due_at`; one fulfilled exactly at
+`due_at` is on time. Every timestamp is the injected Clock as UTC `LocalDateTime` at whole seconds, never client-supplied. `due_at`
+is `received_at` plus 21 days, computed only in `DsrDeadlines.dueAt`.
+
+**How it was built (structure).**
+- `lk.lactoledger.pdpa`: `DataSubjectRequestController` (three routes), `DataSubjectRequestService` (create, list, fulfil, one
+  transaction each), `DataSubjectRequestRepository` (every statement reaches the center through the Farmer join),
+  `DataSubjectExportService`, `ErasureHandler` and `PseudonymisingErasureHandler`, and the pure classes
+  `DataSubjectRequestStatus` (with the one transition map), `DataSubjectRequestType`, `DsrDeadlines`, `OverdueSelector` and
+  `ErasurePlaceholder` (`ERASED:<farmerId>`).
+- *Export reads* go through the owning module with the caller's CenterScope plus the Farmer id: `FarmerExportReader` (farmer
+  package; reveals the account number and returns its last four characters only when the number has at least 8 characters,
+  the same rule as the masked number of the bank details response), `FarmerIntakeHistoryRepository`,
+  `FarmerDisbursementHistoryRepository` (no file reference, no dispute reason, no staff id), `InquiryRepository.findAllOfFarmer`
+  and `LedgerService.listEntries`. The pdpa package contains no SQL on another module's table.
+- *Erasure order, all in the fulfil transaction:* `FarmerRepository.pseudonymise` (must match exactly one row, else
+  `FarmerAlreadyErasedException` and a rollback), then `PortalLoginRepository.clearPortalCredentials`,
+  `PortalSessionRepository.deleteOfFarmer` and `SmsReceiptErasure.replaceNumbers`. The Portal credential is cleared in
+  `PortalLoginRepository`, not in `FarmerRepository` as the prompt said, because `CredentialsAccessArchTest` keeps every
+  mention of `credentials_hash` in the login repositories. `SmsReceiptRepository` stays package-private; `SmsReceiptErasure` is
+  the public door.
+- *One-open-request rule:* `create` locks the Farmer row (`FarmerRepository.lockAndReadErased`, `FOR UPDATE`, scoped to the
+  caller's center) and then checks; two concurrent creates are serialised and the second gets `409`. A test with two threads
+  proves it.
+- *Daily job:* `PdpaProperties` (`PDPA_OVERDUE_CHECK_CRON`, `PDPA_DUE_SOON_DAYS`, defaults `0 0 6 * * *` and 3, not secrets),
+  `PdpaConfig` (`@EnableScheduling`), `OverdueRequestCheck` (a thin `@Scheduled(zone = "Asia/Colombo")` wrapper around
+  `OverdueSelector.select`) and the package-private `OpenRequestScanRepository` for the one read with no caller. It logs one
+  WARN with request ids and counts, nothing else, and nothing is sent (TBD-10).
+- *Architecture tests:* no exemption was added. `OpenRequestScanRepository` is package-private, as `SmsReceiptRepository` is,
+  so the "public repository methods take a CallerScope" rule does not apply. Allow-lists extended by name: the four new
+  repositories in `CredentialsAccessArchTest.JDBC_CLIENT_USERS`, and `LedgerEntryRow` in `LedgerPackageRulesTest.PUBLIC_API`.
+  `AdminOnlyActions` gained `VIEW_DATA_SUBJECT_REQUESTS` and `FULFIL_DATA_SUBJECT_REQUEST`.
+- *Limits:* the export reads every row of the Farmer into one document (no paging), fine at pilot scale; the TBD-33 gaps stay
+  open: Proof of Payment files, Reversal justification files, Inquiry free text, an issued Portal JWT.
