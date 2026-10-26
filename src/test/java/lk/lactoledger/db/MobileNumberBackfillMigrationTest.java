@@ -121,7 +121,7 @@ class MobileNumberBackfillMigrationTest {
 				+ "WHERE table_schema = DATABASE() AND table_name = 'farmer' AND column_name = 'mobile_number_hash'",
 				String.class)).isEqualTo("NO");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class))
-				.isEqualTo(18);
+				.isEqualTo(19);
 	}
 
 	// Given a database where the backfill already ran
