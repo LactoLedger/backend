@@ -131,8 +131,35 @@ the certificate renewal dry run succeeds. For the database, check the connection
 No cost change in the application. Let's Encrypt certificates are free; whether the Managed MySQL plan or the Droplet changes price
 for these steps is not known here and is not claimed.
 
-## 8. Not covered
+## 8. Encryption below the application (NOT verified)
+
+The application encrypts the Farmer PII, the bank account details and the Proof of Payment files itself (ADR-0015 D1, D19, D25). It
+does NOT encrypt the Ledger entries, Milk Intake Records and Disbursement amounts, because the Ledger rules need them in SQL
+(ADR-0015 D26). For those, and as a second layer for everything else, the database storage and its backups should be encrypted
+at rest by the database host. **Today nobody has checked this, and this repository cannot say.**
+
+What the project owner must check before the pilot go-live, in the documentation and the control panel of the chosen managed
+MySQL plan (and of the Droplet volume that holds `PROOF_STORAGE_DIR`):
+
+1. Is the database storage (the data volume) encrypted at rest? With what algorithm and whose key?
+2. Are the automated backups, and any manual dump taken for a restore test, encrypted at rest?
+3. Where do the backups live, who can read them, and how long are they kept? A readable backup without the keys is still the
+   Ledger in plaintext (the amounts and ids, not the PII columns).
+4. Is the connection to the database encrypted (section 4)?
+
+How to record the answer: write the date, the plan name, the source consulted (the provider's documentation page or support
+answer, quoted or linked) and the answer to each question above in the owner's key record (the same record as
+`docs/runbooks/pii-keys.md` section 4), and update TBD-37 in SRS Appendix G. An answer of "not stated in the documentation" is a
+valid answer and counts as "not verified".
+
+If any answer is no or unknown: REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 are not met for the unencrypted financial columns. The owner
+must decide, in writing, between another plan, an extra layer, or a documented exception. Nothing in the code can fix this.
+
+This runbook gives no provider-specific steps or settings, because none are sourced in this repository.
+
+## 9. Not covered
 
 - No host exists, so nothing in sections 3 to 5 is verified. REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 stay In Progress (D24).
 - No rate limit (TBD-19), no web application firewall, no HSTS preload.
 - The 403 for an unlisted Origin is not the JSON envelope (D22).
+- The encryption of the database storage and backups is not verified (section 8, ADR-0015 D26).
