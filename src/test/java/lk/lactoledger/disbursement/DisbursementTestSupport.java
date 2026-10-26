@@ -15,6 +15,7 @@ import lk.lactoledger.auth.AuthenticatedPrincipal;
 import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -71,8 +72,9 @@ public final class DisbursementTestSupport {
 		String id = db.farmerWithBalance(centerId, balance);
 		farmers.add(id);
 		if (bankDetails) {
-			jdbc.update("UPDATE farmer SET bank_name = 'Test Bank', bank_account_number = 'v1:fake', "
-					+ "bank_account_holder_name = 'Test Holder' WHERE farmer_id = ?", id);
+			jdbc.update("UPDATE farmer SET bank_name = ?, bank_account_number = 'v1:fake', "
+					+ "bank_account_holder_name = ? WHERE farmer_id = ?", PiiFixtures.cipher(id, "Test Bank"),
+					PiiFixtures.cipher(id, "Test Holder"), id);
 		}
 		return id;
 	}
