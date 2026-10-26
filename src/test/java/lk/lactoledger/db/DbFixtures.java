@@ -36,16 +36,18 @@ public final class DbFixtures {
 
 	public String farmerWithMobile(String centerId, String mobile) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type) "
-				+ "VALUES (?, ?, ?, 'FEATURE_PHONE')", id, centerId, mobile);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type) VALUES (?, ?, ?, ?, 'FEATURE_PHONE')", id, centerId, PiiFixtures.cipher(id, mobile),
+				PiiFixtures.hash(mobile));
 		return id;
 	}
 
 	public String farmerWithBalance(String centerId, String balance) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
-				+ "ledger_balance) VALUES (?, ?, ?, 'FEATURE_PHONE', ?)", id, centerId, "M" + id.substring(0, 12),
-				dec(balance));
+		String mobile = "M" + id.substring(0, 12);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type, ledger_balance) VALUES (?, ?, ?, ?, 'FEATURE_PHONE', ?)", id, centerId,
+				PiiFixtures.cipher(id, mobile), PiiFixtures.hash(mobile), dec(balance));
 		return id;
 	}
 
@@ -120,8 +122,8 @@ public final class DbFixtures {
 		String id = id();
 		jdbc.update("INSERT INTO sms_receipt (sms_receipt_id, intake_id, farmer_mobile_number, volume_liters, "
 				+ "lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
-				+ "VALUES (?, ?, '0710000000', 10.00, 28.00, 4.00, 8.00, 100.00, ?)",
-				id, intakeId, LocalDateTime.now());
+				+ "VALUES (?, ?, ?, 10.00, 28.00, 4.00, 8.00, 100.00, ?)",
+				id, intakeId, PiiFixtures.receiptCipher(jdbc, intakeId, "0710000000"), LocalDateTime.now());
 		return id;
 	}
 
@@ -130,7 +132,8 @@ public final class DbFixtures {
 		String id = id();
 		jdbc.update("INSERT INTO sms_receipt (sms_receipt_id, intake_id, farmer_mobile_number, volume_liters, "
 				+ "lr_clr, fat_percent, snf_percent, accumulated_ledger_balance, delivery_timestamp) "
-				+ "VALUES (?, ?, ?, 10.00, 28.00, 4.00, 8.00, ?, ?)", id, intakeId, mobile, dec(balance), deliveredAt);
+				+ "VALUES (?, ?, ?, 10.00, 28.00, 4.00, 8.00, ?, ?)", id, intakeId,
+				PiiFixtures.receiptCipher(jdbc, intakeId, mobile), dec(balance), deliveredAt);
 		return id;
 	}
 
@@ -160,8 +163,9 @@ public final class DbFixtures {
 	/** Farmer with a phone type (FEATURE_PHONE or SMARTPHONE) and an optional portal hash (null for none). */
 	public String farmerWithPortal(String centerId, String mobile, String phoneType, String portalHash) {
 		String id = id();
-		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
-				+ "portal_credentials_hash) VALUES (?, ?, ?, ?, ?)", id, centerId, mobile, phoneType, portalHash);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type, portal_credentials_hash) VALUES (?, ?, ?, ?, ?, ?)", id, centerId,
+				PiiFixtures.cipher(id, mobile), PiiFixtures.hash(mobile), phoneType, portalHash);
 		return id;
 	}
 
