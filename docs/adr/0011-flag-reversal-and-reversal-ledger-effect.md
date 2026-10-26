@@ -37,6 +37,7 @@ dispute_reason = :reason WHERE status = 'CONFIRMED' AND reversal_of_disbursement
 service checks the transition map first (`canTransitionTo(DISPUTED)`), refuses a Reversal row, and answers 409 when the
 update matches no row. No core field changes (INV-08) and the row is never deleted. Only `DISPUTED` is written;
 `FLAGGED` stays in the enum and the map and is accepted wherever a flagged status is read.
+*Amended by ADR-0015 D28 (2026-10-27): the flag now takes the Farmer row lock (`FarmerCCService.lockFarmer`) before the update, so the Farmer row is always locked before a Disbursement row. It still makes no Ledger call and changes no balance.*
 
 **D4. A Reversal cannot be flagged.** A Reversal row is itself the correction; flagging it would allow a chain of
 Reversals of Reversals and an increase that is later "decreased" again without a Disbursement behind it. The flag update
