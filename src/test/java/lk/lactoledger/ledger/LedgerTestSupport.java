@@ -11,6 +11,8 @@ import lk.lactoledger.auth.Role;
 import lk.lactoledger.common.security.JwtAuthentication;
 import lk.lactoledger.notification.SmsTestSupport;
 
+import lk.lactoledger.db.PiiFixtures;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -54,9 +56,10 @@ final class LedgerTestSupport {
 
 	String farmer(String centerId, String balance) {
 		String id = UUID.randomUUID().toString();
-		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
-				+ "ledger_balance) VALUES (?, ?, ?, 'FEATURE_PHONE', ?)", id, centerId,
-				"M" + id.substring(0, 12), new BigDecimal(balance));
+		String mobile = "M" + id.substring(0, 12);
+		jdbc.update("INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type, ledger_balance) VALUES (?, ?, ?, ?, 'FEATURE_PHONE', ?)", id, centerId,
+				PiiFixtures.cipher(id, mobile), PiiFixtures.hash(mobile), new BigDecimal(balance));
 		farmers.add(id);
 		return id;
 	}
