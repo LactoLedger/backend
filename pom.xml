@@ -267,6 +267,9 @@
                                 <param>lk.lactoledger.pdpa.PdpaProperties</param>
                                 <param>lk.lactoledger.pdpa.OverdueRequestCheck</param>
                                 <param>lk.lactoledger.pdpa.DataSubjectRequestService</param>
+                                <!-- SMS cost estimate (REQ-FUNC-PDPA.7, ADR-0015 D28): pure calculation and its rate setting. -->
+                                <param>lk.lactoledger.notification.SmsCostEstimator</param>
+                                <param>lk.lactoledger.notification.SmsCostProperties</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -304,6 +307,8 @@
                                 <param>lk.lactoledger.pdpa.PdpaPropertiesTest</param>
                                 <param>lk.lactoledger.pdpa.OverdueRequestCheckTest</param>
                                 <param>lk.lactoledger.pdpa.DataSubjectRequestServiceTest</param>
+                                <param>lk.lactoledger.notification.SmsCostEstimatorTest</param>
+                                <param>lk.lactoledger.notification.SmsCostPropertiesTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
