@@ -18,6 +18,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -193,42 +194,51 @@ class FarmerReadIntegrationTest extends AbstractMySqlIntegrationTest {
 
 	// ---- list: sorting ------------------------------------------------------------------------------------
 
-	// Given the 23 numeric Farmers with distinct creation times
-	// When listed by mobileNumber asc and desc and by createdAt asc, desc and by default
-	// Then each order is exactly the expected one (default is createdAt desc)
+	// Given the 25 Farmers of Center X with distinct creation times
+	// When listed by createdAt asc and desc and by default
+	// Then each order is exactly the expected one (default is createdAt desc), and the mobileNumber sort, removed by
+	//      ADR-0015 D1 because the number is encrypted, is the generic 400
 	@Test
 	void reqNfPerf14_givenSortAndOrder_whenListing_thenExpectedOrder() throws Exception {
 		String x = staffToken(adminX);
-		List<String> numeric = farmersX.keySet().stream().filter(m -> m.startsWith("0771")).sorted().toList();
-		List<String> reversed = new ArrayList<>(numeric);
+		List<String> created = new ArrayList<>(farmersX.keySet());
+		List<String> reversed = new ArrayList<>(created);
 		java.util.Collections.reverse(reversed);
-		String q = "&search=0771&limit=100";
+		String q = "&limit=100";
 
-		assertThat(mobiles(list(x, "?sort=mobileNumber&order=asc" + q, 200))).containsExactlyElementsOf(numeric);
-		assertThat(mobiles(list(x, "?sort=mobileNumber&order=desc" + q, 200))).containsExactlyElementsOf(reversed);
-		assertThat(mobiles(list(x, "?sort=createdAt&order=asc" + q, 200))).containsExactlyElementsOf(numeric);
+		assertThat(mobiles(list(x, "?sort=createdAt&order=asc" + q, 200))).containsExactlyElementsOf(created);
 		assertThat(mobiles(list(x, "?sort=createdAt&order=desc" + q, 200))).containsExactlyElementsOf(reversed);
 		assertThat(mobiles(list(x, "?" + q.substring(1), 200))).containsExactlyElementsOf(reversed);
+		assertThat(list(x, "?sort=mobileNumber&order=asc" + q, 400)).isEqualTo(INVALID);
 	}
 
 	// ---- list: search -------------------------------------------------------------------------------------
 
 	// Given Farmers whose numbers start with 0771, "%", "_", and Center Y numbers starting with 0772
-	// When searching by prefix, by % and by _, and by a Y prefix and a no-match prefix
-	// Then only literal prefix matches appear, and a miss is an empty page with total 0
+	// When searching by the exact number, by another spelling of it, by a prefix, by % and by _, and by a Y number
+	// Then only the exact number (in any spelling A2 treats as the same) matches, a prefix matches nothing (ADR-0015
+	//      D1), and a miss is an empty page with total 0
 	@Test
-	void reqNfPerf14_givenSearchPrefixes_whenListing_thenLiteralPrefixMatchOnlyAndOwnCenterOnly() throws Exception {
+	void reqNfPerf14_givenExactSearch_whenListing_thenOnlyExactNumberMatchesAndOwnCenterOnly() throws Exception {
 		String x = staffToken(adminX);
 
-		String prefix = list(x, "?search=07710000&limit=100", 200);
-		assertThat(mobiles(prefix)).hasSize(23).allMatch(m -> m.startsWith("07710000"));
-		assertThat((Integer) JsonPath.read(prefix, "$.meta.total")).isEqualTo(23);
-		assertThat(mobiles(list(x, "?search=%", 200))).containsExactly("%99");
-		assertThat(mobiles(list(x, "?search=_", 200))).containsExactly("_88");
-		assertThat(mobiles(list(x, "?search=%%", 200))).isEmpty();
-		assertThat(mobiles(list(x, "?search=%5", 200))).isEmpty();
+		String exact = list(x, "?search=0771000005", 200);
+		assertThat(mobiles(exact)).containsExactly("0771000005");
+		assertThat((Integer) JsonPath.read(exact, "$.meta.total")).isEqualTo(1);
+		assertThat(mobiles(list(x, "?search=0771-000005", 200))).containsExactly("0771000005");
+		assertThat(mobiles(list(x, "?search=94771000005", 200))).containsExactly("0771000005");
+		assertThat(mobiles(list(x, "?search=771000005", 200))).containsExactly("0771000005");
+		assertThat(mobiles(list(x, "?search=%99", 200))).containsExactly("%99");
+		assertThat(mobiles(list(x, "?search=_88", 200))).containsExactly("_88");
 
-		String miss = list(x, "?search=0772", 200);
+		String prefix = list(x, "?search=07710000&limit=100", 200);
+		assertThat(mobiles(prefix)).isEmpty();
+		assertThat((Integer) JsonPath.read(prefix, "$.meta.total")).isZero();
+		assertThat(mobiles(list(x, "?search=%", 200))).isEmpty();
+		assertThat(mobiles(list(x, "?search=_", 200))).isEmpty();
+		assertThat(mobiles(list(x, "?search=%%", 200))).isEmpty();
+
+		String miss = list(x, "?search=" + mobilesY.get(0), 200);
 		assertThat(mobiles(miss)).isEmpty();
 		assertThat((Integer) JsonPath.read(miss, "$.meta.total")).isZero();
 		assertThat((Integer) JsonPath.read(miss, "$.meta.totalPages")).isZero();
@@ -242,7 +252,7 @@ class FarmerReadIntegrationTest extends AbstractMySqlIntegrationTest {
 	void reqNfPerf14_givenInvalidParameters_whenListing_thenGeneric400() throws Exception {
 		String x = staffToken(adminX);
 		for (String query : List.of("?page=0", "?page=-1", "?limit=0", "?limit=101", "?page=abc", "?sort=ledger_balance",
-				"?sort=MOBILENUMBER", "?order=sideways", "?search=" + "7".repeat(21))) {
+				"?sort=MOBILENUMBER", "?sort=mobileNumber", "?order=sideways", "?search=" + "7".repeat(21))) {
 			assertThat(list(x, query, 400)).as(query).isEqualTo(INVALID);
 		}
 	}
@@ -286,8 +296,7 @@ class FarmerReadIntegrationTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqNfPerf14_givenOtherCenterOrUnknownFarmer_whenGettingDetail_thenIdentical404() throws Exception {
 		String x = staffToken(adminX);
-		String atY = jdbcTemplate.queryForObject("SELECT farmer_id FROM farmer WHERE mobile_number = ?", String.class,
-				mobilesY.get(0));
+		String atY = PiiFixtures.farmerIdOf(jdbcTemplate, mobilesY.get(0));
 		String other = call(get(FARMERS + "/" + atY), x, 404);
 		String unknown = call(get(FARMERS + "/" + UUID.randomUUID()), x, 404);
 		assertThat(other).isEqualTo(NOT_FOUND).isEqualTo(unknown);
@@ -350,8 +359,7 @@ class FarmerReadIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(patchContact(x, farmerId, "not json", 400)).isEqualTo(INVALID);
 		assertThat(row(farmerId)).isEqualTo(before);
 
-		String atY = jdbcTemplate.queryForObject("SELECT farmer_id FROM farmer WHERE mobile_number = ?", String.class,
-				mobilesY.get(0));
+		String atY = PiiFixtures.farmerIdOf(jdbcTemplate, mobilesY.get(0));
 		Map<String, Object> beforeY = row(atY);
 		assertThat(patchContact(x, atY, "{\"contactDetails\":\"hacked\"}", 404)).isEqualTo(NOT_FOUND);
 		assertThat(patchContact(x, UUID.randomUUID().toString(), "{\"contactDetails\":\"x\"}", 404))
