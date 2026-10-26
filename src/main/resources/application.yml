@@ -72,6 +72,10 @@ lactoledger:
     # Constraint 7 (REQ-NF-PERF-1.1) for a single attempt; tune after measuring the live gateway.
     connect-timeout-millis: 1500
     read-timeout-millis: 3000
+  sms:
+    # Per-message rate for cost ESTIMATES only (REQ-FUNC-PDPA.7, ADR-0015 D28). Not a secret, optional, default 0.90 (the SRS
+    # says "approximately" LKR 0.90, Notify.lk basic plan; a placeholder to confirm, TBD-37). Must be above zero.
+    cost-per-message-lkr: ${SMS_COST_PER_MESSAGE_LKR:0.90}
   pricing:
     # Rule 3 (REQ-FUNC-PRICE.4). Illustrative placeholders, not DAPH data (TBD-02, TBD-04). No defaults: a missing
     # variable must stop startup. Tier 0 of each axis is the baseline tier with minimum 0 (D2, TBD-02 assumption).
