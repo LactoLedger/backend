@@ -703,4 +703,36 @@ class LedgerServiceTest {
 		verify(repository).lockBalance(SCOPE, FARMER);
 		verifyNoMoreInteractions(repository);
 	}
+
+	// Given a Farmer in scope with two Ledger entries
+	// When the entries are listed for the ACCESS export (ADR-0015 D13)
+	// Then the repository's entries come back as they are, after a check that the Farmer exists, and nothing is written
+	@Test
+	void reqFuncPdpa3_givenFarmerInScope_whenListingEntries_thenEntriesAsStoredAndNothingWritten() {
+		LedgerEntryRow first = new LedgerEntryRow("e-1", "INTAKE_INCREASE", new BigDecimal("10.00"),
+				new BigDecimal("10.00"), INTAKE, null, NOW_TRUNCATED);
+		LedgerEntryRow second = new LedgerEntryRow("e-2", "DISBURSEMENT_DECREASE", new BigDecimal("-4.00"),
+				new BigDecimal("6.00"), null, DISBURSEMENT, NOW_TRUNCATED.plusSeconds(1));
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.of(new BigDecimal("6.00")));
+		when(repository.findEntriesOfFarmer(SCOPE, FARMER)).thenReturn(java.util.List.of(first, second));
+
+		assertThat(service.listEntries(SCOPE, FARMER)).containsExactly(first, second);
+
+		verify(repository).readBalance(SCOPE, FARMER);
+		verify(repository).findEntriesOfFarmer(SCOPE, FARMER);
+		verifyNoMoreInteractions(repository);
+	}
+
+	// Given a Farmer who is missing or in another center
+	// When the entries are listed
+	// Then ResourceNotFoundException, and the entries are never read
+	@Test
+	void reqFuncPdpa3_givenFarmerNotInScope_whenListingEntries_thenNotFound() {
+		when(repository.readBalance(SCOPE, FARMER)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.listEntries(SCOPE, FARMER)).isInstanceOf(ResourceNotFoundException.class);
+
+		verify(repository).readBalance(SCOPE, FARMER);
+		verifyNoMoreInteractions(repository);
+	}
 }
