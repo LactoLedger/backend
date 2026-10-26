@@ -166,12 +166,12 @@ class MigrationRollbackNotesTest {
 
 	// Given the migrations on the classpath
 	// When listing them
-	// Then versions 1 to 16 and 18 are present as SQL; V17 is the Java data step of ADR-0015 D9 and has no SQL file
+	// Then versions 1 to 16, 18 and 19 are present as SQL; V17 is the Java data step of ADR-0015 D9 and has no SQL file
 	@Test
 	void givenMigrationsOnClasspath_whenListing_thenSqlFilesFoundInVersionOrderWithoutJavaV17() {
 		assertThat(MIGRATIONS.keySet()).extracting(n -> n.substring(0, n.indexOf("__")))
 				.containsExactly("V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15",
-						"V16", "V18");
+						"V16", "V18", "V19");
 	}
 
 	// Given each migration file
