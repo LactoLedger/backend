@@ -104,7 +104,7 @@ public class NotificationService {
 	}
 
 	private static SmsReceiptRow toRow(MilkIntakeRecordedEvent event) {
-		return new SmsReceiptRow(event.intakeId(), event.mobileNumber(), event.volumeLiters(), event.lr(),
+		return new SmsReceiptRow(event.intakeId(), event.farmerId(), event.mobileNumber(), event.volumeLiters(), event.lr(),
 				event.fatPercent(), event.snf(), event.accumulatedBalance());
 	}
 }
