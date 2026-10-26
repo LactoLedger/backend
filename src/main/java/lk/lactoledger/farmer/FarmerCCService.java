@@ -99,8 +99,9 @@ public class FarmerCCService {
 	@RequiresCollectionCenterRole
 	@Transactional(readOnly = true)
 	public RegisteredFarmer requireRegisteredFarmer(CallerScope scope, String farmerId) {
+		// An erased Farmer (ADR-0015 D16) is refused like a Farmer without consent: no Intake, no SMS to the placeholder.
 		Farmer farmer = repository.findById(scope, farmerId).filter(Farmer::registrationComplete)
-				.orElseThrow(FarmerNotRegisteredException::new);
+				.filter(f -> !f.erased()).orElseThrow(FarmerNotRegisteredException::new);
 		return new RegisteredFarmer(farmer.farmerId(), farmer.collectionCenterId(), farmer.mobileNumber());
 	}
 
