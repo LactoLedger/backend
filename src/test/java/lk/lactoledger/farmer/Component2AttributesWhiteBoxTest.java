@@ -33,6 +33,9 @@ class Component2AttributesWhiteBoxTest {
 			"farmerId", "collectionCenterId", "mobileNumber", "phoneType", "contactDetails",
 			"consentSignatureCaptured", "consentTimestamp", "registrationComplete", "bankName", "accountNumber",
 			"accountHolderName", "maskedAccountNumber", "bankDisbursementEligible", "farmerPortalEligible", "createdAt",
+			// ADR-0015 D3, D6 (owner accepted erased_at on 2026-10-26): the erasure marker; the stored account number and
+			// its last four characters, which only exist in the ACCESS export reader of the farmer package.
+			"erasedAt", "protectedAccountNumber", "bankAccountLastFour",
 			// Collection Center
 			"name", "region", "disbursementFrequency",
 			// Staff/Admin account
