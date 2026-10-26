@@ -149,9 +149,11 @@ public class DisbursementService {
 	}
 
 	/**
-	 * Marks a CONFIRMED Disbursement DISPUTED with a reason (REQ-FUNC-DISB.6, Rule 7 item 1; ADR-0011 D3). No Ledger call
-	 * and no lock: the balance does not change, and no core field is touched (INV-08). Order: find (404), the transition
-	 * map and the Reversal-row check (409), reason (400), compare-and-set update (409 when it lost).
+	 * Marks a CONFIRMED Disbursement DISPUTED with a reason (REQ-FUNC-DISB.6, Rule 7 item 1; ADR-0011 D3). No Ledger call:
+	 * the balance does not change, and no core field is touched (INV-08). Order: find (404), the transition map and the
+	 * Reversal-row check (409), reason (400), the Farmer row lock, compare-and-set update (409 when it lost). The Farmer
+	 * row is locked BEFORE the Disbursement row is updated, the same order as the confirmation and the Reversal, because
+	 * the update's join takes a shared lock on the Farmer row and the opposite order could deadlock (ADR-0015 D28).
 	 *
 	 * @throws ResourceNotFoundException when the Disbursement is missing or in another Collection Center (404)
 	 * @throws DisbursementNotFlaggableException when it cannot move to DISPUTED, or is a Reversal row (409)
@@ -164,6 +166,7 @@ public class DisbursementService {
 		Disbursement current = requireInScope(scope, disbursementId);
 		requireFlaggable(current);
 		String reason = requireReason(request == null ? null : request.reason());
+		farmers.lockFarmer(scope, current.farmerId());
 		if (repository.markDisputed(scope, disbursementId, reason) != 1) {
 			throw new DisbursementNotFlaggableException();
 		}
