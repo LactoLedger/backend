@@ -35,6 +35,8 @@ public class InquiryRepository {
 			+ " FROM inquiry WHERE collection_center_id = :scopeId" + NEWEST_FIRST;
 	private static final String PAGE_BY_FARMER = "SELECT " + COLUMNS
 			+ " FROM inquiry WHERE farmer_id = :scopeId" + NEWEST_FIRST;
+	private static final String ALL_OF_FARMER = "SELECT " + COLUMNS + " FROM inquiry WHERE farmer_id = :farmerId "
+			+ "AND collection_center_id = :scopeId ORDER BY submission_timestamp, inquiry_id";
 	private static final String COUNT_BY_CENTER = "SELECT COUNT(*) FROM inquiry WHERE collection_center_id = :scopeId";
 	private static final String COUNT_BY_FARMER = "SELECT COUNT(*) FROM inquiry WHERE farmer_id = :scopeId";
 	private static final String COUNTS_PER_CENTER = "SELECT collection_center_id, COUNT(*) AS inquiry_count "
@@ -69,6 +71,20 @@ public class InquiryRepository {
 				.param("offset", (long) (page - 1) * limit).query(ROW).list();
 		long total = jdbc.sql(plan.count()).param("scopeId", plan.scopeId()).query(Long.class).single();
 		return new Page<>(rows, total, page, limit);
+	}
+
+	/**
+	 * Every Inquiry of one Farmer of the caller's center, oldest first (the ACCESS export of ADR-0015 D6). Not paginated:
+	 * it is one part of one export document.
+	 *
+	 * @throws AccessDeniedException when the scope is not a Collection Center scope
+	 */
+	public List<InquiryRow> findAllOfFarmer(CallerScope scope, String farmerId) {
+		if (!(scope instanceof CenterScope center)) {
+			throw new AccessDeniedException("The Inquiry export is for a Collection Center caller only");
+		}
+		return jdbc.sql(ALL_OF_FARMER).param("farmerId", farmerId).param("scopeId", center.collectionCenterId())
+				.query(ROW).list();
 	}
 
 	/** Aggregator Management only: counts per Collection Center, never individual rows. */
