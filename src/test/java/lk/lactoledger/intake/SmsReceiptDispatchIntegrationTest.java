@@ -22,6 +22,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
+import lk.lactoledger.db.PiiFixtures;
 import lk.lactoledger.notification.NotifyProperties;
 import lk.lactoledger.notification.SmsTestSupport;
 
@@ -107,7 +108,10 @@ class SmsReceiptDispatchIntegrationTest extends AbstractMySqlIntegrationTest {
 		assertThat(fakeSmsGateway.calls().get(0).message()).startsWith("LactoLedger: Milk received 10.00L, LR 30.00")
 				.contains("Balance Rs 1120.60");
 		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT * FROM sms_receipt WHERE intake_id = ?", intakeId);
-		assertThat(row.get("farmer_mobile_number")).isEqualTo(support.mobileOf(farmer));
+		// ADR-0015 D1: the receipt keeps an encrypted copy of the number, bound to the Farmer id.
+		assertThat((String) row.get("farmer_mobile_number")).startsWith("v1:").doesNotContain(support.mobileOf(farmer));
+		assertThat(PiiFixtures.reveal(farmer, (String) row.get("farmer_mobile_number")))
+				.isEqualTo(support.mobileOf(farmer));
 		assertThat((BigDecimal) row.get("volume_liters")).isEqualByComparingTo("10.00");
 		assertThat((BigDecimal) row.get("lr_clr")).isEqualByComparingTo("30.00");
 		assertThat((BigDecimal) row.get("fat_percent")).isEqualByComparingTo("4.00");
