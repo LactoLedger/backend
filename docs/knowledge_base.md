@@ -551,6 +551,11 @@ CONFIRMED`. The balance must be provably unchanged while the Disbursement is
   pseudonymises the Farmer's personal fields and keeps the financial rows
   (D3, SRS TBD-33 option (b), still open). Proof of Payment files are not
   covered by that erasure. To be checked with whoever advises on the PDPA.
+  Also recorded in ADR-0015 D19 and D20 (ASSUMPTION): a Farmer's contact
+  details, bank name and account holder name are encrypted at rest like the
+  mobile number and the bank account number, and an erased Farmer can no
+  longer be edited or paid (existing Disbursements can still be confirmed,
+  flagged and reversed).
 - **Constraint 5 — DPO trigger condition:** Not required for solo-developer
   pilot; required at national scale.
 - **Constraint 6 — Third-party SMS cost/rate:** ~LKR 0.90 per SMS (Notify.lk
