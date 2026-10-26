@@ -98,8 +98,9 @@ class PseudonymisingErasureIntegrationTest extends AbstractMySqlIntegrationTest 
 			db.inquiry(id, center);
 			jdbcTemplate.update("INSERT INTO farmer_portal_session (session_id, farmer_id, session_token, expires_at) "
 					+ "VALUES (?, ?, 'fingerprint', ?)", DbFixtures.id(), id, LocalDateTime.of(2030, 1, 1, 0, 0));
-			jdbcTemplate.update("UPDATE farmer SET contact_details = 'Near the well', consent_signature_captured = 1, "
-					+ "consent_timestamp = ? WHERE farmer_id = ?", LocalDateTime.of(2026, 10, 1, 8, 0), id);
+			jdbcTemplate.update("UPDATE farmer SET contact_details = ?, consent_signature_captured = 1, "
+					+ "consent_timestamp = ? WHERE farmer_id = ?", PiiFixtures.cipher(id, "Near the well"),
+					LocalDateTime.of(2026, 10, 1, 8, 0), id);
 		}
 	}
 
