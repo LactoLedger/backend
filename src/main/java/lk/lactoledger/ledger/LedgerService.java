@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 import lk.lactoledger.auth.CallerScope;
@@ -213,6 +214,20 @@ public class LedgerService {
 	public LedgerBalanceView getBalance(CallerScope scope, String farmerId) {
 		BigDecimal balance = repository.readBalance(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
 		return new LedgerBalanceView(farmerId, LedgerArithmetic.normaliseBalance(balance));
+	}
+
+	/**
+	 * Every Ledger entry of the Farmer, oldest first, for the ACCESS export of a Data Subject request (ADR-0015 D13).
+	 * Read-only: it writes nothing, takes no lock and does no arithmetic.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 */
+	// TBD-07: Staff and Admin identical here; the export adds the Admin-only assumption on its own method.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public List<LedgerEntryRow> listEntries(CallerScope scope, String farmerId) {
+		repository.readBalance(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+		return repository.findEntriesOfFarmer(scope, farmerId);
 	}
 
 	/**
