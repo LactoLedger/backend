@@ -247,6 +247,13 @@
                                 <param>lk.lactoledger.disbursement.ProofFileValidator</param>
                                 <param>lk.lactoledger.disbursement.ProofStorageProperties</param>
                                 <param>lk.lactoledger.disbursement.EncryptedFileProofStorage</param>
+                                <!-- Farmer PII protection (ADR-0015 D12): the mobile number protector, its blind index,
+                                     the single normalisation rule and the key properties. The repositories and the V17
+                                     migration are database-bound glue, covered by the integration and migration tests. -->
+                                <param>lk.lactoledger.common.security.AesGcmPiiProtector</param>
+                                <param>lk.lactoledger.common.security.HmacMobileNumberIndex</param>
+                                <param>lk.lactoledger.common.security.MobileNumberNormalizer</param>
+                                <param>lk.lactoledger.common.security.PiiProperties</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -271,6 +278,12 @@
                                 <param>lk.lactoledger.disbursement.ProofFileValidatorPropertyTest</param>
                                 <param>lk.lactoledger.disbursement.ProofStoragePropertiesTest</param>
                                 <param>lk.lactoledger.disbursement.EncryptedFileProofStorageTest</param>
+                                <param>lk.lactoledger.common.security.AesGcmPiiProtectorTest</param>
+                                <param>lk.lactoledger.common.security.AesGcmPiiProtectorPropertyTest</param>
+                                <param>lk.lactoledger.common.security.HmacMobileNumberIndexTest</param>
+                                <param>lk.lactoledger.common.security.MobileNumberNormalizerTest</param>
+                                <param>lk.lactoledger.common.security.PiiPropertiesTest</param>
+                                <param>lk.lactoledger.notification.NotifyLkMobileNumbersPropertyTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
