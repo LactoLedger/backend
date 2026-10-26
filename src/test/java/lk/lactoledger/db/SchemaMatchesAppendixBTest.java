@@ -87,9 +87,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 						notNullDefault("consent_signature_captured", "tinyint(1)", "0"),
 						nullable("consent_timestamp", "datetime"),
 						notNullDefault("ledger_balance", "decimal(15,2)", "0.00"),
-						nullable("bank_name", "varchar(100)"), nullable("bank_account_number", "varchar(255)"),
-						nullable("bank_account_holder_name", "varchar(100)"),
-						nullable("contact_details", "varchar(255)"),
+						nullable("bank_name", "varchar(640)"), nullable("bank_account_number", "varchar(255)"),
+						nullable("bank_account_holder_name", "varchar(640)"),
+						nullable("contact_details", "varchar(1536)"),
 						nullable("portal_credentials_hash", "varchar(255)"), nullable("erased_at", "datetime"),
 						createdAt(), updatedAt()),
 				List.of(pk("farmer_id"), idx("idx_farmer_collection_center", "collection_center_id"),
@@ -252,11 +252,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-15, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-21, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -325,9 +325,9 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 15 were applied in order, all successfully
+	// Then versions 1 to 21 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToFifteenSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTwentyOneSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
