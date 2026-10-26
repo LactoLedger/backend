@@ -2,9 +2,11 @@ package lk.lactoledger.farmer;
 
 import lk.lactoledger.common.InvalidRequestException;
 
-/** The closed set of Farmer list sort columns; the request value is mapped here, never put into SQL. */
+/**
+ * The closed set of Farmer list sort columns; the request value is mapped here, never put into SQL. The mobile number
+ * is no longer one of them: it is stored encrypted and cannot be ordered (ADR-0015 D1).
+ */
 public enum FarmerSortField {
-	MOBILE_NUMBER("mobileNumber"),
 	CREATED_AT("createdAt");
 
 	private final String parameter;
