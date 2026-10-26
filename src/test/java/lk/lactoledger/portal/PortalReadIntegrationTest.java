@@ -24,6 +24,7 @@ import lk.lactoledger.auth.JwtTokenProvider;
 import lk.lactoledger.auth.Role;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.DbFixtures;
+import lk.lactoledger.db.PiiFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,9 +102,10 @@ class PortalReadIntegrationTest extends AbstractMySqlIntegrationTest {
 		farmerB = db.farmerWithPortal(centerY, mobileB, "SMARTPHONE", hash);
 		db.farmerWithPortal(centerX, mobileC, "SMARTPHONE", hash);
 		jdbcTemplate.update("UPDATE farmer SET contact_details = ?, ledger_balance = ?, bank_name = ?, "
-				+ "bank_account_holder_name = ? WHERE farmer_id = ?", "Test contact A", DbFixtures.dec("777.77"),
-				"Test Bank A", "Test Holder A", farmerA);
-		jdbcTemplate.update("UPDATE farmer SET contact_details = ? WHERE farmer_id = ?", "Test contact B", farmerB);
+				+ "bank_account_holder_name = ? WHERE farmer_id = ?", PiiFixtures.cipher(farmerA, "Test contact A"),
+				DbFixtures.dec("777.77"), PiiFixtures.cipher(farmerA, "Test Bank A"),
+				PiiFixtures.cipher(farmerA, "Test Holder A"), farmerA);
+		PiiFixtures.putFarmerText(jdbcTemplate, farmerB, "contact_details", "Test contact B");
 		intakesA = receipts(db, farmerA, centerX, mobileA, 3, 1000);
 		intakesB = receipts(db, farmerB, centerY, mobileB, 5, 2000);
 	}
