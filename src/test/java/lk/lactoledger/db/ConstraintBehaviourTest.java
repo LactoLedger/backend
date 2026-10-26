@@ -180,17 +180,22 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 	//      timestamp are accepted
 	@Test
 	void reqFuncFarmcc2_givenConsentFlagAndTimestamp_whenInconsistent_thenRejectedByCheck() {
-		String insert = "INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type, "
-				+ "consent_signature_captured, consent_timestamp) VALUES (?, ?, ?, 'FEATURE_PHONE', ?, ?)";
+		String insert = "INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, "
+				+ "phone_type, consent_signature_captured, consent_timestamp) "
+				+ "VALUES (?, ?, ?, ?, 'FEATURE_PHONE', ?, ?)";
 		java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 10, 7, 4, 30, 15);
-		assertRejected(() -> jdbcTemplate.update(insert, DbFixtures.id(), center, "M-flag-only", true, null),
-				CHECK_VIOLATED);
-		assertRejected(() -> jdbcTemplate.update(insert, DbFixtures.id(), center, "M-time-only", false, at),
-				CHECK_VIOLATED);
-		assertThat(jdbcTemplate.update(insert, DbFixtures.id(), center, "M-neither", false, null)).isEqualTo(1);
-		assertThat(jdbcTemplate.update(insert, DbFixtures.id(), center, "M-both", true, at)).isEqualTo(1);
+		assertRejected(() -> insertConsent(insert, "M-flag-only", true, null), CHECK_VIOLATED);
+		assertRejected(() -> insertConsent(insert, "M-time-only", false, at), CHECK_VIOLATED);
+		assertThat(insertConsent(insert, "M-neither", false, null)).isEqualTo(1);
+		assertThat(insertConsent(insert, "M-both", true, at)).isEqualTo(1);
 		assertRejected(() -> jdbcTemplate.update("UPDATE farmer SET consent_signature_captured = TRUE WHERE "
 				+ "farmer_id = ?", farmer), CHECK_VIOLATED);
+	}
+
+	private int insertConsent(String insert, String mobile, boolean flag, java.time.LocalDateTime at) {
+		String id = DbFixtures.id();
+		return jdbcTemplate.update(insert, id, center, PiiFixtures.cipher(id, mobile), PiiFixtures.hash(mobile), flag,
+				at);
 	}
 
 	// Given a Farmer registered at a Collection Center (B.1, ADR-0006 D1)
@@ -200,8 +205,9 @@ class ConstraintBehaviourTest extends AbstractMySqlIntegrationTest {
 	void reqFuncFarmcc1_givenFarmerCenterLink_whenUnknownOrMissingCenter_thenRejected() {
 		assertRejected(() -> db.farmer(DbFixtures.id()), FK_PARENT_ROW_MISSING);
 		assertRejected(() -> jdbcTemplate.update(
-				"INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, phone_type) "
-						+ "VALUES (?, NULL, 'M-null-center', 'FEATURE_PHONE')", DbFixtures.id()),
+				"INSERT INTO farmer (farmer_id, collection_center_id, mobile_number, mobile_number_hash, phone_type) "
+						+ "VALUES (?, NULL, 'M-null-center', ?, 'FEATURE_PHONE')", DbFixtures.id(),
+				PiiFixtures.hash("M-null-center")),
 				COLUMN_CANNOT_BE_NULL);
 		assertRejected(() -> jdbcTemplate.update("DELETE FROM collection_center WHERE collection_center_id = ?",
 				center), FK_PARENT_ROW_EXISTS);
