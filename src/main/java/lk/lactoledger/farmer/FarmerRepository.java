@@ -25,11 +25,17 @@ import org.springframework.stereotype.Repository;
 /**
  * Access to Farmers (SRS Appendix B.1). The CallerScope decides the SQL (ADR-0005, G3). The SQL strings are fixed
  * constants; only values are bound, by name. Nothing here reads or writes ledger_balance (Invariant 3: only the Ledger
- * module writes it, and the database default applies on insert), the bank columns or the Farmer Portal credential column.
+ * module writes it, and the database default applies on insert), the bank account number column or the Farmer Portal
+ * credential column; the bank account number comes in already protected through {@code updateBankDetails} and is read
+ * back only by {@link FarmerExportReader}.
  * <p>
  * The mobile number is stored as ciphertext bound to the Farmer id, next to a keyed hash that carries the unique index
  * (ADR-0015 D1, REQ-FUNC-PDPA.4). Every read decrypts it here, so records, services, events and responses still carry
  * the plaintext number. Search is an exact match on the hash; there is no prefix search and no sort by mobile number.
+ * <p>
+ * {@code contact_details}, {@code bank_name} and {@code bank_account_holder_name} are stored the same way (ADR-0015
+ * D19): protected on insert and update, revealed on every read, NULL staying NULL. The bank account number stays under
+ * the bank key and is not handled here.
  */
 @Repository
 public class FarmerRepository {
@@ -98,13 +104,13 @@ public class FarmerRepository {
 		LocalDateTime consentTimestamp = rs.getObject("consent_timestamp", LocalDateTime.class);
 		boolean consent = rs.getBoolean("consent_signature_captured");
 		return new FarmerDetail(rs.getString("farmer_id"), rs.getString("collection_center_id"), mobile(rs),
-				phoneType, rs.getString("contact_details"), consent, consentTimestamp,
-				consent && consentTimestamp != null, rs.getString("bank_name"),
-				rs.getString("bank_account_holder_name"), rs.getBoolean("bank_on_file"),
+				phoneType, revealed(rs, "contact_details"), consent, consentTimestamp,
+				consent && consentTimestamp != null, revealed(rs, "bank_name"),
+				revealed(rs, "bank_account_holder_name"), rs.getBoolean("bank_on_file"),
 				phoneType == PhoneType.SMARTPHONE);
 	};
 	private final RowMapper<FarmerProfile> profileRow = (rs, n) -> new FarmerProfile(mobile(rs),
-			PhoneType.valueOf(rs.getString("phone_type")), rs.getString("contact_details"),
+			PhoneType.valueOf(rs.getString("phone_type")), revealed(rs, "contact_details"),
 			rs.getBoolean("consent_signature_captured"), rs.getObject("consent_timestamp", LocalDateTime.class));
 	private final RowMapper<Farmer> row = (rs, n) -> new Farmer(rs.getString("farmer_id"),
 			rs.getString("collection_center_id"), mobile(rs), PhoneType.valueOf(rs.getString("phone_type")),
@@ -122,6 +128,16 @@ public class FarmerRepository {
 		return pii.reveal(rs.getString("farmer_id"), rs.getString("mobile_number"));
 	}
 
+	/** A protected text column of the current row, revealed with the row's own Farmer id; NULL stays NULL (D19). */
+	private String revealed(ResultSet rs, String column) throws SQLException {
+		String stored = rs.getString(column);
+		return stored == null ? null : pii.reveal(rs.getString("farmer_id"), stored);
+	}
+
+	private String protectedText(String farmerId, String plaintext) {
+		return plaintext == null ? null : pii.protect(farmerId, plaintext);
+	}
+
 	/**
 	 * Registers a Farmer at the caller's own Collection Center with consent not yet captured.
 	 *
@@ -136,7 +152,7 @@ public class FarmerRepository {
 					.param("mobileNumber", pii.protect(farmerId, farmer.mobileNumber()))
 					.param("mobileNumberHash", mobileIndex.hash(farmer.mobileNumber()))
 					.param("phoneType", farmer.phoneType().name())
-					.param("contactDetails", farmer.contactDetails()).update();
+					.param("contactDetails", protectedText(farmerId, farmer.contactDetails())).update();
 		}
 		catch (DuplicateKeyException duplicate) {
 			// 409 discloses that the number exists, possibly at another center; accepted, ADR-0006 D7. The unique
@@ -171,15 +187,18 @@ public class FarmerRepository {
 	 * Replaces the bank details of a Farmer of the caller's center. With Connector/J's default
 	 * (useAffectedRows=false) the count is rows MATCHED, so 0 means missing or out of scope, never "same values".
 	 *
+	 * @param bankName plaintext, protected here (ADR-0015 D19)
 	 * @param protectedAccountNumber the output of BankAccountProtector.protect, never the plaintext
+	 * @param holderName plaintext, protected here (ADR-0015 D19)
 	 * @return the number of rows matched
 	 * @throws AccessDeniedException when the scope is not a Collection Center scope
 	 */
 	public int updateBankDetails(CallerScope scope, String farmerId, String bankName, String protectedAccountNumber,
 			String holderName) {
 		// TBD-16: plaintext length/format validation and key rotation are open; ADR-0006 D3
-		return jdbc.sql(UPDATE_BANK_DETAILS).param("bankName", bankName).param("accountNumber", protectedAccountNumber)
-				.param("holderName", holderName).param("farmerId", farmerId).param("scopeId", centerId(scope)).update();
+		return jdbc.sql(UPDATE_BANK_DETAILS).param("bankName", protectedText(farmerId, bankName))
+				.param("accountNumber", protectedAccountNumber).param("holderName", protectedText(farmerId, holderName))
+				.param("farmerId", farmerId).param("scopeId", centerId(scope)).update();
 	}
 
 	/** Empty when the Farmer does not exist or is outside the scope; true when bank details are on file. */
@@ -284,17 +303,17 @@ public class FarmerRepository {
 	Optional<FarmerExportRow> findExportRow(CallerScope scope, String farmerId) {
 		return jdbc.sql(EXPORT).param("farmerId", farmerId).param("scopeId", centerId(scope)).query((rs, n) -> {
 			return new FarmerExportRow(rs.getString("farmer_id"), mobile(rs),
-					PhoneType.valueOf(rs.getString("phone_type")), rs.getString("contact_details"),
-					rs.getObject("consent_timestamp", LocalDateTime.class), rs.getString("bank_name"),
-					rs.getString("bank_account_number"), rs.getString("bank_account_holder_name"),
+					PhoneType.valueOf(rs.getString("phone_type")), revealed(rs, "contact_details"),
+					rs.getObject("consent_timestamp", LocalDateTime.class), revealed(rs, "bank_name"),
+					rs.getString("bank_account_number"), revealed(rs, "bank_account_holder_name"),
 					rs.getObject("erased_at", LocalDateTime.class));
 		}).optional();
 	}
 
 	/** Changes contact_details and nothing else. @return rows matched (see updateBankDetails) */
 	public int updateContactDetails(CallerScope scope, String farmerId, String contactDetails) {
-		return jdbc.sql(UPDATE_CONTACT_DETAILS).param("contactDetails", contactDetails).param("farmerId", farmerId)
-				.param("scopeId", centerId(scope)).update();
+		return jdbc.sql(UPDATE_CONTACT_DETAILS).param("contactDetails", protectedText(farmerId, contactDetails))
+				.param("farmerId", farmerId).param("scopeId", centerId(scope)).update();
 	}
 
 	private static String orderBy(FarmerSortField sort, SortDirection order) {
