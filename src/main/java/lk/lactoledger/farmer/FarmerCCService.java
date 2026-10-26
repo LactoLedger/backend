@@ -13,6 +13,7 @@ import lk.lactoledger.common.Page;
 import lk.lactoledger.common.PageParams;
 import lk.lactoledger.common.ResourceNotFoundException;
 import lk.lactoledger.common.security.BankAccountProtector;
+import lk.lactoledger.pdpa.FarmerAlreadyErasedException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,11 +78,13 @@ public class FarmerCCService {
 	 * wins; a repeat call returns the stored record unchanged (idempotent).
 	 *
 	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased (ADR-0015 D20)
 	 */
 	// TBD-07: Staff and Admin identical until decided.
 	@RequiresCollectionCenterRole
 	@Transactional
 	public Farmer recordConsent(CallerScope scope, String farmerId) {
+		refuseErased(scope, farmerId);
 		// DATETIME has no fractional seconds; truncate so the stored value equals the clock reading.
 		LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
 		repository.markConsentCaptured(scope, farmerId, now);
@@ -112,6 +115,7 @@ public class FarmerCCService {
 	 *
 	 * @throws InvalidRequestException when a value is null, blank or too long
 	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased (ADR-0015 D20)
 	 */
 	// TBD-07: Staff and Admin identical until decided.
 	@RequiresCollectionCenterRole
@@ -125,6 +129,7 @@ public class FarmerCCService {
 		if (account.getBytes(StandardCharsets.UTF_8).length > MAX_ACCOUNT_NUMBER_BYTES) {
 			throw new InvalidRequestException();
 		}
+		refuseErased(scope, farmerId);
 		String stored = protector.protect(farmerId, account);
 		if (repository.updateBankDetails(scope, farmerId, bank, stored, holder) == 0) {
 			throw new ResourceNotFoundException();
@@ -151,6 +156,7 @@ public class FarmerCCService {
 	 *
 	 * @throws InvalidRequestException when newType is null
 	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased (ADR-0015 D20)
 	 */
 	// TBD-07: Staff and Admin identical until decided.
 	@RequiresCollectionCenterRole
@@ -159,6 +165,7 @@ public class FarmerCCService {
 		if (newType == null) {
 			throw new InvalidRequestException();
 		}
+		refuseErased(scope, farmerId);
 		// Zero rows means missing or out of scope when the driver counts matched rows; if it were configured to count
 		// changed rows, a same-value update would also be 0, so the re-read keeps that case from becoming a 404.
 		if (repository.updatePhoneType(scope, farmerId, newType) == 0 && repository.findById(scope, farmerId).isEmpty()) {
@@ -203,6 +210,7 @@ public class FarmerCCService {
 	 *
 	 * @throws InvalidRequestException when the value is longer than 255 characters
 	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased (ADR-0015 D20)
 	 */
 	// TBD-07: Staff and Admin identical until decided.
 	@RequiresCollectionCenterRole
@@ -212,9 +220,31 @@ public class FarmerCCService {
 		if (tooLong(contact, MAX_CONTACT_DETAILS)) {
 			throw new InvalidRequestException();
 		}
+		refuseErased(scope, farmerId);
 		// As in updatePhoneType: zero rows may mean "unchanged", so the re-read decides between that and "not found".
 		repository.updateContactDetails(scope, farmerId, contact);
 		return repository.findDetail(scope, farmerId).orElseThrow(ResourceNotFoundException::new);
+	}
+
+	/**
+	 * The one check for "this Farmer may still be changed or paid" (ADR-0015 D20): the Disbursement module calls it
+	 * before it creates a Disbursement. It locks the Farmer row, so an erasure cannot slip in between the check and the
+	 * write of the same transaction.
+	 *
+	 * @throws ResourceNotFoundException when the Farmer is missing or belongs to another Collection Center
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional
+	public void requireNotErased(CallerScope scope, String farmerId) {
+		refuseErased(scope, farmerId);
+	}
+
+	private void refuseErased(CallerScope scope, String farmerId) {
+		if (repository.lockAndReadErased(scope, farmerId).orElseThrow(ResourceNotFoundException::new)) {
+			throw new FarmerAlreadyErasedException();
+		}
 	}
 
 	/**
