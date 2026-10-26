@@ -1,6 +1,6 @@
 # ADR-0015: PDPA Compliance and Data Subject Rights (SRS §3.8, REQ-NF-SEC-3.1 to 3.6, Appendix B.1, B.7, B.11)
 
-- **Status:** **Accepted (D1 to D8). The owner accepted D2 and `erased_at` on 2026-10-26. Hash normalisation is accepted as part of D1. Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37. Addenda D9 to D12 (Prompt 2), D13 to D18 (Prompt 3) and D19 to D24 (Prompt 4) are at the end.**
+- **Status:** **Accepted (D1 to D8). The owner accepted D2 and `erased_at` on 2026-10-26. Hash normalisation is accepted as part of D1. Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37. Addenda D9 to D12 (Prompt 2), D13 to D18 (Prompt 3), D19 to D24 (Prompt 4) and D25 to D28 (Prompt 5) are at the end.**
 - **Date:** 2026-10-26
 - **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
 
@@ -195,8 +195,9 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
   Portal JWT, an Admin reply to an old Inquiry, the Inquiry free text and re-registering the old number stay open). Decided in
   Prompt 3: Ledger entries and `resulting_balance` are in the export (D13) and a second `ERASURE` request is `409` (D14).
   Prompt 4 adds: key rotation for all four keys (TBD-16); verification of TLS on a real host (D24); the HSTS max-age choice
-  (D23); whether the 403 for an unlisted Origin should be the envelope (D22); whether the bank details body should reject
-  unknown properties with 400 (today an extra property is ignored and stored nowhere, REQ-FUNC-PDPA.9).
+  (D23); whether the 403 for an unlisted Origin should be the envelope (D22). The bank details body and unknown properties
+  are decided (D27, no longer open). Prompt 5 adds: whether the Managed MySQL storage and backups are encrypted at rest (D26,
+  unverified); the SMS rate to confirm (D28).
 
 ## What Prompts 2 to 4 will build (high level, not binding)
 
@@ -412,3 +413,91 @@ exists to test.
 **Built or changed in Prompt 4.** Code: `FarmerRepository`, `FarmerCCService`, `DisbursementService`, `SecurityConfig`, V21.
 Migration: V20. Config: `HSTS_MAX_AGE_SECONDS` in `application.yml`, `.env.example` and the README (not a secret). Docs:
 `docs/runbooks/transport-security.md`, `pii-keys.md`, `data-subject-requests.md`, `docs/viva/pdpa-notes.md`.
+
+## Addendum (Prompt 5): D25 to D28, gap closure
+
+All four are ASSUMPTIONS unless a sentence quotes the SRS. They record what Prompt 5 found and decided; the code changes are small
+(the SMS rate setting and its estimator) and everything else is a test or a document.
+
+**D25. Proof of Payment file references (ASSUMPTION).** The files, and the Reversal justification files, are AES-256-GCM encrypted
+on disk under `PROOF_ENCRYPTION_KEY` (ADR-0010 D3, D4). The database column `disbursement.proof_of_payment_file_ref` (and the
+justification column) holds only the server-made random reference `<uuid>.<ext>`. It contains no personal data, is not derived
+from any Farmer value, and is NOT encrypted: encrypting a random name would protect nothing and would stop the database from
+finding the file. The reference is bound into the file as the GCM associated data, so a file copied to another reference does not
+decrypt (a test shows this). What this means for the task wording "Proof of Payment file references": the references are not
+personal data and are stored in plaintext on purpose; the protected thing is the file content, which is ciphertext on disk. A
+person who has the database but not the key and the volume learns only that a file exists. The files may themselves contain a
+Farmer's name or bank details when decrypted, which is why they stay a TBD-33 item for erasure.
+
+**D26. What "financial data" means in REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 (ASSUMPTION; the last point is NOT verified).** The
+application-layer AES-256 covers the Farmer PII (registered mobile number, contact details) and the bank account details (bank
+name, holder name, account number), and the Proof of Payment files. Ledger entries, Milk Intake Records and Disbursement amounts
+stay as DECIMAL columns, because the Ledger rules need them in SQL: arithmetic on `ledger_balance`, the non-negative balance CHECK
+and the balance replay audit (Invariants 3 and 4, ADR-0008). Encrypting them would break those rules. Their protection is:
+
+- Collection Center scoping at the data-access layer (Invariant 6; a caller of another center gets `404`);
+- TLS in transit (REQ-FUNC-PDPA.5, which stays In Progress until a host is verified, D24);
+- encryption of the database storage and its backups BELOW the application, which is **NOT verified**. Before the pilot the
+  project owner must check, in the documentation of the chosen DigitalOcean Managed MySQL plan, whether the storage and the
+  backups are encrypted at rest, and record the answer (`docs/runbooks/transport-security.md`, section "Encryption below the
+  application"). This ADR does not claim it. If the answer is no, "AES-256 at rest for all financial data" is not met for these
+  columns and the owner must decide (for example another plan, or a documented exception).
+
+This reading of "financial data" is an interpretation: the SRS does not list the columns. It is recorded in TBD-37.
+
+**D27. Unknown property on the bank details route (DECIDED by the owner).** `PUT /api/v1/farmers/:id/bank-details` ignores a property
+it does not know and stores it nowhere (a test proves that only the three bank columns change). The owner decided to keep this
+behaviour. It is no longer an open item (it is removed from the Open items above, from `docs/viva/pdpa-notes.md`, and the
+REQ-FUNC-PDPA.9 note in the SRS already says "an extra property is stored nowhere").
+
+**D28. Lock-order audit, and the SMS cost decision (ASSUMPTION).**
+- *Lock-order audit:* one inversion was found and fixed (the Disbursement flag); every other path already locks the Farmer row
+  first. The table and the evidence are in "Lock-order audit result" below. `FarmerCCService.lockFarmer` and one line in
+  `DisbursementService.flagDisbursement` are the only code change; no Ledger arithmetic changed.
+- *REQ-FUNC-PDPA.7:* the rate is configuration (`SMS_COST_PER_MESSAGE_LKR`, default `0.90`, "approximately", must be above zero),
+  held by `SmsCostProperties`. `SmsCostEstimator.estimate(long)` is a pure BigDecimal calculation (scale 2, `HALF_UP`, a negative
+  count is refused). It is a seam: nothing in the application calls it at runtime, and nothing is automated. How to count a billing
+  period, and why the count is a lower bound (Inquiry-reply SMS are not stored in `sms_receipt`; failed sends are), is in
+  `docs/runbooks/sms-budget.md`. The exact current Notify.lk rate is a placeholder to confirm (TBD-37). SMS dispatch is unchanged.
+
+### Lock-order audit result (Prompt 5, part B)
+
+Reason: `DisbursementService.createDisbursement` takes the Farmer row lock (`FarmerCCService.requireNotErased`, `FOR UPDATE`) before it
+reads the balance (D20). Method: every `FOR UPDATE` in `src/main` was listed (six statements: `LedgerRepository.LOCK_BALANCE`,
+`ENTRY_FOR_INTAKE`, `ENTRY_FOR_DISBURSEMENT`, `FarmerRepository.LOCK_ERASED`, `DataSubjectRequestRepository.FIND_FOR_UPDATE`; the
+Farmer row lock of `lockLedger` and of `lockAndReadErased` is the same row), plus every `UPDATE` or `INSERT ... SELECT` that joins
+`farmer`, `disbursement` or `ledger_entry`. Row locks were then MEASURED on MySQL 8.4 (`performance_schema.data_locks`) for the two
+statements whose lock set was not obvious. Findings: `UPDATE disbursement d JOIN farmer f ...` (flag, proof upload moves) takes an
+exclusive record lock on the Disbursement row AND a shared record lock on the Farmer row. F = Farmer row, D = Disbursement row,
+L = Ledger entry rows, R = Data Subject request row. "Fs" is the shared Farmer lock taken by a join.
+
+| Transaction | Lock order (explicit locks in bold) | Verdict |
+| --- | --- | --- |
+| Milk Intake Record (`IntakeService.record`) | **F** (`lockLedger`), insert Intake row, **L** (`ENTRY_FOR_INTAKE`, insert entry), update F balance | F first |
+| Disbursement create | **F** (`requireNotErased`), then insert D (new row) | F first |
+| Disbursement confirm (proof upload) | **F** (`lockLedger`), D (two compare-and-set moves), **L** (`ENTRY_FOR_DISBURSEMENT`, insert decrease) | F first |
+| Disbursement flag, BEFORE this change | D (X, the UPDATE), then Fs | **inversion** |
+| Disbursement flag, AFTER this change | **F** (`lockFarmer`), D | F first |
+| Reversal | **F** (`lockLedger`), D (insert Reversal row, shared on the original), **L** (insert increase) | F first |
+| Farmer write routes (bank, contact, phone type, consent) | **F** (`refuseErased`), update the same F row | F only |
+| Data Subject request create | **F** (`lockAndReadErased`), insert R (a NEW row) | F, then a new row |
+| Data Subject request fulfil, ACCESS | **R** (`FIND_FOR_UPDATE`), reads (no locks), Fs (the `markFulfilled` join) | R, then Fs |
+| Data Subject request fulfil, ERASURE | **R**, F (`pseudonymise` UPDATE), Portal credential and session rows, `sms_receipt` rows | R, then F |
+| Ledger balance, audit, export reads | no row lock (plain reads) | none |
+
+Verdict:
+- One inversion: the flag updated the Disbursement row first and then took a shared lock on the Farmer row (observed: with the
+  Farmer row locked by another transaction, the flag already held a lock on the Disbursement row while it waited). Every other path
+  takes the Farmer row first. A deadlock needs a flag whose pre-read is stale and a Reversal on the same original in the same instant,
+  so it is rare, and InnoDB would have aborted one transaction with a rollback (no Ledger damage, but one caller would see an
+  error). Fix: the flag calls `FarmerCCService.lockFarmer` (the Farmer row lock only, no erased check, so an erased Farmer's
+  Disbursement can still be flagged, D20) after its validation and before the compare-and-set update. This amends the ADR-0011 D3
+  sentence "no lock": the flag still makes no Ledger call and writes no Ledger or balance value. Test:
+  `FlagLockOrderIntegrationTest` (fails on the old order, passes now) and the order check in `DisbursementServiceFlagTest`.
+- The request fulfil takes R before F, which is the reverse of "F first". It was left unchanged on purpose: the only path that locks
+  F then R (create) inserts a NEW request row that no fulfil can hold, and two fulfils of one request serialise on R, so no cycle can
+  form. If a later path locks an EXISTING request row after a Farmer row, revisit this.
+- Limits: the order of the locks inside ONE join statement is MySQL's choice and cannot be read from `data_locks`; the table orders
+  statements, not the locks inside a statement. Locks on `milk_intake_record`, `sms_receipt` and the Portal tables were not
+  measured; they are always taken after the Farmer row in the paths above. The lock wait timeout is MySQL's default; nothing in
+  the application changes it.
