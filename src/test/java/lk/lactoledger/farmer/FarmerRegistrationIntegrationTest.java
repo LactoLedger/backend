@@ -225,7 +225,8 @@ class FarmerRegistrationIntegrationTest extends AbstractMySqlIntegrationTest {
 				.isEqualTo(PiiFixtures.hash(mobile));
 		assertThat(stored.values().stream().filter(v -> v instanceof String).map(String::valueOf))
 				.noneMatch(v -> v.contains(mobile));
-		assertThat(stored.get("contact_details")).isEqualTo("Near the well");
+		assertThat((String) stored.get("contact_details")).startsWith("v1:").doesNotContain("Near the well");
+		assertThat(PiiFixtures.reveal(farmerId, (String) stored.get("contact_details"))).isEqualTo("Near the well");
 		assertThat(stored.get("ledger_balance")).isEqualTo(DbFixtures.dec("0.00"));
 		assertThat(stored.get("consent_signature_captured")).isIn(false, 0);
 		assertThat(stored.get("consent_timestamp")).isNull();
