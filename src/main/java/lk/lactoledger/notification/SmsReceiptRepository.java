@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import lk.lactoledger.common.security.PiiProtector;
+
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -27,21 +29,28 @@ class SmsReceiptRepository {
 
 	private final JdbcClient jdbc;
 	private final Clock clock;
+	private final PiiProtector pii;
 
-	SmsReceiptRepository(JdbcClient jdbc, Clock clock) {
+	SmsReceiptRepository(JdbcClient jdbc, Clock clock, PiiProtector pii) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+		this.pii = pii;
 	}
 
 	boolean existsForIntake(String intakeId) {
 		return jdbc.sql(EXISTS).param("intakeId", intakeId).query(Integer.class).single() > 0;
 	}
 
-	/** False when a receipt already exists for the Intake (idx_sms_receipt_intake, Invariant 3); true otherwise. */
+	/**
+	 * The number is stored as ciphertext bound to the Farmer id (ADR-0015 D1). Nothing reads the column back: the SMS
+	 * itself is addressed from the event.
+	 * <p>
+	 * False when a receipt already exists for the Intake (idx_sms_receipt_intake, Invariant 3); true otherwise.
+	 */
 	boolean insert(SmsReceiptRow row) {
 		try {
 			jdbc.sql(INSERT).param("id", UUID.randomUUID().toString()).param("intakeId", row.intakeId())
-					.param("mobile", row.mobileNumber()).param("volume", row.volumeLiters()).param("lr", row.lr())
+					.param("mobile", pii.protect(row.farmerId(), row.mobileNumber())).param("volume", row.volumeLiters()).param("lr", row.lr())
 					.param("fat", row.fatPercent()).param("snf", row.snf()).param("balance", row.accumulatedBalance())
 					.param("deliveredAt", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)).update();
 			return true;
