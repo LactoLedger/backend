@@ -1415,7 +1415,7 @@ _HTTP Error Responses (all three routes):_
 | `REQ-NF-SCAL-6.2` | All MySQL database tables (Farmer, Collection Center, Collection Center Staff/Admin, Milk Intake Record, Ledger, Disbursement, SMS Receipt, Farmer Portal Session, Inquiry, Aggregator Management Official) shall be normalized to Third Normal Form (3NF), per Appendix B, to eliminate redundancy and support future scaling without schema rework. | [Medium] |
 | `REQ-NF-SCAL-6.3` | The Event-Driven decoupling between Milk Intake Record creation and SMS dispatch (per REQ-FUNC-SMS.3) shall allow the SMS/Notification layer to be scaled or queued independently of the core API, per the Deep Research Note's Event Bus/Message Broker description.                                                 | [Medium] |
 
-> **Note (ADR-0015):** Prompt 2 (built, passing tests) moved `REQ-FUNC-PDPA.4` and `REQ-NF-SEC-3.1` from Not Started to In Progress, not Done: the registered mobile number is now AES-256-GCM ciphertext (`TC-WB-PDPA-01`, mobile number part), but `contact_details`, `bank_name` and `bank_account_holder_name` are still plaintext PII, so the "all Farmer PII" wording is not yet met. No other Status changed: `REQ-FUNC-FARMCC.1`, `REQ-FUNC-FARMCC.7`, `REQ-FUNC-PORTAL.1` and `REQ-NF-PERF-1.4` keep their values and their tests were updated for the hash-based duplicate check, login and exact-match list search. Prompt 3 (built, passing tests) moved `REQ-FUNC-PDPA.3` and `REQ-NF-SEC-3.6` from Not Started to In Progress, not Done: the request log, the 21-day due date, the overdue flag and the daily warning, the export and the erasure all have passing tests (`TC-BB-PDPA-11`, `-12`, `-13`, `TC-WB-PDPA-03`), but erasure is TBD-33 option (b) as an assumption and still open (Proof of Payment and Reversal justification files, Inquiry text), and the daily warning needs a person to act on it (TBD-10). `REQ-FUNC-PDPA.1`, `.9` and `.10` keep their values: no new test targets them. Prompt 4 (built, passing tests; ADR-0015 D19 to D24): `contact_details`, `bank_name` and `bank_account_holder_name` are now ciphertext (V20, V21, `TC-WB-PDPA-01`), but `REQ-FUNC-PDPA.4` and `REQ-NF-SEC-3.1` stay In Progress: key rotation is open (TBD-16) and the Inquiry free text is not encrypted. `REQ-FUNC-PDPA.5` and `REQ-NF-SEC-3.2` move from Not Started to In Progress, not Done: the application sends HSTS and the other headers (tested), but TLS ends at Nginx and no host is verified (D24). `REQ-NF-SEC-3.5` moves to Done (CORS tests through the real filter chain, D22). `REQ-FUNC-PDPA.2` moves to In Progress, following `REQ-FUNC-FARMCC.2`, which is In Progress. `REQ-FUNC-PDPA.9` moves to Done (the bank details body has exactly the three fields and an extra property is stored nowhere) and `REQ-FUNC-PDPA.10` to Done (the Portal analytics tests of `REQ-FUNC-PORTAL.5`). `REQ-FUNC-PDPA.1`, `.6`, `.7`, `.8` and `REQ-NF-SEC-3.4` keep their values: no test targets them directly. `REQ-FUNC-PDPA.3` and `REQ-NF-SEC-3.6` stay In Progress (TBD-33). Test cases for the new behaviour have no ID in this table yet; they are named in the ADR-0015 hand-over, not invented here. Test cases for the new behaviour (log, list, fulfil, overdue, erasure) have no ID in this table yet; they are proposed in the ADR-0015 hand-over, not invented here.
+> **Note (ADR-0015):** Prompt 2 (built, passing tests) moved `REQ-FUNC-PDPA.4` and `REQ-NF-SEC-3.1` from Not Started to In Progress, not Done: the registered mobile number is now AES-256-GCM ciphertext (`TC-WB-PDPA-01`, mobile number part), but `contact_details`, `bank_name` and `bank_account_holder_name` are still plaintext PII, so the "all Farmer PII" wording is not yet met. No other Status changed: `REQ-FUNC-FARMCC.1`, `REQ-FUNC-FARMCC.7`, `REQ-FUNC-PORTAL.1` and `REQ-NF-PERF-1.4` keep their values and their tests were updated for the hash-based duplicate check, login and exact-match list search. Prompt 3 (built, passing tests) moved `REQ-FUNC-PDPA.3` and `REQ-NF-SEC-3.6` from Not Started to In Progress, not Done: the request log, the 21-day due date, the overdue flag and the daily warning, the export and the erasure all have passing tests (`TC-BB-PDPA-11`, `-12`, `-13`, `TC-WB-PDPA-03`), but erasure is TBD-33 option (b) as an assumption and still open (Proof of Payment and Reversal justification files, Inquiry text), and the daily warning needs a person to act on it (TBD-10). `REQ-FUNC-PDPA.1`, `.9` and `.10` keep their values: no new test targets them. Prompt 4 (built, passing tests; ADR-0015 D19 to D24): `contact_details`, `bank_name` and `bank_account_holder_name` are now ciphertext (V20, V21, `TC-WB-PDPA-01`), but `REQ-FUNC-PDPA.4` and `REQ-NF-SEC-3.1` stay In Progress: key rotation is open (TBD-16) and the Inquiry free text is not encrypted. `REQ-FUNC-PDPA.5` and `REQ-NF-SEC-3.2` move from Not Started to In Progress, not Done: the application sends HSTS and the other headers (tested), but TLS ends at Nginx and no host is verified (D24). `REQ-NF-SEC-3.5` moves to Done (CORS tests through the real filter chain, D22). `REQ-FUNC-PDPA.2` moves to In Progress, following `REQ-FUNC-FARMCC.2`, which is In Progress. `REQ-FUNC-PDPA.9` moves to Done (the bank details body has exactly the three fields and an extra property is stored nowhere) and `REQ-FUNC-PDPA.10` to Done (the Portal analytics tests of `REQ-FUNC-PORTAL.5`). `REQ-FUNC-PDPA.1`, `.6`, `.7`, `.8` and `REQ-NF-SEC-3.4` keep their values: no test targets them directly. `REQ-FUNC-PDPA.3` and `REQ-NF-SEC-3.6` stay In Progress (TBD-33). Test cases for the new behaviour have no ID in this table yet; they are named in the ADR-0015 hand-over, not invented here. Test cases for the new behaviour (log, list, fulfil, overdue, erasure) have no ID in this table yet; they are proposed in the ADR-0015 hand-over, not invented here. Prompt 5 (ADR-0015 D25 to D28): `REQ-FUNC-PDPA.7` moves to Done (the rate setting and the estimator have passing unit and property tests; the exact current Notify.lk rate is a placeholder to confirm, TBD-37, and nothing is automated: `docs/runbooks/sms-budget.md`). `REQ-FUNC-PDPA.1` moves to In Progress, not Done: one integration test shows that the bank details, the contact details, the mobile number and the Proof of Payment files are ciphertext and that another center gets the same 404 as for the Ledger balance, but the protections the requirement points to below the application (TLS, `REQ-FUNC-PDPA.5`; encryption of the database storage and backups, D26) are not verified. `REQ-FUNC-PDPA.6` moves to In Progress: a test shows there is no DPO or super administrator role or action, and the trigger threshold stays open (TBD-10). `REQ-FUNC-PDPA.8` moves to In Progress, like `REQ-NF-PERF-1.1`: existing tests bound one dispatch attempt by the configured timeouts (4.5 s), and no test or measurement shows the real gateway latency.
 
 ### 5.7 Software Quality Attributes
 
@@ -2114,10 +2114,11 @@ flowchart TB
         DisbursementService["Disbursement Lifecycle Service"]
         InquiryService["Inquiry Management Service"]
         NotificationService["Notification Service<br/>(async, non-blocking)"]
+        DataSubjectService["Data Subject Request Service<br/>(21-day window, export, erasure)"]
     end
 
-    subgraph DataTier["Data Tier — Encrypted Persistence"]
-        Datastore["Encrypted Relational Datastore<br/>(AES-256 at rest)"]
+    subgraph DataTier["Data Tier — Persistence"]
+        Datastore["Relational Datastore<br/>(Farmer PII and bank columns AES-256-GCM encrypted by the application;<br/>storage and backup encryption below the application: unverified, ADR-0015 D26)"]
     end
 
     subgraph ExternalTier["External Notification Gateway"]
@@ -2129,6 +2130,7 @@ flowchart TB
     StaffPWA -- "HTTPS / JSON + JWT" --> IntakeService
     StaffPWA -- "HTTPS / JSON + JWT" --> DisbursementService
     StaffPWA -- "HTTPS / JSON + JWT" --> InquiryService
+    StaffPWA -- "HTTPS / JSON + JWT (logs and fulfils on the Farmer's behalf)" --> DataSubjectService
 
     FarmerPortalUI -- "HTTPS / JSON + JWT" --> AuthService
     FarmerPortalUI -- "HTTPS / JSON + JWT" --> InquiryService
@@ -2153,6 +2155,7 @@ flowchart TB
     LedgerService --> Datastore
     DisbursementService --> Datastore
     InquiryService --> Datastore
+    DataSubjectService --> Datastore
 ```
 
 _Architectural note: This diagram deliberately omits framework/DB-specific labels (e.g. "Spring Boot Controller," "MySQL"). See §2.4 (Operating Environment) for the concrete technology mapping of each business-oriented layer above._
@@ -2216,7 +2219,7 @@ graph LR
 | UC-09       | Reply to Inquiry                    | Collection Center Staff/Admin                                | Reply to an Inquiry scoped to their own Collection Center, per Components 5 and 7.            |
 | UC-10       | View Farmer Portal Dashboard        | Farmer (smartphone-enabled)                                  | View own-data-only trend analytics, per Component 7.                                          |
 | UC-11       | View Aggregate Dashboard            | Aggregator Management                                        | Read-only, macro-level analytics, per Component 1.                                            |
-| UC-12       | Request Data Subject Access/Erasure | Farmer                                                       | PDPA access/erasure request within the 21-day window, per Component 8.                        |
+| UC-12       | Request Data Subject Access/Erasure | Farmer                                                       | PDPA access/erasure request within the 21-day window, per Component 8. `[ASSUMPTION — ADR-0015 D4:]` today a Collection Center Staff or Admin logs it on the Farmer's behalf; the Farmer has no route of their own. |
 
 ---
 
@@ -2229,12 +2232,15 @@ erDiagram
     FARMER ||--o{ LEDGER_ENTRY : owns
     FARMER ||--o{ INQUIRY : submits
     FARMER ||--o| FARMER_PORTAL_SESSION : "logs into (if smartphone-enabled)"
+    FARMER ||--o{ DATA_SUBJECT_REQUEST : "is the subject of"
 
     COLLECTION_CENTER ||--o{ COLLECTION_CENTER_STAFF : employs
     COLLECTION_CENTER ||--o{ MILK_INTAKE_RECORD : records
     COLLECTION_CENTER ||--o{ INQUIRY : "scopes visibility of (Invariant 6)"
 
     COLLECTION_CENTER_STAFF ||--o{ DISBURSEMENT : initiates
+    COLLECTION_CENTER_STAFF ||--o{ DATA_SUBJECT_REQUEST : "logs (logged_by_staff_id)"
+    COLLECTION_CENTER_STAFF |o--o{ DATA_SUBJECT_REQUEST : "resolves (resolved_by_staff_id, once fulfilled)"
 
     MILK_INTAKE_RECORD ||--|| SMS_RECEIPT : "triggers exactly one (Invariant 3)"
     MILK_INTAKE_RECORD ||--o{ LEDGER_ENTRY : "increases balance via"
@@ -2244,11 +2250,16 @@ erDiagram
 
     FARMER {
         string farmer_id PK
-        string mobile_number
+        string mobile_number "encrypted (AES-256-GCM, v1:), PII_ENCRYPTION_KEY"
+        string mobile_number_hash "HMAC-SHA256 blind index, UNIQUE"
         string phone_type
-        boolean consent_signature_captured
+        boolean consent_signature_captured "plaintext (ADR-0015 D2)"
         decimal ledger_balance
-        string bank_account_number
+        string contact_details "encrypted (AES-256-GCM, v1:), NULL"
+        string bank_name "encrypted (AES-256-GCM, v1:), NULL"
+        string bank_account_number "encrypted (AES-256-GCM, v1:), BANK_ACCOUNT_ENCRYPTION_KEY, NULL"
+        string bank_account_holder_name "encrypted (AES-256-GCM, v1:), NULL"
+        datetime erased_at "NULL until an erasure is fulfilled"
     }
 
     COLLECTION_CENTER {
@@ -2304,7 +2315,19 @@ erDiagram
     SMS_RECEIPT {
         string sms_receipt_id PK
         string intake_id FK
-        string farmer_mobile_number
+        string farmer_mobile_number "encrypted (AES-256-GCM, v1:), PII_ENCRYPTION_KEY"
+    }
+
+    DATA_SUBJECT_REQUEST {
+        string request_id PK
+        string farmer_id FK
+        string request_type "ENUM ACCESS, ERASURE"
+        string status "ENUM OPEN, FULFILLED"
+        datetime received_at "server UTC clock"
+        datetime due_at "received_at plus 21 days"
+        datetime resolved_at "NULL until fulfilled"
+        string logged_by_staff_id FK
+        string resolved_by_staff_id FK "NULL until fulfilled"
     }
 
     FARMER_PORTAL_SESSION {
@@ -2465,6 +2488,35 @@ stateDiagram-v2
 ```
 
 _Consistency note: Every state drawn above is a value of the Appendix B.6 `status` ENUM (`INITIATED`, `PROOF_UPLOADED`, `CONFIRMED`, `DISPUTED`; `FLAGGED` is the reserved synonym), matching Appendix C.3 and knowledge_base.md Rules 5 and 7. There is no `REVERSED` status and no pseudo-state: the Reversal is a separate row in status `CONFIRMED`, linked to the original by `reversal_of_disbursement_id`._
+
+---
+
+#### D.6 Data Subject Request State Diagram
+
+`[ASSUMPTION — ADR-0015 D5, D15, D18; TBD-37.]`
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN : logRequest(farmerId, requestType)<br/>(REQ-FUNC-PDPA.3)<br/>received_at = server UTC clock<br/>due_at = received_at + 21 days
+
+    OPEN --> FULFILLED : fulfilRequest()<br/>(Collection Center Admin)<br/>ONE transaction with the work
+
+    note right of OPEN
+        "Overdue" is NOT a state: it is derived
+        (status OPEN and now strictly after due_at)
+        and never stored. At most one OPEN request
+        per Farmer per request_type (a second is 409).
+    end note
+
+    note right of FULFILLED
+        ACCESS: a repeat fulfil re-reads the export
+        and changes nothing. ERASURE: a repeat fulfil
+        is refused (409). Erasure pseudonymises the
+        Farmer and keeps the Ledger (TBD-33).
+    end note
+```
+
+_Consistency note: The two states are the values of the Appendix B.11 `status` ENUM (`OPEN`, `FULFILLED`). There is no transition out of `FULFILLED` and no cancel state._
 
 ---
 
@@ -2758,14 +2810,14 @@ _[Wireframe image placeholder]_
 | `REQ-FUNC-PORTAL.8`  | Inquiry reply — persisted                                           | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-08`                    | Done        |
 | `REQ-FUNC-PORTAL.9`  | Inquiry reply — Portal visibility (additive to SMS)                 | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-09`                    | Done        |
 | `REQ-FUNC-PORTAL.10` | Cross-Farmer access rejection                                       | Component 7 | Y.G.P.C. Thilakarathna | `TC-BB-PORTAL-10`, `TC-WB-PORTAL-03` | Done        |
-| `REQ-FUNC-PDPA.1`    | PDPA scope — PII and financial data incl. bank/PoP                  | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-01`                      | Not Started |
+| `REQ-FUNC-PDPA.1`    | PDPA scope — PII and financial data incl. bank/PoP                  | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-01`                      | In Progress |
 | `REQ-FUNC-PDPA.2`    | Consent capture, digitally logged                                   | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-02`                      | In Progress |
 | `REQ-FUNC-PDPA.3`    | 21-day Data Subject Rights response window                          | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-03`, `TC-BB-PDPA-11`, `TC-BB-PDPA-13`, `TC-WB-PDPA-03`                    | In Progress |
 | `REQ-FUNC-PDPA.4`    | AES-256 encryption at rest                                          | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-04`, `TC-WB-PDPA-01`     | In Progress |
 | `REQ-FUNC-PDPA.5`    | HTTPS/TLS encryption in transit                                     | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-05`                      | In Progress |
-| `REQ-FUNC-PDPA.6`    | DPO trigger condition (not required at pilot scale)                 | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-06`                      | Not Started |
-| `REQ-FUNC-PDPA.7`    | SMS cost tracking (~LKR 0.90/message)                               | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-07`                      | Not Started |
-| `REQ-FUNC-PDPA.8`    | SMS latency cross-reference (<5s)                                   | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-08`                      | Not Started |
+| `REQ-FUNC-PDPA.6`    | DPO trigger condition (not required at pilot scale)                 | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-06`                      | In Progress |
+| `REQ-FUNC-PDPA.7`    | SMS cost tracking (~LKR 0.90/message)                               | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-07`                      | Done        |
+| `REQ-FUNC-PDPA.8`    | SMS latency cross-reference (<5s)                                   | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-08`                      | In Progress |
 | `REQ-FUNC-PDPA.9`    | Data-minimization — bank details                                    | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-09`                      | Done        |
 | `REQ-FUNC-PDPA.10`   | Data-minimization — Farmer Portal analytics (Constraint 8a)         | Component 8 | Y.G.P.C. Thilakarathna | `TC-BB-PDPA-10`, `TC-WB-PDPA-02`     | Done        |
 | `REQ-NF-PERF-1.1`    | SMS dispatch latency (<5s)                                          | —           | Y.G.P.C. Thilakarathna | `TC-PERF-01`                         | In Progress |
@@ -2838,7 +2890,7 @@ _[Wireframe image placeholder]_
 | TBD-34 | §3.6 (REQ-FUNC-DISB.4, .6, .7, .10, .11); Appendix B.6; ADR-0010, ADR-0011, ADR-0013 | Audit attribution. B.6 records who created a Disbursement (`initiating_staff_id`, which for a Reversal row is the approving Admin) and `created_at`. It does not record who confirmed it or when, who flagged it or when, why a Reversal was made (the reason is validated but not stored, TBD-30), or who changed a Collection Center's cadence (ADR-0013 D4). The SRS requires none of this. NONE of the options below is implemented. Options: (a) nullable columns `confirmed_at`, `confirmed_by_staff_id`, `flagged_at` and `flagged_by_staff_id` (a migration, a B.6 change and a few lines of code), plus a column or table for the Reversal reason and the cadence change if wanted; (b) a general append-only `disbursement_event` table (heavier, one design for every event). The owner must decide whether the audit needs these facts, and which option. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-35 | §3.7 (REQ-FUNC-PORTAL.4, .5); §4.3.4 (`GET /api/v1/portal/dashboard`); Appendix B.4, B.6; ADR-0014 | Dashboard assumptions (stage 2). (1) Months are UTC calendar months, because timestamps are stored in UTC; a Sri Lankan delivery between 00:00 and 05:30 local time falls in the previous UTC day, so near a month boundary it can be counted in the previous month. (2) The quality trend is the simple average per Intake, not volume-weighted; a volume-weighted average would reflect payout more closely. (3) `paidAmount` counts original Disbursements in `CONFIRMED`, `DISPUTED` or `FLAGGED` status (the Ledger decrease has been applied) by Disbursement date, and `reversedAmount` counts `CONFIRMED` Reversal Disbursements by Disbursement date; `INITIATED` and `PROOF_UPLOADED` rows count nowhere. (4) The window defaults to 6 months and is capped at 24. NONE of these is confirmed by the SRS. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-36 | §3.7 (REQ-FUNC-PORTAL.6 to .9); §3.5 (REQ-FUNC-SMS.4 to .6); §4.3.4 (Inquiry routes); Appendix B.9; ADR-0014 | Inquiry assumptions (stage 3). (1) `inquiryText` and `replyText` are 1 to 1000 characters after trimming; the reply is stored whole and only the SMS is cut (ADR-0009 A1, TBD-26). (2) An Inquiry takes one reply: a second reply is `409 Inquiry already replied`; there is no edit and no close. (3) Reply is Collection Center Admin-only (BR-06, REQ-FUNC-PORTAL.8; action `REPLY_TO_INQUIRY`, TBD-07) while the inbox is open to Staff and Admin (the SRS view table). (4) An Inquiry of another Collection Center is `404 Resource not found`, the same as a missing one, not the `403` of the former SRS row (ADR-0005 G5). (5) There is no duplicate-submission protection: two identical submissions create two Inquiries. (6) `REPLIED` is the only status after `OPEN`. (7) The text "Reply text is required" is an assumption; the SRS table gives only "Inquiry text is required". (8) The submit body accepts only `inquiryText`; any other property is a `400`. (9) The JSON body of `POST /api/v1/inquiries` and `PUT /api/v1/inquiries/:id/reply` is limited to 8192 bytes (`INQUIRY_MAX_BODY_BYTES`, ADR-0014 D23); a larger one is the same `400 Invalid request`, not a `413`. There is still no limit on the number of Inquiries per Farmer (owner decision, TBD-19). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
-| TBD-37 | §3.8 (REQ-FUNC-PDPA.3, .4); §5.3 (REQ-NF-SEC-3.1, 3.6); §4.3.4 (`GET /api/v1/farmers`, `/api/v1/pdpa/requests` routes); Appendix B.1, B.7, B.11; knowledge_base.md §2; ADR-0015 | PDPA component assumptions (all ASSUMPTION, none confirmed by the SRS). (1) D1: `mobile_number` and `sms_receipt.farmer_mobile_number` are AES-256-GCM ciphertext (`PII_ENCRYPTION_KEY`); `mobile_number_hash` (HMAC-SHA256 under `PII_BLIND_INDEX_KEY`) carries the unique index; login and the duplicate check use the hash; the hash input is the Notify.lk form (rule A2) when recognised, so `0712345678` and `+94712345678` become one Farmer (a behaviour change); the Farmer list search is exact match and the `mobileNumber` sort is removed (§4.3.4 edited); a backfill migration is needed for existing rows (risk and rollback in ADR-0015). (2) D2: consent fields stay plaintext; the amended wording of REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 was accepted by the owner 2026-10-26 and is applied in §3.8 and §5.3. (3) D3: erasure is pseudonymisation behind `ErasureHandler` (TBD-33); new nullable Farmer attribute `erased_at` (REQ-FUNC-FARMCC.8; knowledge_base.md §2; accepted by the owner 2026-10-26); an issued Portal JWT stays valid until expiry; a second ERASURE request for an already erased Farmer is undecided. (4) D4: a Staff or Admin logs a request for a Farmer of their own center, an Admin lists and fulfils (`VIEW_DATA_SUBJECT_REQUESTS`, `FULFIL_DATA_SUBJECT_REQUEST`, TBD-07); no Farmer Portal route; "authorized representative" is out of scope. (5) D5/D6: the B.11 columns; at most one `OPEN` request per Farmer per type, a second is `409` (the texts "Request already open" and "Request already fulfilled" are assumptions); `due_at` is `received_at` plus 21 days; overdue is derived; the list defaults to `OPEN`, sorted by `due_at`; the ACCESS export holds the profile (bank number last four digits only), Intake, Disbursement and Inquiry history and Ledger entries (Ledger entries are an assumption, and `resulting_balance` exposes the balance); Proof of Payment files are not in the export. (6) D7: a daily check (`PDPA_OVERDUE_CHECK_CRON`, default `0 0 6 * * *` in Asia/Colombo; `PDPA_DUE_SOON_DAYS`, default 3) logs ids and counts only. (7) D8: built in Prompt 4 (item 10); TLS termination is infrastructure work. (8) D9 to D12 (built, Prompt 2): V16 (SQL), V17 (the one Java migration, a recorded exception to SQL-first ADR-0001, registered as a Spring bean because Spring Boot passes `JavaMigration` beans to Flyway), V18 (SQL); the backfill aborts before writing on a hash collision and names Farmer ids only, and reads all candidate rows into memory; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` have no defaults and must differ; one `MobileNumberNormalizer` for every hash; `AesGcmPiiProtector` deliberately repeats the bank scheme; the two new crypto classes are added by name to the allowed set of `BankAccountAccessArchTest`; the new keys must be set before the first start after this change, because the application runs Flyway itself. (9) D13 to D18 (built, Prompt 3; the table is V19): Ledger entries are in the ACCESS export with `resulting_balance` (owner decision, D13); a second ERASURE request for an erased Farmer is `409` "Farmer already erased", an ACCESS request for an erased Farmer returns the profile as erased (D14); a repeat `fulfil` of a `FULFILLED` ACCESS request re-reads the export and changes nothing, of an ERASURE request is `409` (D15); a new Milk Intake Record for an erased Farmer is refused with the existing "Farmer not found or registration incomplete" `404` (D16); fixed 409 texts "Request already open", "Request already fulfilled", "Farmer already erased" (D17); overdue means strictly after `due_at`, all times are the server UTC clock, `due_at` is computed in one place (D18). Paths an erased Farmer can still reach, NOT changed (D16): a new Disbursement (CASH; BANK is refused because the bank number is gone); an Admin's reply to an old Inquiry (the SMS goes to the placeholder number and the gateway client rejects it); an already issued Farmer Portal JWT (new login is impossible); the Farmer update routes (bank details, contact details, phone type, consent), which can store new personal data on the row; registering the old number again as a new Farmer; Inquiry text the Farmer wrote. (10) D19 to D24 (built, Prompt 4; V20 is SQL, V21 is the second Java migration): `contact_details`, `bank_name` and `bank_account_holder_name` are AES-256-GCM ciphertext under `PII_ENCRYPTION_KEY` (widths 1536, 640, 640, B.1), `bank_account_number` is not migrated (D19); V21 encrypts every non-NULL value with no "already encrypted" test and relies on Flyway running it once in one transaction (D21); the Farmer write routes and a new Disbursement refuse an erased Farmer with `409` "Farmer already erased", which narrows item (9) (D20): still open are an issued Portal JWT, an Admin reply to an old Inquiry, the Inquiry free text and re-registration of the old number; the unlisted-Origin `403` keeps Spring's plain-text body and no handler was added (D22); `Strict-Transport-Security` (default 30 days via `HSTS_MAX_AGE_SECONDS`, no `includeSubDomains`, no `preload`), `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` are emitted by the application, X-Forwarded headers are not trusted, and Nginx must not add HSTS (D23); REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 stay In Progress until a host is verified (D24). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-37 | §3.8 (REQ-FUNC-PDPA.3, .4); §5.3 (REQ-NF-SEC-3.1, 3.6); §4.3.4 (`GET /api/v1/farmers`, `/api/v1/pdpa/requests` routes); Appendix B.1, B.7, B.11; knowledge_base.md §2; ADR-0015 | PDPA component assumptions (all ASSUMPTION, none confirmed by the SRS). (1) D1: `mobile_number` and `sms_receipt.farmer_mobile_number` are AES-256-GCM ciphertext (`PII_ENCRYPTION_KEY`); `mobile_number_hash` (HMAC-SHA256 under `PII_BLIND_INDEX_KEY`) carries the unique index; login and the duplicate check use the hash; the hash input is the Notify.lk form (rule A2) when recognised, so `0712345678` and `+94712345678` become one Farmer (a behaviour change); the Farmer list search is exact match and the `mobileNumber` sort is removed (§4.3.4 edited); a backfill migration is needed for existing rows (risk and rollback in ADR-0015). (2) D2: consent fields stay plaintext; the amended wording of REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 was accepted by the owner 2026-10-26 and is applied in §3.8 and §5.3. (3) D3: erasure is pseudonymisation behind `ErasureHandler` (TBD-33); new nullable Farmer attribute `erased_at` (REQ-FUNC-FARMCC.8; knowledge_base.md §2; accepted by the owner 2026-10-26); an issued Portal JWT stays valid until expiry; a second ERASURE request for an already erased Farmer is undecided. (4) D4: a Staff or Admin logs a request for a Farmer of their own center, an Admin lists and fulfils (`VIEW_DATA_SUBJECT_REQUESTS`, `FULFIL_DATA_SUBJECT_REQUEST`, TBD-07); no Farmer Portal route; "authorized representative" is out of scope. (5) D5/D6: the B.11 columns; at most one `OPEN` request per Farmer per type, a second is `409` (the texts "Request already open" and "Request already fulfilled" are assumptions); `due_at` is `received_at` plus 21 days; overdue is derived; the list defaults to `OPEN`, sorted by `due_at`; the ACCESS export holds the profile (bank number last four digits only), Intake, Disbursement and Inquiry history and Ledger entries (Ledger entries are an assumption, and `resulting_balance` exposes the balance); Proof of Payment files are not in the export. (6) D7: a daily check (`PDPA_OVERDUE_CHECK_CRON`, default `0 0 6 * * *` in Asia/Colombo; `PDPA_DUE_SOON_DAYS`, default 3) logs ids and counts only. (7) D8: built in Prompt 4 (item 10); TLS termination is infrastructure work. (8) D9 to D12 (built, Prompt 2): V16 (SQL), V17 (the one Java migration, a recorded exception to SQL-first ADR-0001, registered as a Spring bean because Spring Boot passes `JavaMigration` beans to Flyway), V18 (SQL); the backfill aborts before writing on a hash collision and names Farmer ids only, and reads all candidate rows into memory; `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY` have no defaults and must differ; one `MobileNumberNormalizer` for every hash; `AesGcmPiiProtector` deliberately repeats the bank scheme; the two new crypto classes are added by name to the allowed set of `BankAccountAccessArchTest`; the new keys must be set before the first start after this change, because the application runs Flyway itself. (9) D13 to D18 (built, Prompt 3; the table is V19): Ledger entries are in the ACCESS export with `resulting_balance` (owner decision, D13); a second ERASURE request for an erased Farmer is `409` "Farmer already erased", an ACCESS request for an erased Farmer returns the profile as erased (D14); a repeat `fulfil` of a `FULFILLED` ACCESS request re-reads the export and changes nothing, of an ERASURE request is `409` (D15); a new Milk Intake Record for an erased Farmer is refused with the existing "Farmer not found or registration incomplete" `404` (D16); fixed 409 texts "Request already open", "Request already fulfilled", "Farmer already erased" (D17); overdue means strictly after `due_at`, all times are the server UTC clock, `due_at` is computed in one place (D18). Paths an erased Farmer can still reach, NOT changed (D16): a new Disbursement (CASH; BANK is refused because the bank number is gone); an Admin's reply to an old Inquiry (the SMS goes to the placeholder number and the gateway client rejects it); an already issued Farmer Portal JWT (new login is impossible); the Farmer update routes (bank details, contact details, phone type, consent), which can store new personal data on the row; registering the old number again as a new Farmer; Inquiry text the Farmer wrote. (10) D19 to D24 (built, Prompt 4; V20 is SQL, V21 is the second Java migration): `contact_details`, `bank_name` and `bank_account_holder_name` are AES-256-GCM ciphertext under `PII_ENCRYPTION_KEY` (widths 1536, 640, 640, B.1), `bank_account_number` is not migrated (D19); V21 encrypts every non-NULL value with no "already encrypted" test and relies on Flyway running it once in one transaction (D21); the Farmer write routes and a new Disbursement refuse an erased Farmer with `409` "Farmer already erased", which narrows item (9) (D20): still open are an issued Portal JWT, an Admin reply to an old Inquiry, the Inquiry free text and re-registration of the old number; the unlisted-Origin `403` keeps Spring's plain-text body and no handler was added (D22); `Strict-Transport-Security` (default 30 days via `HSTS_MAX_AGE_SECONDS`, no `includeSubDomains`, no `preload`), `Referrer-Policy: no-referrer` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` are emitted by the application, X-Forwarded headers are not trusted, and Nginx must not add HSTS (D23); REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 stay In Progress until a host is verified (D24). (11) D25 to D28 (Prompt 5, all ASSUMPTIONS): the Proof of Payment file reference in the database is a random `<uuid>.<ext>` with no personal data, deliberately not encrypted, and is the associated data of the encrypted file (D25); "financial data" in REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 is read as Farmer PII, bank details and Proof of Payment files, and Ledger entries, Milk Intake Records and Disbursement amounts stay DECIMAL columns because the Ledger rules need SQL arithmetic, the non-negative CHECK and the balance replay audit, protected by Collection Center scoping, TLS and encryption below the application (D26); **OPEN, owner: the project owner, marker: BEFORE PILOT GO-LIVE:** whether the storage and the backups of the chosen DigitalOcean Managed MySQL plan are encrypted at rest is NOT verified; read the plan's documentation and record the answer (`docs/runbooks/transport-security.md`, section 8); the bank details route ignores an unknown property and stores it nowhere, DECIDED by the owner and closed (D27); **PLACEHOLDER TO CONFIRM:** the SMS rate for REQ-FUNC-PDPA.7 is `SMS_COST_PER_MESSAGE_LKR`, default 0.90, "approximately" per the SRS; confirm the rate of the Notify.lk plan actually bought; estimation only, nothing automated, Inquiry-reply SMS are not counted by the `sms_receipt` query (D28, `docs/runbooks/sms-budget.md`); the Disbursement flag now locks the Farmer row first so every path locks the Farmer row before a Disbursement or Ledger row (D28 lock-order audit, ADR-0011 D3 amended). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 
 ---
 
