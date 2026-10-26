@@ -20,6 +20,7 @@ import lk.lactoledger.farmer.FarmerCCService;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
 import lk.lactoledger.ledger.LedgerService;
 import lk.lactoledger.ledger.LockedLedger;
+import lk.lactoledger.pdpa.FarmerAlreadyErasedException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,6 +70,7 @@ public class DisbursementService {
 	 * @throws FarmerNotBankEligibleException when BANK is requested for a Farmer with no bank details (400)
 	 * @throws InsufficientLedgerBalanceException when the amount is more than the current balance (409)
 	 * @throws ResourceNotFoundException when the Farmer is missing or in another Collection Center (404)
+	 * @throws FarmerAlreadyErasedException when the Farmer was erased (409, ADR-0015 D20)
 	 */
 	// TBD-07: Admin-only is an ASSUMPTION (CREATE_DISBURSEMENT).
 	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.CREATE_DISBURSEMENT)
@@ -77,6 +79,7 @@ public class DisbursementService {
 			DisbursementRequest request) {
 		BigDecimal amount = requireShape(request);
 		requireConfiguredCadence(scope, request.frequencyContext());
+		farmers.requireNotErased(scope, request.farmerId());
 		requireBankEligibilityWhenBank(scope, request);
 		requireSufficientBalance(scope, request.farmerId(), amount);
 		String id = repository.insert(scope, toNew(initiatingStaffId, request, amount));
