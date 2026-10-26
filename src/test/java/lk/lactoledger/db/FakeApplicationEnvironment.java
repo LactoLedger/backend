@@ -22,6 +22,8 @@ import org.springframework.test.context.TestPropertySource;
 		"CORS_ORIGIN=http://localhost:5173",
 		"JWT_SECRET=test-only-fake-jwt-secret-32-bytes-minimum",
 		"BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"PII_ENCRYPTION_KEY=" + PiiFixtures.ENCRYPTION_KEY,
+		"PII_BLIND_INDEX_KEY=" + PiiFixtures.BLIND_INDEX_KEY,
 		"PROOF_STORAGE_DIR=target/test-proofs",
 		"PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=",
 		"NOTIFY_LK_USER_ID=test-user",
