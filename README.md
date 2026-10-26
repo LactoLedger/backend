@@ -380,6 +380,9 @@ No endpoint is added. The service needs three environment variables: `NOTIFY_LK_
 - Inquiry replies use the same path (event `InquiryReplySubmittedEvent`, published by
   `PUT /api/v1/inquiries/{id}/reply`).
 - Tests use a fake gateway and never call Notify.lk.
+- Cost estimate (REQ-FUNC-PDPA.7): `SMS_COST_PER_MESSAGE_LKR` is optional (default `0.90`, "approximately" LKR per SMS, a
+  placeholder to confirm; must be above zero). It feeds `SmsCostEstimator` only; nothing is automated and dispatch is
+  unchanged. See [docs/runbooks/sms-budget.md](docs/runbooks/sms-budget.md).
 - A real send costs about LKR 0.90 and needs a real sender id. `NotifyDEMO` must not carry financial content, and the
   app logs a warning at startup if it is used.
 - Design and open points: [ADR-0009](docs/adr/0009-sms-receipt-and-inquiry-reply-dispatch.md).
