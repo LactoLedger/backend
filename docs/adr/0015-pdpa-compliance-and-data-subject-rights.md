@@ -1,6 +1,6 @@
 # ADR-0015: PDPA Compliance and Data Subject Rights (SRS §3.8, REQ-NF-SEC-3.1 to 3.6, Appendix B.1, B.7, B.11)
 
-- **Status:** **Proposed (documentation only; nothing is built). Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37.**
+- **Status:** **Accepted (D1 to D8). The owner accepted D2 and `erased_at` on 2026-10-26. Hash normalisation is accepted as part of D1. Every decision is an ASSUMPTION unless it quotes the SRS. TBD-16 and TBD-33 stay open in SRS Appendix G; the new assumptions are listed in TBD-37. Addendum D9 to D12 (Prompt 2) is at the end.**
 - **Date:** 2026-10-26
 - **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
 
@@ -66,12 +66,12 @@ function.
 **D2. Consent fields stay in plaintext (ASSUMPTION; deviation from the SRS wording).** `consent_signature_captured` and
 `consent_timestamp` are not encrypted. They hold no identity content beyond `farmer_id`, and `chk_farmer_consent_consistency`
 (V12) and the SQL consent gate depend on comparing them in the database. REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1 list "consent
-records" among the data to encrypt, so this is a deviation. It is not made silently: the SRS keeps the original statements and
-adds a proposed amendment for the owner to accept or reject (see SRS §3.8 and §5.3). Proposed wording: the registered mobile
+records" among the data to encrypt, so this is a deviation. It is not made silently: the owner accepted the amendment on 2026-10-26 and it is
+applied to the two requirement rows (SRS §3.8 and §5.3). Wording: the registered mobile
 number, bank account details and Proof of Payment files are encrypted with AES-256; the consent flag and consent timestamp
 are stored in plaintext because they carry no identity content and the database enforces and queries them, and they are
-protected by database access control only. If the owner rejects the amendment, the alternative is encrypting only the
-timestamp and keeping the flag, which would break the CHECK and the SQL gate; that is not recommended.
+protected by database access control only. The rejected alternative was encrypting only the
+timestamp and keeping the flag, which would break the CHECK and the SQL gate.
 
 **D3. Erasure versus retention, TBD-33 option (b) (ASSUMPTION; TBD-33 stays Open).** Erasure is implemented behind an
 `ErasureHandler` interface (built in Prompt 3), so the policy can be swapped when the owner decides. On an `ERASURE` request
@@ -186,9 +186,9 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
 - Negative: the Farmer list loses prefix search and mobile sort (a usability change for Staff); a backfill migration with real
   risk is needed; key loss is unrecoverable; erasure leaves proof files and free-text Inquiry content untouched until TBD-33 is
   decided; an issued Farmer Portal JWT survives an erasure until it expires.
-- Deviation: consent fields stay in plaintext (D2) until the owner accepts or rejects the proposed wording.
-- Open items for the owner: D2 wording, `erased_at`, Ledger entries and `resulting_balance` in the export, hash normalisation,
-  what a second `ERASURE` request for an already erased Farmer does (not decided; Prompt 3 must ask), the PDPA adviser check.
+- Deviation: consent fields stay in plaintext (D2); accepted by the owner 2026-10-26 and applied to REQ-FUNC-PDPA.4 and REQ-NF-SEC-3.1.
+- Open items for the owner: Ledger entries and `resulting_balance` in the export, what a second `ERASURE` request for an
+  already erased Farmer does (not decided; Prompt 3 must ask), the PDPA adviser check.
 
 ## What Prompts 2 to 4 will build (high level, not binding)
 
@@ -204,3 +204,55 @@ codebase; REQ-FUNC-PDPA.5 and REQ-NF-SEC-3.2 cannot be marked Done from applicat
 - **Prompt 4 (hardening):** CORS integration test for an unlisted origin, HSTS and forwarded-header handling, a PII key
   runbook, `.env.example` and `application.yml` entries for the new variables, Appendix F status updates, and a final
   traceability check.
+
+## Addendum (Prompt 2): D9 to D12, mobile number and SMS Receipt protection built
+
+All four are ASSUMPTIONS. They record how D1 was built.
+
+**D9. Migration mechanism (ASSUMPTION).** ADR-0001 stays SQL-first for DDL; one Java migration is a recorded exception for the
+data step, because the keys live in the application and SQL cannot encrypt. Three new files; V1 to V15 are not edited.
+
+- **V16 (SQL):** `farmer.mobile_number` to `VARCHAR(255) NOT NULL`; new `farmer.mobile_number_hash CHAR(64) NULL` and
+  `farmer.erased_at DATETIME NULL`; `sms_receipt.farmer_mobile_number` to `VARCHAR(255) NOT NULL`. `idx_farmer_mobile_number`
+  stays until V18.
+- **V17 (Java, `lk.lactoledger.migration.V17__encrypt_farmer_mobile_numbers`):** idempotent backfill. Rows with a NULL hash whose
+  number does not start with `v1:` are processed. Pass 1 computes every hash and checks for collisions among those rows and
+  against hashes already stored; on any collision it throws before writing anything, and the message lists Farmer ids only.
+  Pass 2 writes ciphertext and hash. Then every `sms_receipt.farmer_mobile_number` that does not start with `v1:` is encrypted
+  with the Farmer id reached through `milk_intake_record`. It uses `PiiProtector` and `MobileNumberIndex`, so it imports no
+  `javax.crypto`, and it logs nothing. Limits: it reads all candidate rows into memory (fine for a pilot, not for millions);
+  a row that has a NULL hash but already starts with `v1:` is skipped and then stops V18, which is intended.
+- **V18 (SQL):** `mobile_number_hash NOT NULL`, `UNIQUE INDEX idx_farmer_mobile_number_hash`, `DROP INDEX idx_farmer_mobile_number`,
+  in one `ALTER` so the table never has no unique index. It fails while a NULL hash remains.
+- **How a Java migration gets Spring beans (verified in the jars, not guessed).** Spring Boot 4.1.1's
+  `FlywayAutoConfiguration` takes an `ObjectProvider<JavaMigration>` and passes every bean to Flyway 12.4.0 through
+  `FluentConfiguration.javaMigrations(...)`. So the migration is a `@Component` extending `BaseJavaMigration`; Flyway reads
+  the version and description from the class name. It sits outside `db/migration` so Flyway's classpath scan does not also
+  create it without its constructor arguments. A test runs the same class through Flyway against a real MySQL.
+- **Rollback.** Each file has a rollback note (V17's is in its Javadoc, because it has no SQL file). Back up first; the reverse of
+  V17 is decrypt-and-restore with the same keys, then clear the hash; V16 and V18 are reversed by the commented `ALTER`s, in
+  reverse order and only after the reverse of V17. The pilot database is empty (ADR-0001), so the risk is mainly in developer
+  databases with real-looking data. Because the app starts Flyway itself, the new keys must be set before the first start after
+  this change.
+
+**D10. Keys (ASSUMPTION).** `PII_ENCRYPTION_KEY` and `PII_BLIND_INDEX_KEY`, each base64 of exactly 32 bytes, no defaults. Startup
+fails if either is missing, blank, not base64 or the wrong length, or if the two decode to the same bytes. Messages and
+`toString` never contain a key. They are also different from the bank and proof keys by convention only; the code does not compare
+those.
+
+**D11. One normalisation rule (ASSUMPTION).** `MobileNumberNormalizer` (public, in `common.security`) holds the A2 rule of
+ADR-0009; `NotifyLkMobileNumbers` delegates to it and its tests are unchanged. When the number is not recognised, the hash input is
+the trimmed value with spaces, hyphens and one leading `+` removed. Registration, Farmer Portal login, the duplicate check and the
+list search all hash that same input.
+
+**D12. Structure (ASSUMPTION).** New classes in `common.security`: `PiiProperties`, `PiiConfig`, `PiiProtector` and `AesGcmPiiProtector`,
+`MobileNumberIndex` and `HmacMobileNumberIndex`, `MobileNumberNormalizer`. `AesGcmBankAccountProtector` and the bank key are untouched.
+`AesGcmPiiProtector` repeats the bank scheme on purpose (AES-256-GCM, 128-bit tag, random 12-byte IV, Farmer id as associated data,
+`v1:` + base64); the small duplication keeps the two keys and classes apart without refactoring the bank class. The two crypto
+classes are added by name to the allowed set of `BankAccountAccessArchTest`. A structure test says only `FarmerRepository`,
+`PortalLoginRepository`, `SmsReceiptRepository` and the V17 class name the mobile number column in main code.
+
+What changed for callers: `FarmerRepository` decrypts on every read and returns the plaintext number in the existing records, so
+services, events and responses are unchanged; `GET /api/v1/farmers` search is an exact match and `sort=mobileNumber` is a
+`400 Invalid request`; `SmsReceiptRepository` encrypts the receipt number with the Farmer id from `MilkIntakeRecordedEvent`.
+Still open: key rotation (TBD-16), phone number format validation (TBD-27).
