@@ -169,7 +169,9 @@ tell me directly and I will build a distinct refund feature instead.
     (signature + timestamp), cumulative Ledger balance, optional bank account
     details (bank name, account number, account holder name — only if the
     Farmer has a bank account), profile/contact details, Portal login
-    credentials (only if smartphone-enabled).
+    credentials (only if smartphone-enabled), erased-at timestamp (**new,
+    flagged for owner confirmation** per REQ-FUNC-FARMCC.8: empty unless a
+    Data Subject erasure request was fulfilled; see ADR-0015 D3, SRS TBD-37).
   - **Behaviors:** Receives SMS Receipts (always); optionally logs into Farmer
     Portal to view receipt history, profile, and dashboard; submits inquiries;
     requests PDPA data access/erasure.
@@ -252,6 +254,16 @@ tell me directly and I will build a distinct refund feature instead.
     Farmer should never need a smartphone to receive it). If the Farmer has
     Farmer Portal access, the reply is also viewable there, alongside the
     original Inquiry.
+
+- **Entity Name:** Data Subject Request _(new — ASSUMPTION, flagged for owner
+  confirmation; ADR-0015 D5, SRS B.11, TBD-37)_
+  - **Core Attributes:** Farmer ID, request type (`ACCESS` or `ERASURE`),
+    status (`OPEN` or `FULFILLED`), received timestamp, due timestamp (received
+    plus 21 days, Constraint 3), resolved timestamp, the Collection Center
+    Staff/Admin who logged it, the Collection Center Admin who fulfilled it.
+  - **Behaviors:** Logged by a Collection Center Staff/Admin on behalf of a
+    Farmer of their own Collection Center; fulfilled by a Collection Center
+    Admin. "Overdue" is derived, not stored.
 
 ---
 
@@ -526,6 +538,15 @@ CONFIRMED`. The balance must be provably unchanged while the Disbursement is
   transit — now explicitly including bank account numbers and uploaded Proof of
   Payment files, which are more sensitive than the original scope's SMS/ledger
   data and deserve explicit mention rather than assumed coverage.
+- _Note on Constraints 2 to 4 (ASSUMPTION, ADR-0015, awaiting owner review):_
+  the consent flag and consent timestamp are kept in plaintext because the
+  database consistency CHECK and the consent gate depend on them (D2); they
+  hold no identity content beyond the Farmer ID. Separately, Constraint 3
+  (erasure within 21 days) is in tension with permanent retention of the
+  Ledger and Disbursement history (Invariant 5, Rule 7): the build
+  pseudonymises the Farmer's personal fields and keeps the financial rows
+  (D3, SRS TBD-33 option (b), still open). Proof of Payment files are not
+  covered by that erasure. To be checked with whoever advises on the PDPA.
 - **Constraint 5 — DPO trigger condition:** Not required for solo-developer
   pilot; required at national scale.
 - **Constraint 6 — Third-party SMS cost/rate:** ~LKR 0.90 per SMS (Notify.lk
