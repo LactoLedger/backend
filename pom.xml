@@ -270,6 +270,13 @@
                                 <!-- SMS cost estimate (REQ-FUNC-PDPA.7, ADR-0015 D28): pure calculation and its rate setting. -->
                                 <param>lk.lactoledger.notification.SmsCostEstimator</param>
                                 <param>lk.lactoledger.notification.SmsCostProperties</param>
+                                <!-- Aggregate reports (ADR-0016 D5, D6): the pure assembly and the query validation. The
+                                     repository (database-bound SQL glue), the controller (thin web glue), the service
+                                     (delegation) and the data records are deliberately NOT targeted; they are covered by
+                                     the integration tests and the JaCoCo report. -->
+                                <param>lk.lactoledger.aggregate.AggregateAssembler</param>
+                                <param>lk.lactoledger.aggregate.AggregateQueryParser</param>
+                                <param>lk.lactoledger.aggregate.AggregatePeriod</param>
                             </targetClasses>
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
@@ -309,6 +316,8 @@
                                 <param>lk.lactoledger.pdpa.DataSubjectRequestServiceTest</param>
                                 <param>lk.lactoledger.notification.SmsCostEstimatorTest</param>
                                 <param>lk.lactoledger.notification.SmsCostPropertiesTest</param>
+                                <param>lk.lactoledger.aggregate.AggregateAssemblerTest</param>
+                                <param>lk.lactoledger.aggregate.AggregateQueryParserTest</param>
                             </targetTests>
                             <mutationThreshold>80</mutationThreshold>
                             <outputFormats>
