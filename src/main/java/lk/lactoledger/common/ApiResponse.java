@@ -20,11 +20,23 @@ public record ApiResponse<T>(boolean success, T data, String error, Map<String, 
 
 	/** A list response with the pagination {@code meta} block of SRS 4.3.2 (REQ-NF-PERF-1.4). */
 	public static <T> ApiResponse<List<T>> page(Page<T> page) {
+		return new ApiResponse<>(true, page.rows(), null, pageMeta(page));
+	}
+
+	/**
+	 * An object response whose one paginated part is described by the same {@code meta} block as {@link #page}
+	 * (ADR-0016 D2). {@code meta} carries pagination only.
+	 */
+	public static <T> ApiResponse<T> ok(T data, Page<?> pageMeta) {
+		return new ApiResponse<>(true, data, null, pageMeta(pageMeta));
+	}
+
+	private static Map<String, Object> pageMeta(Page<?> page) {
 		Map<String, Object> meta = new LinkedHashMap<>();
 		meta.put("total", page.total());
 		meta.put("page", page.page());
 		meta.put("limit", page.limit());
 		meta.put("totalPages", page.totalPages());
-		return new ApiResponse<>(true, page.rows(), null, meta);
+		return meta;
 	}
 }
