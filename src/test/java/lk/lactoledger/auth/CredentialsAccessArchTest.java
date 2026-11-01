@@ -42,7 +42,8 @@ class CredentialsAccessArchTest {
 	 * Farmer repository (ADR-0006 D4: JdbcClient for Component 2; it never touches the credential columns, see above),
 	 * the two Collection Center write repositories (ADR-0006 addendum 2), and the Ledger and Intake repositories
 	 * (ADR-0007; they touch no credential column), and the package-private SMS Receipt repository (Epic 7; it
-	 * touches no credential column), and the scoped SMS Receipt history repository (ADR-0014 D3; it reads receipt columns only).
+	 * touches no credential column), and the scoped SMS Receipt history repository (ADR-0014 D3; it reads receipt columns only), and the aggregate report repository (ADR-0016 D5; it reads
+	 * sums per Collection Center and no credential column).
 	 */
 	private static final Set<String> JDBC_CLIENT_USERS = Set.of("StaffLoginRepository", "AggregatorLoginRepository",
 			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository",
@@ -51,7 +52,7 @@ class CredentialsAccessArchTest {
 			"IntakeRepository", "DisbursementRepository", "SmsReceiptRepository",
 			"SmsReceiptHistoryRepository", "FarmerIntakeTrendRepository", "FarmerDisbursementTrendRepository",
 			"InquiryWriteRepository", "DataSubjectRequestRepository", "OpenRequestScanRepository",
-			"FarmerIntakeHistoryRepository", "FarmerDisbursementHistoryRepository");
+			"FarmerIntakeHistoryRepository", "FarmerDisbursementHistoryRepository", "AggregateReportRepository");
 
 	private static Map<String, String> mainSources() throws IOException {
 		Map<String, String> sources = new TreeMap<>();
