@@ -200,6 +200,20 @@ missing, expired or tampered token on any other route gives HTTP 401 `"Invalid o
 valid token with the wrong role gives HTTP 403 `"Insufficient privileges for this action"`. New endpoints are denied to
 everyone except logged-in callers, and the build fails unless each carries an authorization annotation.
 
+## Aggregator Management routes
+
+Read-only `GET` routes for the Aggregator dashboard, callable by Aggregator Management only (any other role: 403). They return
+figures grouped by Collection Center and never any Farmer, Intake, Ledger or Disbursement record (see
+[ADR-0016](docs/adr/0016-aggregator-aggregate-reports.md); the contract is an assumption, TBD-38). Query parameters, all
+optional: `from` and `to` (ISO dates, UTC days, inclusive; default the current UTC month; at most 366 days), `page` and `limit`.
+Any other parameter is a 400.
+
+| Route                            | `data`                                                                              |
+|----------------------------------|-------------------------------------------------------------------------------------|
+| `GET /api/v1/aggregate/volume`   | `period`, `totalVolumeLiters`, `centers[]` (`collectionCenterId`, `name`, `region`, `totalVolumeLiters`) |
+| `GET /api/v1/aggregate/quality`  | `period`, `averageFatPercent`, `averageSnfPercent`, `centers[]` with the same two averages                |
+| `GET /api/v1/aggregate/payouts`  | `period`, `earnedAmount`, `paidAmount`, `reversedAmount`, `centers[]` with the same three amounts         |
+
 ## Authorization model
 
 Every token carries a role, and every role maps to a data scope (see [ADR-0005](docs/adr/0005-data-layer-rbac.md)):
