@@ -152,6 +152,21 @@ class CorsAndSecurityHeadersTest {
 		assertThat(counter.hits()).isZero();
 	}
 
+	// Given a listed Origin
+	// When the browser preflights POST /api/v1/intakes with the headers the offline queue sends
+	// Then 200, and Idempotency-Key and X-Recorded-At are allowed (queued Intakes must sync)
+	@Test
+	void reqNfSec35_givenListedOrigin_whenIntakePreflightWithQueueHeaders_thenHeadersAllowed() throws Exception {
+		MvcResult result = run(options("/api/v1/intakes").header("Origin", LISTED)
+				.header("Access-Control-Request-Method", "POST")
+				.header("Access-Control-Request-Headers", "Authorization, Content-Type, Idempotency-Key, X-Recorded-At"),
+				200);
+
+		assertThat(result.getResponse().getHeader("Access-Control-Allow-Headers")).contains("Idempotency-Key")
+				.contains("X-Recorded-At");
+		assertThat(counter.hits()).isZero();
+	}
+
 	// Given a request with no Origin header (a server-to-server call or a same-origin request)
 	// When a protected route is requested
 	// Then CORS does not block it and adds no Access-Control-Allow-Origin
