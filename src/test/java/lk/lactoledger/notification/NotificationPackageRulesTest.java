@@ -37,7 +37,7 @@ class NotificationPackageRulesTest {
 	// ---- fixtures -----------------------------------------------------------------------------------------
 
 	abstract static class OutsiderFixture {
-		NotifyLkSmsGatewayClient client;
+		TextitSmsGatewayClient client;
 	}
 
 	abstract static class InterfaceUserFixture {
@@ -138,15 +138,15 @@ class NotificationPackageRulesTest {
 				LedgerUserFixture.class, PricingUserFixture.class, InquiryRepositoryUserFixture.class,
 				InquiryEventUserFixture.class);
 
-		assertThat(usersOutside(fixtures, NotifyLkSmsGatewayClient.class.getName(), "some.other"))
+		assertThat(usersOutside(fixtures, TextitSmsGatewayClient.class.getName(), "some.other"))
 				.containsExactly(OutsiderFixture.class.getName());
-		assertThat(usersOutside(fixtures, NotifyLkSmsGatewayClient.class.getName(), "lk.lactoledger.notification"))
+		assertThat(usersOutside(fixtures, TextitSmsGatewayClient.class.getName(), "lk.lactoledger.notification"))
 				.isEmpty();
 		assertThat(dependingOn(fixtures, "OutsiderFixture",
-				List.of(SmsGatewayClient.class.getName(), NotifyLkSmsGatewayClient.class.getName())))
+				List.of(SmsGatewayClient.class.getName(), TextitSmsGatewayClient.class.getName())))
 				.containsExactly(OutsiderFixture.class.getName());
 		assertThat(dependingOn(fixtures, "InterfaceUserFixture",
-				List.of(SmsGatewayClient.class.getName(), NotifyLkSmsGatewayClient.class.getName())))
+				List.of(SmsGatewayClient.class.getName(), TextitSmsGatewayClient.class.getName())))
 				.containsExactly(InterfaceUserFixture.class.getName());
 		assertThat(dependingOn(fixtures, "InterfaceUserFixture", List.of("nothing.Here"))).isEmpty();
 		assertThat(dependingOnPackages(fixtures, "lk.lactoledger.notification",
@@ -168,27 +168,27 @@ class NotificationPackageRulesTest {
 	// ---- the rules hold for the project -------------------------------------------------------------------
 
 	// Given every main class
-	// When looking for users of NotifyLkSmsGatewayClient outside lk.lactoledger.notification
+	// When looking for users of TextitSmsGatewayClient outside lk.lactoledger.notification
 	// Then there are none
 	@Test
 	void reqFuncSms3_givenMainClasses_whenLookingForGatewayClassUsers_thenNoneOutsideNotification() {
 		JavaClasses main = main();
 
-		assertThat(main.contain(NotifyLkSmsGatewayClient.class)).isTrue();
-		assertThat(usersOutside(main, NotifyLkSmsGatewayClient.class.getName(), "lk.lactoledger.notification"))
+		assertThat(main.contain(TextitSmsGatewayClient.class)).isTrue();
+		assertThat(usersOutside(main, TextitSmsGatewayClient.class.getName(), "lk.lactoledger.notification"))
 				.isEmpty();
 	}
 
 	// Given NotificationService
 	// When looking at its dependencies
-	// Then it uses the dispatch policy and never SmsGatewayClient or NotifyLkSmsGatewayClient (TBD-09 seam)
+	// Then it uses the dispatch policy and never SmsGatewayClient or TextitSmsGatewayClient (TBD-09 seam)
 	@Test
 	void reqFuncSms7_givenNotificationService_whenLookingAtDependencies_thenPolicyOnly() {
 		JavaClasses main = main();
 
 		assertThat(main.contain(NotificationService.class)).isTrue();
 		assertThat(dependingOn(main, "NotificationService",
-				List.of(SmsGatewayClient.class.getName(), NotifyLkSmsGatewayClient.class.getName()))).isEmpty();
+				List.of(SmsGatewayClient.class.getName(), TextitSmsGatewayClient.class.getName()))).isEmpty();
 	}
 
 	// Given every class in lk.lactoledger.notification
