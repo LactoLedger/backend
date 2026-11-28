@@ -7,11 +7,11 @@ and a calculation (`SmsCostEstimator`); a person does the rest.
 
 ## 1. The rate
 
-- The SRS says "approximately LKR 0.90 per SMS (Notify.lk basic plan)". The code default is `0.90`.
+- The rate of the textit.biz plan is **to be confirmed** (ADR-0017). The code default `0.90` is the old textit.biz figure and is only a placeholder.
 - Setting: `SMS_COST_PER_MESSAGE_LKR` (optional, not a secret). It must be above zero or startup fails. It affects the estimate
   only.
-- **ASSUMPTION / placeholder to confirm (TBD-37):** the exact rate of the plan actually bought. Check the owner's Notify.lk
-  account or invoice and set the variable if it differs. The rate is not read from Notify.lk by the application.
+- **ASSUMPTION / placeholder to confirm (TBD-37):** the exact rate of the plan actually bought. Check the owner's textit.biz
+  account or invoice and set the variable. The rate is not read from textit.biz by the application.
 
 ## 2. Count the messages of a billing period
 
@@ -27,12 +27,12 @@ WHERE delivery_timestamp >= ?   -- period start, for example '2026-11-01 00:00:0
 
 Limits, stated plainly:
 
-- **The count is a lower bound of what Notify.lk billed.** Inquiry-reply SMS are sent through the same gateway but are NOT stored
+- **The count is a lower bound of what textit.biz billed.** Inquiry-reply SMS are sent through the same gateway but are NOT stored
   in `sms_receipt` (there is no table for them), so they are missing from this count. Count them from another source if one is
   needed; none exists in the application today.
 - The row is stored also when a send fails (one attempt, no retry, TBD-09). So the count includes attempts that may not have been
-  billed. Whether a failed send is billed is a question for Notify.lk's own documentation.
-- The timestamps are the server's UTC clock. Choose the period boundaries in UTC, or convert them, so they match the Notify.lk
+  billed. Whether a failed send is billed is a question for textit.biz's own documentation.
+- The timestamps are the server's UTC clock. Choose the period boundaries in UTC, or convert them, so they match the textit.biz
   invoice period.
 
 ## 3. Apply the rate
@@ -43,11 +43,10 @@ Limits, stated plainly:
   floating-point number if the invoice is to be matched to the cent.
 - The result is an ESTIMATE. It is not a reconciliation with the invoice.
 
-## 4. Check the real Notify.lk balance
+## 4. Check the real textit.biz balance
 
-- The real balance, the real rate and the invoices are in the owner's Notify.lk account. Use Notify.lk's own documentation and
-  dashboard for them. This repository has no source for a balance endpoint or for error codes, so none is described here, and the
-  application never reads the balance.
+- The real balance, the real rate and the invoices are in the owner's textit.biz account. Use textit.biz's own documentation and
+  dashboard for them. The application never reads the balance; it only sees HTTP 402 (low credit) as a failed send.
 - Compare the estimate with the invoice at the end of each period and write the difference down. A large gap means the count is
   missing messages (section 2) or the rate is wrong (section 1).
 
@@ -55,5 +54,4 @@ Limits, stated plainly:
 
 - No automatic counting, reporting, budget alert or top-up reminder.
 - No count of Inquiry-reply SMS.
-- No Notify.lk balance check from the application, and no statement about what happens when the balance runs out (check Notify.lk's
-  documentation; the application treats a failed send as a failed attempt and does not retry).
+- No textit.biz balance check from the application, and no statement about what happens when the balance runs out beyond the documented 402 (the application treats a failed send as a failed attempt and does not retry).
