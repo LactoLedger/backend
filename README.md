@@ -15,8 +15,7 @@ Final-year academic project, ESOFT Metro Campus / London Metropolitan University
 
 The backend needs a running MySQL (see [Local MySQL with Docker](#local-mysql-with-docker)) and these environment
 variables: `CORS_ORIGIN`, `JWT_SECRET`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `BANK_ACCOUNT_ENCRYPTION_KEY`,
-`PII_ENCRYPTION_KEY`, `PII_BLIND_INDEX_KEY`, `PROOF_STORAGE_DIR`, `PROOF_ENCRYPTION_KEY`, `NOTIFY_LK_USER_ID`,
-`NOTIFY_LK_API_KEY`, `NOTIFY_LK_SENDER_ID`.
+`PII_ENCRYPTION_KEY`, `PII_BLIND_INDEX_KEY`, `PROOF_STORAGE_DIR`, `PROOF_ENCRYPTION_KEY`, `TEXTIT_API_KEY`.
 `PROOF_STORAGE_DIR` is a directory the backend can write: Proof of Payment files are stored there, encrypted.
 `PROOF_ENCRYPTION_KEY` must be the base64 of exactly 32 random bytes (a key of its own, not the bank account key) or
 startup fails; `PROOF_MAX_BYTES` is optional (default 5242880, a placeholder, TBD-29). Operations runbook for the proof
@@ -38,7 +37,7 @@ DB_URL=jdbc:mysql://localhost:3306/lactoledger DB_USERNAME=dummy DB_PASSWORD=dum
 BANK_ACCOUNT_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= \
 PII_ENCRYPTION_KEY=MDEyMzQ1Njc4OUFCQ0RFRkdISUpLTE1OT1BRUlNUVVY= PII_BLIND_INDEX_KEY=VlVUU1JRUE9OTUxLSklIR0ZFRENCQTk4NzY1NDMyMTA= \
 PROOF_STORAGE_DIR=./proof-storage PROOF_ENCRYPTION_KEY=ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA= \
-NOTIFY_LK_USER_ID=dummy NOTIFY_LK_API_KEY=dummy NOTIFY_LK_SENDER_ID=dummy ./mvnw spring-boot:run
+TEXTIT_API_KEY=dummy ./mvnw spring-boot:run
 ```
 
 On Windows, set the variables first (see below), then run `mvnw spring-boot:run`. See `.env.example` for all keys.
@@ -384,8 +383,8 @@ starting fork" on Windows only because a
 
 ## SMS Receipts and notifications
 
-No endpoint is added. The service needs three environment variables: `NOTIFY_LK_USER_ID`, `NOTIFY_LK_API_KEY` and
-`NOTIFY_LK_SENDER_ID` (names only; see `.env.example`). A missing one stops startup.
+No endpoint is added. The service needs one environment variable: `TEXTIT_API_KEY` (name only; see `.env.example`).
+If it is missing, startup stops.
 
 - A receipt is sent after the Intake commits, on a separate thread (`notificationExecutor`), with one attempt and no
   retry (TBD-09). One `sms_receipt` row is stored per Intake, also when the send fails.
@@ -393,12 +392,11 @@ No endpoint is added. The service needs three environment variables: `NOTIFY_LK_
   opaque intake id.
 - Inquiry replies use the same path (event `InquiryReplySubmittedEvent`, published by
   `PUT /api/v1/inquiries/{id}/reply`).
-- Tests use a fake gateway and never call Notify.lk.
+- Tests use a fake gateway and never call textit.biz.
 - Cost estimate (REQ-FUNC-PDPA.7): `SMS_COST_PER_MESSAGE_LKR` is optional (default `0.90`, "approximately" LKR per SMS, a
   placeholder to confirm; must be above zero). It feeds `SmsCostEstimator` only; nothing is automated and dispatch is
   unchanged. See [docs/runbooks/sms-budget.md](docs/runbooks/sms-budget.md).
-- A real send costs about LKR 0.90 and needs a real sender id. `NotifyDEMO` must not carry financial content, and the
-  app logs a warning at startup if it is used.
+- A real send costs about LKR 0.90 (an estimate to confirm for textit.biz, TBD-37).
 - Design and open points: [ADR-0009](docs/adr/0009-sms-receipt-and-inquiry-reply-dispatch.md).
 
 ## Farmer Portal and Inquiries
