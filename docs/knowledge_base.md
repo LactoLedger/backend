@@ -558,8 +558,8 @@ CONFIRMED`. The balance must be provably unchanged while the Disbursement is
   flagged and reversed).
 - **Constraint 5 — DPO trigger condition:** Not required for solo-developer
   pilot; required at national scale.
-- **Constraint 6 — Third-party SMS cost/rate:** ~LKR 0.90 per SMS (Notify.lk
-  basic plan).
+- **Constraint 6 — Third-party SMS cost/rate:** textit.biz; the per-SMS rate is to be
+  confirmed (ADR-0017). The earlier ~LKR 0.90 figure was the Notify.lk basic plan.
 - **Constraint 7 — SMS latency target:** Under 5 seconds (SMART validation
   metric).
 - **Constraint 8 — Data minimization principle:** Collect only what's necessary
