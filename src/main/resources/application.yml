@@ -62,12 +62,10 @@ lactoledger:
   inquiry:
     # Largest JSON body of POST /api/v1/inquiries and PUT /api/v1/inquiries/{id}/reply, in bytes (ADR-0014 D23).
     max-body-bytes: ${INQUIRY_MAX_BODY_BYTES:8192}
-  notify:
-    user-id: ${NOTIFY_LK_USER_ID}
-    api-key: ${NOTIFY_LK_API_KEY}
-    # No default: a missing sender id must stop startup, like the other secrets.
-    sender-id: ${NOTIFY_LK_SENDER_ID}
-    base-url: https://app.notify.lk/api/v1/send
+  textit:
+    # No default: a missing key must stop startup, like the other secrets. Sent verbatim after "Basic ".
+    api-key: ${TEXTIT_API_KEY}
+    base-url: https://api.textit.biz/
     # ASSUMPTION A3 (revised): not specified by the SRS. Worst case 1.5s + 3s = 4.5s stays under the 5s target of
     # Constraint 7 (REQ-NF-PERF-1.1) for a single attempt; tune after measuring the live gateway.
     connect-timeout-millis: 1500
