@@ -23,7 +23,7 @@ import com.jayway.jsonpath.JsonPath;
 import lk.lactoledger.auth.CallerScope.CenterScope;
 import lk.lactoledger.db.AbstractMySqlIntegrationTest;
 import lk.lactoledger.db.PiiFixtures;
-import lk.lactoledger.notification.NotifyProperties;
+import lk.lactoledger.notification.TextitProperties;
 import lk.lactoledger.notification.SmsTestSupport;
 
 import org.junit.jupiter.api.AfterEach;
@@ -59,7 +59,7 @@ class SmsReceiptDispatchIntegrationTest extends AbstractMySqlIntegrationTest {
 	@Autowired
 	private ApplicationEventPublisher publisher;
 	@Autowired
-	private NotifyProperties properties;
+	private TextitProperties properties;
 	@Autowired
 	@Qualifier("notificationExecutor")
 	private ThreadPoolTaskExecutor notificationExecutor;
