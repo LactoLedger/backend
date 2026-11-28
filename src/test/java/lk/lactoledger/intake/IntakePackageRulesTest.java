@@ -121,7 +121,7 @@ class IntakePackageRulesTest {
 		JavaClasses main = main();
 		assertThat(main.contain(IntakeService.class)).isTrue();
 		assertThat(dependingOnForbidden(main, "lk\\.lactoledger\\.intake.*", List.of("lk.lactoledger.notification",
-				"smsgateway", "sms.gateway", "notifylk"))).isEmpty();
+				"smsgateway", "sms.gateway", "textit"))).isEmpty();
 	}
 
 	// Given every main class
