@@ -10,7 +10,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-/** Replaces the Notify.lk client in every integration test: real HTTP never leaves the test JVM. */
+/** Replaces the textit client in every integration test: real HTTP never leaves the test JVM. */
 @TestConfiguration
 public class FakeSmsGatewayConfig {
 
