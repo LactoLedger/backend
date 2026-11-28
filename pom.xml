@@ -306,7 +306,7 @@
                                 <param>lk.lactoledger.common.security.HmacMobileNumberIndexTest</param>
                                 <param>lk.lactoledger.common.security.MobileNumberNormalizerTest</param>
                                 <param>lk.lactoledger.common.security.PiiPropertiesTest</param>
-                                <param>lk.lactoledger.notification.NotifyLkMobileNumbersPropertyTest</param>
+                                <param>lk.lactoledger.notification.SmsMobileNumbersPropertyTest</param>
                                 <param>lk.lactoledger.pdpa.DsrDeadlinesTest</param>
                                 <param>lk.lactoledger.pdpa.DataSubjectRequestEnumsTest</param>
                                 <param>lk.lactoledger.pdpa.OverdueSelectorTest</param>
