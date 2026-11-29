@@ -37,7 +37,7 @@ class SmsReceiptExactlyOncePropertyTest {
 
 	enum Gateway { SUCCESS, FAILURE, THROWS }
 
-	record Delivery(int intake, Gateway gateway) {
+	record ReceiptAttempt(int intake, Gateway gateway) {
 	}
 
 	/** Rows are kept in memory, one list entry per insert. */
@@ -79,9 +79,9 @@ class SmsReceiptExactlyOncePropertyTest {
 	}
 
 	@Provide
-	Arbitrary<List<Delivery>> deliveries() {
+	Arbitrary<List<ReceiptAttempt>> deliveries() {
 		return Combinators.combine(Arbitraries.integers().between(0, 5), Arbitraries.of(Gateway.class))
-				.as(Delivery::new).list().ofMinSize(1).ofMaxSize(40);
+				.as(ReceiptAttempt::new).list().ofMinSize(1).ofMaxSize(40);
 	}
 
 	private static String number(int intake) {
@@ -100,13 +100,13 @@ class SmsReceiptExactlyOncePropertyTest {
 	//      often it was redelivered and whatever the first attempt's outcome
 	@Property(tries = 300)
 	void reqFuncSms1_invariant3_givenRepeatedDeliveries_whenHandled_thenOneAttemptAndOneRowPerIntake(
-			@ForAll("deliveries") List<Delivery> deliveries) {
+			@ForAll("deliveries") List<ReceiptAttempt> deliveries) {
 		InMemoryReceipts receipts = new InMemoryReceipts();
 		FakePolicy policy = new FakePolicy();
 		NotificationService service = new NotificationService(policy, receipts);
 		Set<Integer> distinct = new HashSet<>();
 
-		for (Delivery delivery : deliveries) {
+		for (ReceiptAttempt delivery : deliveries) {
 			policy.next = delivery.gateway();
 			assertThatCode(() -> service.onMilkIntakeRecorded(event(delivery.intake()))).doesNotThrowAnyException();
 			distinct.add(delivery.intake());
