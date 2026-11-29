@@ -361,25 +361,30 @@ startup, and a tier table without a baseline tier (minimum 0, tier 0) or with du
 in `.env.example` are illustrative placeholders, not DAPH data (TBD-02, TBD-04); replace them before production. Four
 tiers per axis are wired in `application.yml`; a fifth needs two more variables and one more entry.
 
-## Quality gates (pricing, ledger, intake, disbursement)
+## Quality gates
 
-JaCoCo runs with every `test`; the XML report is `target/site/jacoco/jacoco.xml`. The mutation gate (PIT, MSI threshold
-80, scoped to `lk.lactoledger.pricing.*`, `LedgerService`, `LedgerArithmetic`, `LockedLedger`, `LedgerEntryResult`,
-`IntakeService`, `IntakeRequest`, `IntakeResponse`, `MilkIntakeRecordedEvent` and the Disbursement lifecycle classes
-listed in `pom.xml`; the repositories and the controllers are covered by integration and web tests instead) is not part
-of the default build. Run it with:
+The gates cover the whole project and the classes listed in `pom.xml`. JaCoCo runs with every `test`; the XML report is
+`target/site/jacoco/jacoco.xml`. The mutation gate (PIT, threshold 81) is scoped to the explicit class list in `pom.xml`
+(the repositories and the controllers are covered by integration and web tests instead) and is not part of the default
+build. Run the three local commands:
 
 ```bash
+./mvnw test
+java scripts/CrapCheck.java target/site/jacoco/jacoco.xml
 ./mvnw -Pmutation test-compile org.pitest:pitest-maven:mutationCoverage
+java scripts/MsiCheck.java target/pit-reports/mutations.xml
 ```
 
-The report is in `target/pit-reports/`. The CRAP gate (at most 5 per method, JDK only): after `./mvnw test`, run
-`java scripts/CrapCheck.java target/site/jacoco/jacoco.xml [package/prefix,...]`; it lists every method above 5 and
-exits
-1 when one is in the given packages (default `lk/lactoledger/disbursement`). If `test` ends with the fork error below,
-the JaCoCo report goal did not run: create it with `./mvnw jacoco:report` first. If Maven fails with "Error occurred in
-starting fork" on Windows only because a
-`cmd.exe` AutoRun script (such as an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
+`CrapCheck` lists every method above CRAP 5 and exits 1 when one is in the given packages (default scope
+`lk/lactoledger`; an optional second argument takes `package/prefix,...`). `MsiCheck` requires MSI above 80% for every
+gated class and package. The PIT report is in `target/pit-reports/`.
+
+CI (`.github/workflows/quality-gates.yml`) runs two blocking checks, `tests-and-crap` and `mutation`; see
+[ADR-0018](docs/adr/0018-ci-quality-gates.md).
+
+If `test` ends with the fork error below, the JaCoCo report goal did not run: create it with `./mvnw jacoco:report`
+first. If Maven fails with "Error occurred in starting fork" on Windows only because a `cmd.exe` AutoRun script (such as
+an `fnm` init) returns a non-zero code, set `FNM_AUTORUN_GUARD=1` for that shell.
 
 ## SMS Receipts and notifications
 
