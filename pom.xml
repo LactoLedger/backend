@@ -32,8 +32,8 @@
         <jqwik.version>1.10.1</jqwik.version>
         <archunit.version>1.5.1</archunit.version>
         <!-- Quality gates (knowledge_base.md 6a/6b). Latest releases on Maven Central, checked 2026-10-18. -->
-        <jacoco.version>0.8.15</jacoco.version>
-        <pitest.version>1.30.1</pitest.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <pitest.version>1.30.2</pitest.version>
         <pitest-junit5.version>1.2.3</pitest-junit5.version>
         <!-- Lint and dependency scan (ADR-0020). Latest releases on Maven Central, checked 2026-11-29. -->
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
