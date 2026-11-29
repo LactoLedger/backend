@@ -153,7 +153,7 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 	}
 
 	private MvcResult send(String body, String callerCenter) throws Exception {
-		return mockMvc.perform(post("/api/v1/intakes").contentType("application/json").content(body)
+		return mockMvc.perform(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content(body)
 				.with(authentication(IntakeTestSupport.staffOf(callerCenter)))).andReturn();
 	}
 
@@ -278,7 +278,7 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 		TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
 		assertThatThrownBy(() -> tx.execute(status -> {
-			service.record(new CenterScope(center),
+			service.record(new CenterScope(center), IdempotencyKey.parse(java.util.UUID.randomUUID().toString()),
 					new IntakeRequest(farmer, center, new BigDecimal("10"), new BigDecimal("30"), new BigDecimal("4.0")));
 			throw new IllegalStateException("simulated failure after the service returned");
 		})).isInstanceOf(IllegalStateException.class);
@@ -309,7 +309,7 @@ class IntakeIntegrationTest extends AbstractMySqlIntegrationTest {
 					IntakeTestSupport.actAsStaff(center);
 					try {
 						start.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-						return service.record(new CenterScope(center), request);
+						return service.record(new CenterScope(center), IdempotencyKey.parse(java.util.UUID.randomUUID().toString()), request).response();
 					}
 					finally {
 						IntakeTestSupport.clearSecurity();
