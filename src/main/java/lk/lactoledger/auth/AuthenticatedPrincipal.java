@@ -26,11 +26,12 @@ public record AuthenticatedPrincipal(String identityId, Role role, String collec
 		if (present && value.isBlank()) {
 			throw new IllegalArgumentException(name + " must not be blank");
 		}
-		if (required && !present) {
-			throw new IllegalArgumentException(name + " is required for " + role);
-		}
-		if (!required && present) {
-			throw new IllegalArgumentException(name + " is not allowed for " + role);
+		requirePresence(present, required, name, role);
+	}
+
+	private static void requirePresence(boolean present, boolean required, String name, Role role) {
+		if (required != present) {
+			throw new IllegalArgumentException(name + (required ? " is required for " : " is not allowed for ") + role);
 		}
 	}
 }
