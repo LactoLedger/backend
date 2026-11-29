@@ -79,6 +79,12 @@ class DisbursementLifecycleStatefulPropertyTest {
 	void reqFuncDisb_givenAnyOrderingOfActions_whenRun_thenLedgerAndLifecycleInvariantsHold(
 			@ForAll("lifecycleActions") ActionSequence<World> actions) {
 		actions.withInvariant("INV-04, INV-05, INV-07, INV-08", World::checkInvariants).run(new World());
+		Statistics.label("outcome").coverage(c -> {
+			for (String end : List.of("create", "upload", "flag", "reverse")) {
+				c.check(end + ":ok").count(n -> n > 0);
+				c.check(end + ":refused").count(n -> n > 0);
+			}
+		});
 	}
 
 	// ---- the actions -------------------------------------------------------------------------------------------
