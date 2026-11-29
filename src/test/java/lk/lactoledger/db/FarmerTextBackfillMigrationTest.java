@@ -123,7 +123,7 @@ class FarmerTextBackfillMigrationTest {
 			assertThat(width).isEqualTo("contact_details".equals(column) ? 1536 : 640);
 		}
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class))
-				.isEqualTo(21);
+				.isEqualTo(22);
 	}
 
 	// Given 520 legacy rows (more than one write batch) and a protector that fails on its 510th call
