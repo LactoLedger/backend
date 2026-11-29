@@ -17,6 +17,8 @@ import lk.lactoledger.farmer.DuplicateMobileNumberException;
 import lk.lactoledger.farmer.FarmerNotRegisteredException;
 import lk.lactoledger.farmer.MobileNumberRequiredException;
 import lk.lactoledger.inquiry.InquiryAlreadyRepliedException;
+import lk.lactoledger.intake.IdempotencyKeyConflictException;
+import lk.lactoledger.intake.IdempotencyKeyRequiredException;
 import lk.lactoledger.inquiry.InquiryTextRequiredException;
 import lk.lactoledger.inquiry.ReplyTextRequiredException;
 import lk.lactoledger.ledger.InsufficientLedgerBalanceException;
@@ -155,6 +157,18 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(UnsupportedLedgerMutationException.class)
 	ResponseEntity<ApiResponse<Void>> unauthorizedLedgerMutation() {
 		return respond(HttpStatus.FORBIDDEN, UnsupportedLedgerMutationException.MESSAGE);
+	}
+
+	/** REQ-NF-RELY-5.2: the fixed text for a missing Idempotency-Key on POST /api/v1/intakes (ADR-0019 D1). */
+	@ExceptionHandler(IdempotencyKeyRequiredException.class)
+	ResponseEntity<ApiResponse<Void>> idempotencyKeyRequired() {
+		return respond(HttpStatus.BAD_REQUEST, IdempotencyKeyRequiredException.MESSAGE);
+	}
+
+	/** REQ-NF-RELY-5.2: the key was used with a different body (ADR-0019 D1). Holds no part of either body. */
+	@ExceptionHandler(IdempotencyKeyConflictException.class)
+	ResponseEntity<ApiResponse<Void>> idempotencyKeyConflict() {
+		return respond(HttpStatus.CONFLICT, IdempotencyKeyConflictException.MESSAGE);
 	}
 
 	/** REQ-FUNC-PORTAL.10: the fixed text from the requirement, in the standard envelope (ADR-0014 D2, TBD-22). */
