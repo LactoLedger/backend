@@ -261,7 +261,7 @@ class PseudonymisingErasureIntegrationTest extends AbstractMySqlIntegrationTest 
 		String body = "{\"farmerId\":\"" + farmer + "\",\"collectionCenterId\":\"" + center
 				+ "\",\"volumeLiters\":10,\"lr\":30,\"fatPercent\":4.0}";
 		JwtAuthentication staffCaller = principal(Role.COLLECTION_CENTER_STAFF, center, staff);
-		call(post("/api/v1/intakes").contentType("application/json").content(body), staffCaller, 201);
+		call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content(body), staffCaller, 201);
 		int intakes = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM milk_intake_record WHERE farmer_id = ?",
 				Integer.class, farmer);
 		int entries = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ?",
@@ -269,7 +269,7 @@ class PseudonymisingErasureIntegrationTest extends AbstractMySqlIntegrationTest 
 
 		erase(farmer);
 
-		assertThat(call(post("/api/v1/intakes").contentType("application/json").content(body), staffCaller, 404))
+		assertThat(call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content(body), staffCaller, 404))
 				.isEqualTo(NOT_REGISTERED);
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM milk_intake_record WHERE farmer_id = ?",
 				Integer.class, farmer)).isEqualTo(intakes);
