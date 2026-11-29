@@ -26,6 +26,15 @@ Invariant numbers follow `knowledge_base.md` section 4. Some older tests use a d
 | ConfirmedCoreFieldsNeverMutate | `checkRows` in `DisbursementLifecycleStatefulPropertyTest` |
 | SnfIsMonotonicInClrAndFat, TierPartitionHasNoGapsOrOverlaps | `PricingShapeOnlyPropertyTest` |
 
+## Stage 4 integration and contract tests
+
+| Test class | Invariants and requirements exercised |
+|---|---|
+| `CriticalPathIntegrationTest` | INV-02, INV-03: one Intake over real HTTP is priced, ledgered, keyed and receipted; REQ-FUNC-PRICE.8 |
+| `UnhappyPathIntegrationTest` | INV-04 (over-balance Disbursement refused, nothing changes), INV-05 (Proof upload without a file refused, nothing changes), INV-06 (Admin of another center cannot see or reply to an Inquiry); expired token rejected before any write; gateway error or stall does not affect the Intake or its replay; same key replays, different body conflicts; REQ-FUNC-LEDGER.4, DISB.3, AUTH.3, AUTH.5, SMS.7, NF-RELY-5.2 |
+| `ApiEnvelopeContractIntegrationTest` | Envelope on success, 401, 403, bad input and framework errors (never a bare 500); REQ-FUNC-AUTH.5, AUTH.6, NF-RELY-5.3 |
+| `TextitSmsGatewayClientTest`, `TextitSmsGatewayClientWireTest`, `TextitBaseUrlContractTest` | Gateway client status mapping, wire format and base URL; no invariant, supports INV-03 and REQ-FUNC-SMS.7 |
+
 ## Known limits
 
 - jqwik does not test concurrency; the integration tests do.
