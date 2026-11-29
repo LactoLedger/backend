@@ -301,10 +301,10 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 `POST /api/v1/intakes` records one Milk Intake (SRS
 §4.3.4, [ADR-0007](docs/adr/0007-milk-intake-and-pricing-engine.md)). Collection Center Staff or Admin only;
 `collectionCenterId` must be the caller's own center. It prices the Intake (NF, SNF, payout), checks the Farmer's
-consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction. The SMS Receipt
-consumer is not built yet (Epic 7).
+consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction.
 
-**Required header:** `Idempotency-Key: <UUID>` (REQ-NF-RELY-5.2, [ADR-0019](docs/adr/0019-intake-idempotency.md)). Theclient creates one UUID per Intake and sends it unchanged on every attempt. Without it the request is `400`.
+**Required header:** `Idempotency-Key: <UUID>` (REQ-NF-RELY-5.2, [ADR-0019](docs/adr/0019-intake-idempotency.md)). The client creates one UUID per Intake and sends it unchanged on every attempt. Without it the request is `400`.
+
 Request (decimals are JSON numbers; `nf`, `snf`, `payoutAmount` and timestamps sent by a client are ignored):
 
 ```json
@@ -431,4 +431,4 @@ decided.
 
 ## Docs
 
-See [`docs/`](docs/).
+See [`docs/`](docs/). User acceptance test script: [`docs/uat-script.md`](docs/uat-script.md).
