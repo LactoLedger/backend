@@ -386,8 +386,19 @@ java scripts/MsiCheck.java target/pit-reports/mutations.xml
 `lk/lactoledger`; an optional second argument takes `package/prefix,...`). `MsiCheck` requires MSI above 80% for every
 gated class and package. The PIT report is in `target/pit-reports/`.
 
-CI (`.github/workflows/quality-gates.yml`) runs two blocking checks, `tests-and-crap` and `mutation`; see
-[ADR-0018](docs/adr/0018-ci-quality-gates.md).
+CI (`.github/workflows/backend-ci.yml`, workflow `backend-ci`) has five jobs. Four are blocking: `tests-and-crap`
+(`./mvnw clean verify`, then CRAP), `mutation`, `lint` and `dependency-scan`. The fifth, `publish-image`, builds and pushes
+the Docker image to GHCR, only on `main` after the four pass. See [ADR-0018](docs/adr/0018-ci-quality-gates.md) and
+[ADR-0020](docs/adr/0020-ci-pipeline-dependency-scan-and-image.md). Two more local commands:
+
+```bash
+./mvnw checkstyle:check
+./mvnw -Pdependency-scan dependency-check:check
+```
+
+The scan fails at CVSS 7.0 or higher. It reads the optional `NVD_API_KEY` from the environment; in GitHub add it as both an
+Actions secret and a Dependabot secret. To accept a finding, add a suppression with a reason and an expiry date to
+`config/dependency-check/suppressions.xml`; the owner approves it (ADR-0020).
 
 If `test` ends with the fork error below, the JaCoCo report goal did not run: create it with `./mvnw jacoco:report`
 first. If Maven fails with "Error occurred in starting fork" on Windows only because a `cmd.exe` AutoRun script (such as
