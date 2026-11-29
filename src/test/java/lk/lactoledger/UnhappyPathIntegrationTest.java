@@ -119,8 +119,7 @@ class UnhappyPathIntegrationTest extends AbstractTextitStubIntegrationTest {
 		assertThat(reply.status()).isEqualTo(401);
 		assertThat(reply.body()).isEqualTo(error("Invalid or expired authentication token"));
 		assertThat(count("SELECT COUNT(*) FROM milk_intake_record WHERE farmer_id = ?", farmer[0])).isZero();
-		assertThat(count("SELECT COUNT(*) FROM intake_idempotency_key WHERE intake_id IN "
-				+ "(SELECT intake_id FROM milk_intake_record WHERE collection_center_id = ?)", center)).isZero();
+		assertThat(count("SELECT COUNT(*) FROM intake_idempotency_key WHERE collection_center_id = ?", center)).isZero();
 		assertThat(count("SELECT COUNT(*) FROM ledger_entry WHERE farmer_id = ?", farmer[0])).isZero();
 		SmsTestSupport.awaitExecutorIdle(notificationExecutor);
 		assertThat(stubRequests()).isEmpty();
@@ -132,7 +131,7 @@ class UnhappyPathIntegrationTest extends AbstractTextitStubIntegrationTest {
 		String[] adminX = newCenterWithAdmin();
 		String[] adminY = newCenterWithAdmin();
 		DbFixtures db = new DbFixtures(jdbc);
-		String farmer = db.farmer(adminX[0]);
+		String farmer = registerConsentedFarmer(login(adminX[1]))[0];
 		String inquiry = db.inquiry(farmer, adminX[0]);
 		Map<String, Object> before = jdbc.queryForMap("SELECT * FROM inquiry WHERE inquiry_id = ?", inquiry);
 		String token = login(adminY[1]);
