@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OWASP Dependency-Check suppressions (ADR-0020). Empty on purpose.
+     Every entry needs a reason and an expiry date, and the project owner approves it. Remove the entry when it expires.
+     Example (keep commented until a real case exists):
+     <suppress until="2027-03-31Z">
+         <notes>Reason: the vulnerable class is not reachable; no fixed version yet. Approved by the owner on 2026-12-01.</notes>
+         <packageUrl regex="true">^pkg:maven/com\.example/example-lib@.*$</packageUrl>
+         <cve>CVE-0000-00000</cve>
+     </suppress>
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>
