@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build stage: Maven wrapper, tests skipped (CI runs them in tests-and-crap).
-FROM eclipse-temurin:21-jdk AS builder
+FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /builder
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
@@ -14,7 +14,7 @@ RUN ./mvnw -B -ntp -q -Dmaven.test.skip=true package \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
 # Runtime stage: JRE only, non-root.
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
