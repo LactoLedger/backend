@@ -104,10 +104,14 @@ public final class IntakeTestSupport {
 			jdbc.update("DELETE FROM ledger_entry WHERE farmer_id = ?", farmer);
 			SmsTestSupport.deleteReceiptsOfFarmer(jdbc, farmer);
 			jdbc.update("DELETE FROM inquiry WHERE farmer_id = ?", farmer);
+			jdbc.update("DELETE FROM intake_idempotency_key WHERE collection_center_id IN (SELECT collection_center_id FROM farmer WHERE farmer_id = ?)", farmer);
 			jdbc.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbc.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
 		}
-		centers.forEach(c -> jdbc.update("DELETE FROM collection_center WHERE collection_center_id = ?", c));
+		centers.forEach(c -> {
+			jdbc.update("DELETE FROM intake_idempotency_key WHERE collection_center_id = ?", c);
+			jdbc.update("DELETE FROM collection_center WHERE collection_center_id = ?", c);
+		});
 		farmers.clear();
 		centers.clear();
 		clearSecurity();
