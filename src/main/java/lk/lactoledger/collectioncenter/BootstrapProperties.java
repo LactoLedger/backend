@@ -30,39 +30,40 @@ public record BootstrapProperties(String centerName, String centerRegion, String
 		adminUsername = strip(adminUsername);
 		adminPasswordHash = strip(adminPasswordHash);
 		List<String> missing = new ArrayList<>();
-		if (centerName.isEmpty()) {
-			missing.add("BOOTSTRAP_CENTER_NAME");
+		addIfEmpty(missing, centerName, "BOOTSTRAP_CENTER_NAME");
+		addIfEmpty(missing, centerRegion, "BOOTSTRAP_CENTER_REGION");
+		addIfEmpty(missing, adminUsername, "BOOTSTRAP_ADMIN_USERNAME");
+		addIfEmpty(missing, adminPasswordHash, "BOOTSTRAP_ADMIN_PASSWORD_HASH");
+		if (missing.isEmpty()) {
+			validate(centerName, centerRegion, adminUsername, adminPasswordHash);
 		}
-		if (centerRegion.isEmpty()) {
-			missing.add("BOOTSTRAP_CENTER_REGION");
-		}
-		if (adminUsername.isEmpty()) {
-			missing.add("BOOTSTRAP_ADMIN_USERNAME");
-		}
-		if (adminPasswordHash.isEmpty()) {
-			missing.add("BOOTSTRAP_ADMIN_PASSWORD_HASH");
-		}
-		if (missing.size() == 4) {
-			// disabled
-		}
-		else if (!missing.isEmpty()) {
+		else if (missing.size() != 4) {
 			throw new IllegalStateException("Bootstrap is partly configured; also set: " + String.join(", ", missing));
 		}
-		else {
-			if (length(centerName) > MAX_NAME) {
-				throw new IllegalStateException("BOOTSTRAP_CENTER_NAME must be at most " + MAX_NAME + " characters");
-			}
-			if (length(centerRegion) > MAX_REGION) {
-				throw new IllegalStateException(
-						"BOOTSTRAP_CENTER_REGION must be at most " + MAX_REGION + " characters");
-			}
-			if (!USERNAME.matcher(adminUsername).matches()) {
-				throw new IllegalStateException(
-						"BOOTSTRAP_ADMIN_USERNAME must be 1 to 50 characters without whitespace");
-			}
-			if (!BCRYPT.matcher(adminPasswordHash).matches()) {
-				throw new IllegalStateException("BOOTSTRAP_ADMIN_PASSWORD_HASH must be a BCrypt hash ($2a$, $2b$ or $2y$)");
-			}
+		// else: all four blank, disabled
+	}
+
+	private static void addIfEmpty(List<String> missing, String value, String variable) {
+		if (value.isEmpty()) {
+			missing.add(variable);
+		}
+	}
+
+	private static void validate(String centerName, String centerRegion, String adminUsername,
+			String adminPasswordHash) {
+		requireAtMost(centerName, MAX_NAME, "BOOTSTRAP_CENTER_NAME");
+		requireAtMost(centerRegion, MAX_REGION, "BOOTSTRAP_CENTER_REGION");
+		if (!USERNAME.matcher(adminUsername).matches()) {
+			throw new IllegalStateException("BOOTSTRAP_ADMIN_USERNAME must be 1 to 50 characters without whitespace");
+		}
+		if (!BCRYPT.matcher(adminPasswordHash).matches()) {
+			throw new IllegalStateException("BOOTSTRAP_ADMIN_PASSWORD_HASH must be a BCrypt hash ($2a$, $2b$ or $2y$)");
+		}
+	}
+
+	private static void requireAtMost(String value, int max, String variable) {
+		if (length(value) > max) {
+			throw new IllegalStateException(variable + " must be at most " + max + " characters");
 		}
 	}
 
