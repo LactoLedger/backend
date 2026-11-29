@@ -23,11 +23,13 @@ public record TextitProperties(String apiKey, String baseUrl, int connectTimeout
 			throw new IllegalStateException(
 					"lactoledger.textit.base-url must be an absolute https URL with a host (http only for a loopback host)");
 		}
-		if (connectTimeoutMillis <= 0) {
-			throw new IllegalStateException("lactoledger.textit.connect-timeout-millis must be positive");
-		}
-		if (readTimeoutMillis <= 0) {
-			throw new IllegalStateException("lactoledger.textit.read-timeout-millis must be positive");
+		requirePositive(connectTimeoutMillis, "connect-timeout-millis");
+		requirePositive(readTimeoutMillis, "read-timeout-millis");
+	}
+
+	private static void requirePositive(int value, String property) {
+		if (value <= 0) {
+			throw new IllegalStateException("lactoledger.textit." + property + " must be positive");
 		}
 	}
 
@@ -40,15 +42,21 @@ public record TextitProperties(String apiKey, String baseUrl, int connectTimeout
 			return false;
 		}
 		try {
-			URI uri = new URI(value.strip());
-			String scheme = uri.getScheme();
-			String host = uri.getHost();
-			return uri.isAbsolute() && host != null && ("https".equalsIgnoreCase(scheme)
-					|| "http".equalsIgnoreCase(scheme) && LOOPBACK_HOSTS.contains(host.toLowerCase()));
+			return isAllowed(new URI(value.strip()));
 		}
 		catch (URISyntaxException e) {
 			return false;
 		}
+	}
+
+	private static boolean isAllowed(URI uri) {
+		String host = uri.getHost();
+		return uri.isAbsolute() && host != null && isHttpsOrLoopbackHttp(uri.getScheme(), host);
+	}
+
+	private static boolean isHttpsOrLoopbackHttp(String scheme, String host) {
+		return "https".equalsIgnoreCase(scheme)
+				|| "http".equalsIgnoreCase(scheme) && LOOPBACK_HOSTS.contains(host.toLowerCase());
 	}
 
 	/** Never prints the API key. */
