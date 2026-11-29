@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	static final List<String> TABLES = List.of("aggregator_management_official", "collection_center", "collection_center_staff", "data_subject_request", "disbursement",
-			"farmer", "farmer_portal_session", "inquiry", "ledger_entry", "milk_intake_record", "sms_receipt");
+			"farmer", "farmer_portal_session", "inquiry", "intake_idempotency_key", "ledger_entry", "milk_intake_record", "sms_receipt");
 
 	private static final String ON_UPDATE = "on update CURRENT_TIMESTAMP";
 
@@ -211,6 +211,16 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 				List.of("fk_dsr_logged_by_staff_id", "fk_dsr_resolved_by_staff_id"));
 	}
 
+	private static Spec intakeIdempotencyKeySpec() {
+		return spec("intake_idempotency_key",
+				List.of(notNull("collection_center_id", "varchar(36)"), notNull("idempotency_key", "char(36)"),
+						notNull("request_hash", "char(64)"), nullable("intake_id", "varchar(36)"),
+						notNullDefault("created_at", "datetime", "CURRENT_TIMESTAMP")),
+				List.of(new Idx("PRIMARY", List.of("collection_center_id", "idempotency_key"), true),
+						unique("uq_idempotency_intake", "intake_id")),
+				Map.of(), Map.of(), List.of());
+	}
+
 	private static Spec inquirySpec() {
 		return spec("inquiry",
 				List.of(notNull("inquiry_id", "varchar(36)"), notNull("farmer_id", "varchar(36)"),
@@ -242,6 +252,8 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		fks.put("data_subject_request.resolved_by_staff_id", "collection_center_staff.staff_id");
 		fks.put("inquiry.farmer_id", "farmer.farmer_id");
 		fks.put("inquiry.collection_center_id", "collection_center.collection_center_id");
+		fks.put("intake_idempotency_key.collection_center_id", "collection_center.collection_center_id");
+		fks.put("intake_idempotency_key.intake_id", "milk_intake_record.intake_id");
 		return fks;
 	}
 
@@ -252,11 +264,11 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 		return clause.toLowerCase().replaceAll("[`()\\s]", "");
 	}
 
-	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-21, in order, all successful. */
+	/** Reused by MySqlFlywaySmokeTest: Flyway reports exactly versions 1-22, in order, all successful. */
 	static void assertAllMigrationsApplied(Flyway flyway) {
 		MigrationInfo[] applied = flyway.info().all();
 		assertThat(applied).extracting(m -> m.getVersion().getVersion())
-				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21");
+				.containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22");
 		assertThat(applied).extracting(MigrationInfo::getState).containsOnly(MigrationState.SUCCESS);
 	}
 
@@ -317,17 +329,17 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 
 	// Given a clean database migrated by Flyway
 	// When listing tables (excluding flyway_schema_history)
-	// Then exactly the eleven Appendix B tables exist
+	// Then exactly the twelve Appendix B tables exist
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheElevenAppendixBTables() {
+	void reqNfScal62_givenMigratedDatabase_whenListingTables_thenExactlyTheTwelveAppendixBTables() {
 		assertThat(new SchemaInspector(jdbcTemplate).tableNames()).containsExactlyElementsOf(TABLES);
 	}
 
 	// Given a clean database migrated by Flyway
 	// When reading Flyway's migration history
-	// Then versions 1 to 21 were applied in order, all successfully
+	// Then versions 1 to 22 were applied in order, all successfully
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTwentyOneSucceeded() {
+	void reqNfScal62_givenMigratedDatabase_whenReadingFlywayInfo_thenVersionsOneToTwentyTwoSucceeded() {
 		assertAllMigrationsApplied(flyway);
 	}
 
@@ -423,6 +435,14 @@ class SchemaMatchesAppendixBTest extends AbstractMySqlIntegrationTest {
 	@Test
 	void reqFuncPdpa3_givenMigratedDatabase_whenInspectingDataSubjectRequest_thenMatchesAppendixB11() {
 		assertMatchesAppendixB(dataSubjectRequestSpec());
+	}
+
+	// Given a migrated database
+	// When inspecting intake_idempotency_key
+	// Then it matches Appendix B.12 exactly (ADR-0019 D2): composite primary key, nullable intake_id with a unique index
+	@Test
+	void reqNfRely52_givenMigratedDatabase_whenInspectingIntakeIdempotencyKey_thenMatchesAppendixB12() {
+		assertMatchesAppendixB(intakeIdempotencyKeySpec());
 	}
 
 	// Given a migrated database
