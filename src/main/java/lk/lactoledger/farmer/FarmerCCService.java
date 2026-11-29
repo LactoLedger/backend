@@ -62,15 +62,27 @@ public class FarmerCCService {
 	@Transactional
 	public Farmer registerFarmer(CallerScope scope, String mobileNumber, PhoneType phoneType, String contactDetails) {
 		// The SRS defines no mobile number format (REQ-FUNC-FARMCC.7): only required, at most 20 characters, unique.
+		String mobile = requiredMobile(mobileNumber);
+		String contact = contactOrNull(contactDetails);
+		requireValid(phoneType, mobile, contact);
+		return repository.insert(scope, new NewFarmer(mobile, phoneType, contact));
+	}
+
+	private static String requiredMobile(String mobileNumber) {
 		if (mobileNumber == null || mobileNumber.isBlank()) {
 			throw new MobileNumberRequiredException();
 		}
-		String mobile = mobileNumber.strip();
-		String contact = contactDetails == null || contactDetails.isBlank() ? null : contactDetails.strip();
+		return mobileNumber.strip();
+	}
+
+	private static String contactOrNull(String contactDetails) {
+		return contactDetails == null || contactDetails.isBlank() ? null : contactDetails.strip();
+	}
+
+	private static void requireValid(PhoneType phoneType, String mobile, String contact) {
 		if (phoneType == null || tooLong(mobile, MAX_MOBILE_NUMBER) || tooLong(contact, MAX_CONTACT_DETAILS)) {
 			throw new InvalidRequestException();
 		}
-		return repository.insert(scope, new NewFarmer(mobile, phoneType, contact));
 	}
 
 	/**
