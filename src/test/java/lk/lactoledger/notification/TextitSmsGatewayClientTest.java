@@ -85,13 +85,14 @@ class TextitSmsGatewayClientTest {
 		assertThat(noContent.detail()).isEqualTo("gateway status 204");
 	}
 
-	// Given the gateway answers 400, 401, 402, 403 or 500, with a body that echoes the key
+	// Given the gateway answers 400, 401, 402, 403, 429, 500, 502 or 503, with a body that echoes the key
 	// When a message is sent
 	// Then each is a failure whose detail is the fixed status text and never contains the key or the body
 	@Test
 	void reqFuncSms7_givenErrorStatuses_whenSend_thenFailureWithFixedDetail() {
 		for (HttpStatus status : new HttpStatus[] { HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED,
-				HttpStatus.PAYMENT_REQUIRED, HttpStatus.FORBIDDEN, HttpStatus.INTERNAL_SERVER_ERROR }) {
+				HttpStatus.PAYMENT_REQUIRED, HttpStatus.FORBIDDEN, HttpStatus.TOO_MANY_REQUESTS,
+				HttpStatus.INTERNAL_SERVER_ERROR, HttpStatus.BAD_GATEWAY, HttpStatus.SERVICE_UNAVAILABLE }) {
 			server.reset();
 			server.expect(requestTo(URL)).andRespond(withStatus(status).body("echo " + KEY));
 
@@ -100,6 +101,17 @@ class TextitSmsGatewayClientTest {
 			assertThat(result.isSuccess()).isFalse();
 			assertThat(result.detail()).isEqualTo("gateway status " + status.value()).doesNotContain(KEY);
 		}
+	}
+
+	// Given a 200 whose body says {"status":"error"}
+	// When a message is sent
+	// Then it is still a success: pins the TBD-14 assumption that only the HTTP status decides and the body is not parsed
+	@Test
+	void reqFuncSms7_given200WithErrorStatusBody_whenSend_thenStillSuccess() {
+		server.expect(requestTo(URL)).andRespond(withSuccess("{\"status\":\"error\"}", MediaType.APPLICATION_JSON));
+
+		assertThat(client.send("0771234567", "Hi").isSuccess()).isTrue();
+		server.verify();
 	}
 
 	// Given the connection fails
