@@ -35,6 +35,10 @@
         <jacoco.version>0.8.15</jacoco.version>
         <pitest.version>1.30.1</pitest.version>
         <pitest-junit5.version>1.2.3</pitest-junit5.version>
+        <!-- Lint and dependency scan (ADR-0020). Latest releases on Maven Central, checked 2026-11-29. -->
+        <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
+        <checkstyle.version>14.4.0</checkstyle.version>
+        <dependency-check.version>13.0.0</dependency-check.version>
     </properties>
     <dependencies>
         <dependency>
@@ -194,6 +198,26 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Lint (ADR-0020): run directly with ./mvnw checkstyle:check. Not bound to a lifecycle phase. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>${checkstyle-plugin.version}</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>${checkstyle.version}</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <configLocation>config/checkstyle/checkstyle.xml</configLocation>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                    <consoleOutput>true</consoleOutput>
+                    <failOnViolation>true</failOnViolation>
+                    <violationSeverity>error</violationSeverity>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 
@@ -335,6 +359,58 @@
                                 <outputFormat>XML</outputFormat>
                             </outputFormats>
                             <timestampedReports>false</timestampedReports>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- Dependency scan (ADR-0020): ./mvnw -Pdependency-scan dependency-check:check
+             Fails on CVSS 7.0 or higher. Test scope stays skipped (skipTestScope defaults to true): test-only libraries
+             are not shipped. Suppressions: config/dependency-check/suppressions.xml. -->
+        <profile>
+            <id>dependency-scan</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>${dependency-check.version}</version>
+                        <configuration>
+                            <failBuildOnCVSS>7</failBuildOnCVSS>
+                            <skipTestScope>true</skipTestScope>
+                            <suppressionFiles>
+                                <suppressionFile>config/dependency-check/suppressions.xml</suppressionFile>
+                            </suppressionFiles>
+                            <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
+                            <dataDirectory>${user.home}/.dependency-check/data</dataDirectory>
+                            <formats>
+                                <format>HTML</format>
+                                <format>JSON</format>
+                            </formats>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Adds the NVD key only when the NVD_API_KEY environment variable is set and not empty, so a missing key is
+             never sent as a blank or literal value. Maven does not print plugin configuration without -X: never use -X
+             with a key set. -->
+        <profile>
+            <id>nvd-api-key</id>
+            <activation>
+                <property>
+                    <name>env.NVD_API_KEY</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>${dependency-check.version}</version>
+                        <configuration>
+                            <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
                         </configuration>
                     </plugin>
                 </plugins>
