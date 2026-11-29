@@ -149,7 +149,7 @@ class Component6EndToEndTest extends AbstractMySqlIntegrationTest {
 				.content("{\"mobileNumber\":\"" + mobile + "\",\"phoneType\":\"FEATURE_PHONE\"}"), token, 201),
 				"$.data.farmerId");
 		call(post("/api/v1/farmers/" + farmer + "/consent"), token, 200);
-		call(post("/api/v1/intakes").contentType("application/json").content("{\"farmerId\":\"" + farmer
+		call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content("{\"farmerId\":\"" + farmer
 				+ "\",\"collectionCenterId\":\"" + centerOf(token)
 				+ "\",\"volumeLiters\":10,\"lr\":30,\"fatPercent\":4.0}"), token, 201);
 		assertLedger(token, farmer, "1020.60", "INTAKE_INCREASE");
