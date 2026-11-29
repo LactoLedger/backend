@@ -40,6 +40,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 /**
  * IntakeService with mocked collaborators and a REAL PricingEngine (REQ-FUNC-PRICE.6, .7, .8, REQ-FUNC-FARMCC.2,
@@ -52,6 +56,7 @@ import org.springframework.security.access.AccessDeniedException;
 class IntakeServiceTest {
 
 	private static final CenterScope SCOPE = new CenterScope("center-1");
+	private static final IdempotencyKey KEY = new IdempotencyKey("11111111-1111-4111-8111-111111111111");
 	private static final Instant NOW = Instant.parse("2026-10-18T23:59:59.987Z");
 	/** Just before midnight UTC, so a wrong zone conversion or a missing truncation would change the value. */
 	private static final Instant NOW_TRUNCATED = Instant.parse("2026-10-18T23:59:59Z");
@@ -60,6 +65,8 @@ class IntakeServiceTest {
 	private FarmerCCService farmers;
 	private LedgerService ledger;
 	private IntakeRepository repository;
+	private IdempotencyKeyRepository keys;
+	private PlatformTransactionManager transactions;
 	private ApplicationEventPublisher events;
 	private LockedLedger locked;
 	private IntakeService service;
@@ -80,10 +87,12 @@ class IntakeServiceTest {
 		farmers = mock(FarmerCCService.class);
 		ledger = mock(LedgerService.class);
 		repository = mock(IntakeRepository.class);
+		keys = mock(IdempotencyKeyRepository.class);
+		transactions = mock(PlatformTransactionManager.class);
 		events = mock(ApplicationEventPublisher.class);
 		locked = mock(LockedLedger.class);
-		service = new IntakeService(pricing, farmers, ledger, repository, events,
-				Clock.fixed(NOW, ZoneOffset.UTC));
+		service = new IntakeService(pricing, farmers, ledger, repository, keys, events,
+				Clock.fixed(NOW, ZoneOffset.UTC), transactions);
 	}
 
 	private static IntakeRequest request(String volume, String lr, String fat) {
@@ -100,7 +109,7 @@ class IntakeServiceTest {
 	}
 
 	private void verifyNothingHappened() {
-		verifyNoInteractions(ledger, repository, events);
+		verifyNoInteractions(ledger, repository, keys, events);
 	}
 
 	// Given a registered Farmer and the TC-BB-PRICE worked example (volume 10, LR 30, Fat 4.0)
@@ -111,17 +120,19 @@ class IntakeServiceTest {
 	void reqFuncPrice8_givenRegisteredFarmer_whenRecording_thenOrderedStepsWithExactArguments() {
 		happyStubs();
 
-		service.record(SCOPE, request("10", "30", "4.0"));
+		service.record(SCOPE, KEY, request("10", "30", "4.0"));
 
 		NewIntake expected = new NewIntake("farmer-1", d("10.00"), d("30.00"), d("4.00"), d("9.10"), d("9.1000"),
 				d("1020.60"), NOW_TRUNCATED);
-		InOrder order = inOrder(farmers, ledger, repository, events);
+		InOrder order = inOrder(keys, farmers, ledger, repository, events);
+		order.verify(keys).claim(SCOPE, KEY, IntakeFingerprint.of(request("10", "30", "4.0")));
 		order.verify(farmers).requireRegisteredFarmer(SCOPE, "farmer-1");
 		order.verify(ledger).lockLedger(SCOPE, "farmer-1");
 		order.verify(repository).insert(SCOPE, expected);
+		order.verify(keys).attach(SCOPE, KEY, "intake-1");
 		order.verify(ledger).applyIntakeIncrease(locked, "intake-1", d("1020.60"));
 		order.verify(events).publishEvent(any(MilkIntakeRecordedEvent.class));
-		verifyNoMoreInteractions(farmers, ledger, repository, events);
+		verifyNoMoreInteractions(keys, farmers, ledger, repository, events);
 	}
 
 	// Given a recorded Intake
@@ -131,7 +142,7 @@ class IntakeServiceTest {
 	void reqFuncPrice6_givenRecordedIntake_whenMappingResponse_thenFieldsAndScalesExact() {
 		happyStubs();
 
-		IntakeResponse response = service.record(SCOPE, request("10", "30", "4.0"));
+		IntakeResponse response = service.record(SCOPE, KEY, request("10", "30", "4.0")).response();
 
 		assertThat(response.intakeId()).isEqualTo("intake-1");
 		assertThat(response.farmerId()).isEqualTo("farmer-1");
@@ -155,7 +166,7 @@ class IntakeServiceTest {
 	void reqFuncSms1_givenRecordedIntake_whenPublishing_thenExactlyOneEventWithReceiptContent() {
 		happyStubs();
 
-		IntakeResponse response = service.record(SCOPE, request("10", "30", "4.0"));
+		IntakeResponse response = service.record(SCOPE, KEY, request("10", "30", "4.0")).response();
 
 		ArgumentCaptor<MilkIntakeRecordedEvent> captor = ArgumentCaptor.forClass(MilkIntakeRecordedEvent.class);
 		verify(events).publishEvent(captor.capture());
@@ -181,11 +192,11 @@ class IntakeServiceTest {
 	void reqFuncAuth6_givenCenterMismatch_whenRecording_thenAccessDeniedAndNothingElseTouched() {
 		CallerScope[] scopes = { new CenterScope("other-center"), new FarmerScope("farmer-1"), new AggregateScope() };
 		for (CallerScope scope : scopes) {
-			assertThatThrownBy(() -> service.record(scope, request("10", "30", "4.0")))
+			assertThatThrownBy(() -> service.record(scope, KEY, request("10", "30", "4.0")))
 					.isInstanceOf(AccessDeniedException.class);
 		}
 		IntakeRequest noCenter = new IntakeRequest("farmer-1", null, d("10"), d("30"), d("4"));
-		assertThatThrownBy(() -> service.record(SCOPE, noCenter)).isInstanceOf(AccessDeniedException.class);
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, noCenter)).isInstanceOf(AccessDeniedException.class);
 		verifyNoInteractions(farmers);
 		verifyNothingHappened();
 	}
@@ -197,7 +208,7 @@ class IntakeServiceTest {
 	void reqFuncPrice7_givenBlankFarmerId_whenRecording_thenInvalidRequestAndNothingTouched() {
 		for (String farmerId : new String[] { null, "", "   " }) {
 			IntakeRequest blank = new IntakeRequest(farmerId, "center-1", d("10"), d("30"), d("4"));
-			assertThatThrownBy(() -> service.record(SCOPE, blank)).isInstanceOf(InvalidRequestException.class);
+			assertThatThrownBy(() -> service.record(SCOPE, KEY, blank)).isInstanceOf(InvalidRequestException.class);
 		}
 		verifyNoInteractions(farmers);
 		verifyNothingHappened();
@@ -213,7 +224,7 @@ class IntakeServiceTest {
 				request("10", "-1", "4"), request("10", "30.001", "4"), request("10", "30", null),
 				request("10", "30", "-0.01"), request("10", "30", "100.01"), request("10", "30", "4.005") };
 		for (IntakeRequest bad : invalid) {
-			assertThatThrownBy(() -> service.record(SCOPE, bad)).isInstanceOf(IntakeValidationException.class)
+			assertThatThrownBy(() -> service.record(SCOPE, KEY, bad)).isInstanceOf(IntakeValidationException.class)
 					.hasMessage("Invalid or missing intake measurement");
 		}
 		verifyNoInteractions(farmers);
@@ -227,9 +238,12 @@ class IntakeServiceTest {
 	void reqFuncFarmcc2_givenGateFails_whenRecording_thenNoLedgerInsertOrEvent() {
 		when(farmers.requireRegisteredFarmer(SCOPE, "farmer-1")).thenThrow(new FarmerNotRegisteredException());
 
-		assertThatThrownBy(() -> service.record(SCOPE, request("10", "30", "4.0")))
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
 				.isInstanceOf(FarmerNotRegisteredException.class);
-		verifyNothingHappened();
+		// The key was claimed before the gate (ADR-0019 D4) and is never attached: its transaction rolls back.
+		verify(keys).claim(SCOPE, KEY, hashOf("10", "30", "4.0"));
+		verifyNoMoreInteractions(keys);
+		verifyNoInteractions(ledger, repository, events);
 	}
 
 	// Given the Ledger lock fails, or the insert fails, or the apply fails
@@ -239,14 +253,14 @@ class IntakeServiceTest {
 	void reqFuncPrice8_givenLedgerOrInsertFails_whenRecording_thenLaterStepsAndEventSkipped() {
 		when(farmers.requireRegisteredFarmer(SCOPE, "farmer-1")).thenReturn(FARMER);
 		when(ledger.lockLedger(SCOPE, "farmer-1")).thenThrow(new ResourceNotFoundException());
-		assertThatThrownBy(() -> service.record(SCOPE, request("10", "30", "4.0")))
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
 				.isInstanceOf(ResourceNotFoundException.class);
 		verifyNoInteractions(repository, events);
 
 		org.mockito.Mockito.reset(ledger);
 		when(ledger.lockLedger(SCOPE, "farmer-1")).thenReturn(locked);
 		when(repository.insert(any(), any())).thenThrow(new ResourceNotFoundException());
-		assertThatThrownBy(() -> service.record(SCOPE, request("10", "30", "4.0")))
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
 				.isInstanceOf(ResourceNotFoundException.class);
 		verify(ledger, org.mockito.Mockito.never()).applyIntakeIncrease(any(), any(), any());
 		verifyNoInteractions(events);
@@ -254,8 +268,127 @@ class IntakeServiceTest {
 		org.mockito.Mockito.reset(repository);
 		when(repository.insert(any(), any())).thenReturn("intake-1");
 		when(ledger.applyIntakeIncrease(any(), any(), any())).thenThrow(new IllegalStateException("x"));
-		assertThatThrownBy(() -> service.record(SCOPE, request("10", "30", "4.0")))
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
 				.isInstanceOf(IllegalStateException.class);
+		verifyNoInteractions(events);
+	}
+
+	// ---- REQ-NF-RELY-5.2: idempotency ----------------------------------------------------------------------
+
+	private String hashOf(String volume, String lr, String fat) {
+		return IntakeFingerprint.of(request(volume, lr, fat));
+	}
+
+	private IntakeResponse original() {
+		return new IntakeResponse("intake-0", "farmer-1", "center-1", d("10.00"), d("30.00"), d("4.00"), d("9.10"),
+				d("9.1000"), d("1020.60"), NOW_TRUNCATED);
+	}
+
+	private void keyAlreadyClaimedBy(String hash) {
+		org.mockito.Mockito.doThrow(new IdempotencyKeyAlreadyClaimedException(hashOf("10", "30", "4.0"), null))
+				.when(keys).claim(any(), any(), any());
+		when(keys.find(SCOPE, KEY)).thenReturn(java.util.Optional.of(
+				new IdempotencyKeyRepository.StoredIntake(hash, original())));
+	}
+
+	// Given the key is already stored with the same request values (10 and 10.00 are the same value)
+	// When the Intake is recorded again
+	// Then the original is returned as a replay, and no gate, lock, insert, event or key write happens; the claim
+	//      transaction was rolled back (ended) and the original was read in a NEW read-only transaction
+	@Test
+	void reqNfRely52_givenSameKeyAndSameBody_whenRecording_thenOriginalReplayedAndNothingWritten() {
+		keyAlreadyClaimedBy(hashOf("10.00", "30.0", "4"));
+
+		IntakeResult result = service.record(SCOPE, KEY, request("10", "30", "4.0"));
+
+		assertThat(result.replayed()).isTrue();
+		assertThat(result.response()).isEqualTo(original());
+		verifyNoInteractions(farmers, ledger, repository, events);
+		verify(keys, org.mockito.Mockito.never()).attach(any(), any(), any());
+		ArgumentCaptor<TransactionDefinition> definitions = ArgumentCaptor.forClass(TransactionDefinition.class);
+		InOrder order = inOrder(transactions);
+		order.verify(transactions).getTransaction(definitions.capture());
+		order.verify(transactions).rollback(any());
+		order.verify(transactions).getTransaction(definitions.capture());
+		order.verify(transactions).commit(any());
+		assertThat(definitions.getAllValues()).extracting(TransactionDefinition::getPropagationBehavior)
+				.containsExactly(TransactionDefinition.PROPAGATION_REQUIRED,
+						TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		assertThat(definitions.getAllValues().get(1).isReadOnly()).isTrue();
+	}
+
+	// Given the key is already stored with a different request
+	// When the Intake is recorded
+	// Then IdempotencyKeyConflictException (409) and nothing is written
+	@Test
+	void reqNfRely52_givenSameKeyAndDifferentBody_whenRecording_thenConflictAndNothingWritten() {
+		keyAlreadyClaimedBy(hashOf("11", "30", "4.0"));
+
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
+				.isInstanceOf(IdempotencyKeyConflictException.class)
+				.hasMessage("Idempotency-Key was already used with a different request");
+		verifyNoInteractions(farmers, ledger, repository, events);
+	}
+
+	// Given a duplicate key whose original cannot be found (it should never happen)
+	// When the Intake is recorded
+	// Then IllegalStateException (500), never a silent success or a second Intake
+	@Test
+	void reqNfRely52_givenDuplicateKeyWithoutOriginal_whenRecording_thenIllegalState() {
+		keyAlreadyClaimedBy("x");
+		when(keys.find(SCOPE, KEY)).thenReturn(java.util.Optional.empty());
+
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
+				.isInstanceOf(IllegalStateException.class);
+		verifyNoInteractions(farmers, ledger, repository, events);
+	}
+
+	// Given the first attempt loses a deadlock (a PessimisticLockingFailureException)
+	// When the Intake is recorded
+	// Then the WHOLE attempt runs once more (claim included) and its result is returned, as a new record, not a replay
+	@Test
+	void reqNfRely52_givenLockFailureOnce_whenRecording_thenWholeAttemptRetriedOnce() {
+		happyStubs();
+		when(farmers.requireRegisteredFarmer(SCOPE, "farmer-1")).thenThrow(new CannotAcquireLockException("x"))
+				.thenReturn(FARMER);
+
+		IntakeResult result = service.record(SCOPE, KEY, request("10", "30", "4.0"));
+
+		assertThat(result.replayed()).isFalse();
+		verify(keys, org.mockito.Mockito.times(2)).claim(SCOPE, KEY, hashOf("10", "30", "4.0"));
+		verify(repository).insert(any(), any());
+		verify(events).publishEvent(any(MilkIntakeRecordedEvent.class));
+		verify(transactions).rollback(any());
+		verify(transactions).commit(any());
+	}
+
+	// Given every attempt loses the lock
+	// When the Intake is recorded
+	// Then there is exactly one retry (two attempts) and the failure is not hidden
+	@Test
+	void reqNfRely52_givenLockFailureTwice_whenRecording_thenOneRetryThenFailureReported() {
+		when(farmers.requireRegisteredFarmer(SCOPE, "farmer-1")).thenThrow(new CannotAcquireLockException("x"));
+
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
+				.isInstanceOf(PessimisticLockingFailureException.class);
+		verify(keys, org.mockito.Mockito.times(2)).claim(any(), any(), any());
+		verifyNoInteractions(ledger, repository, events);
+	}
+
+	// Given a failure after the key was claimed (the Ledger step fails)
+	// When the Intake is recorded
+	// Then the single attempt transaction is rolled back and never committed, and no event is published
+	@Test
+	void reqNfRely52_givenFailureAfterClaim_whenRecording_thenTransactionRolledBackNotCommitted() {
+		when(farmers.requireRegisteredFarmer(SCOPE, "farmer-1")).thenReturn(FARMER);
+		when(ledger.lockLedger(SCOPE, "farmer-1")).thenThrow(new IllegalStateException("x"));
+
+		assertThatThrownBy(() -> service.record(SCOPE, KEY, request("10", "30", "4.0")))
+				.isInstanceOf(IllegalStateException.class);
+
+		verify(keys).claim(any(), any(), any());
+		verify(transactions).rollback(any());
+		verify(transactions, org.mockito.Mockito.never()).commit(any());
 		verifyNoInteractions(events);
 	}
 }
