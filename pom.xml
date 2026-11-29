@@ -285,7 +285,9 @@
                                 <param>lk.lactoledger.ledger.LedgerArithmeticTest</param>
                                 <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
                                 <param>lk.lactoledger.ledger.LedgerDecreasePropertyTest</param>
+                                <param>lk.lactoledger.ledger.LedgerServiceStatefulPropertyTest</param>
                                 <param>lk.lactoledger.intake.IntakeServiceTest</param>
+                                <param>lk.lactoledger.intake.IntakePropertyTest</param>
                                 <!-- Disbursement: only the fast unit and property tests that need neither Docker nor a
                                      Spring context. -->
                                 <param>lk.lactoledger.disbursement.DisbursementServiceTest</param>
