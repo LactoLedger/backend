@@ -1017,19 +1017,21 @@ _Description:_ Creates a new Milk Intake Record for a Farmer at a Collection Cen
 
 _Binding:_ Only the five fields above are bound. Any other field (including `nf`, `snf`, `payoutAmount` and any timestamp) is ignored, so a client cannot override a computed value (INV-01). Decimals are JSON numbers with at most 2 decimals. The Collection Center must be the caller's own (REQ-FUNC-AUTH.3).
 
-_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing exactly `intakeId`, `farmerId`, `collectionCenterId`, `volumeLiters`, `lr`, `fatPercent`, `snf`, `nf`, `payoutAmount` and `intakeTimestamp`. Decimals are JSON numbers at the Appendix B.4 column scales: `volumeLiters`, `lr`, `fatPercent`, `snf` and `payoutAmount` with 2 decimals, `nf` with 4. `intakeTimestamp` is the server time as ISO-8601 UTC with `Z` (for example `2026-10-18T04:30:15Z`). The response never contains the Ledger balance or the Farmer's mobile number.
+_HTTP Success Response:_ `201 Created` — body conforms to the Standard Response Envelope with `data` containing exactly `intakeId`, `farmerId`, `collectionCenterId`, `volumeLiters`, `lr`, `fatPercent`, `snf`, `nf`, `payoutAmount` and `intakeTimestamp`. Decimals are JSON numbers at the Appendix B.4 column scales: `volumeLiters`, `lr`, `fatPercent`, `snf` and `payoutAmount` with 2 decimals, `nf` with 4. `intakeTimestamp` is the server time as ISO-8601 UTC with `Z` (for example `2026-10-18T04:30:15Z`). The response never contains the Ledger balance or the Farmer's mobile number. A replay of an earlier request (same `Idempotency-Key`, same values) returns `200 OK` with exactly the same body instead (REQ-NF-RELY-5.2, ADR-0019).
 
-_Optional headers:_ `Idempotency-Key` and `X-Recorded-At` are optional, currently ignored, and PROPOSED (ADR-0007 I7, TBD-24, TBD-25); a retry after an unknown outcome can create a duplicate Intake.
+_Headers:_ `Idempotency-Key` is **required** (REQ-NF-RELY-5.2, ADR-0019): a UUID the client creates once per Intake and sends unchanged on every attempt. The first request with a key creates the Intake (`201`). A repeat with the same key and the same values (decimals compared by value, so `10` and `10.00` are the same) returns `200 OK` with the original record (the same `data` as the `201`) and creates no Intake, Ledger entry, event or SMS Receipt. The same key with different values returns `409`. A key is scoped to the caller's own Collection Center (from the token): two centers can use the same key independently. A request that fails (any 4xx or 5xx) does not consume its key. Keys are not purged (TBD-24 is open). `X-Recorded-At` is still ignored: no error, no effect, and the Intake time is the server clock (TBD-25 is open).
 
 _HTTP Error Responses:_
 
 | Status Code        | Condition                                                                                                                                                   | Error Body                                                                                                 |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `400 Bad Request`  | Missing, negative, zero (volume), over-scale, out-of-range or non-numeric `volumeLiters`, `lr` or `fatPercent`, or malformed JSON, per REQ-FUNC-PRICE.7    | `{ "success": false, "data": null, "error": "Invalid or missing intake measurement", "meta": null }`        |
-| `400 Bad Request`  | Blank `farmerId`                                                                                                                                            | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }`                              |
+| `400 Bad Request`  | Blank `farmerId`, or an `Idempotency-Key` that is present but not a UUID (36 characters, 8-4-4-4-12 hex digits, any letter case)                                                                                                                                            | `{ "success": false, "data": null, "error": "Invalid request", "meta": null }`                              |
+| `400 Bad Request`  | The `Idempotency-Key` header is missing (REQ-NF-RELY-5.2) | `{ "success": false, "data": null, "error": "Idempotency-Key header is required", "meta": null }` |
 | `401 Unauthorized` | Missing, malformed or expired JWT (TBD-22: ADR-0002 D1 chose these texts and the four-field envelope over the older two-field examples)                     | `{ "success": false, "data": null, "error": "Invalid or expired authentication token", "meta": null }`      |
 | `403 Forbidden`    | A Farmer or Aggregator Management token, a `collectionCenterId` that is not the caller's own, or a missing or blank `collectionCenterId`                    | `{ "success": false, "data": null, "error": "Insufficient privileges for this action", "meta": null }`      |
 | `404 Not Found`    | The Farmer does not exist, belongs to another Collection Center, or has no logged consent record (REQ-FUNC-FARMCC.2); the three causes are indistinguishable | `{ "success": false, "data": null, "error": "Farmer not found or registration incomplete", "meta": null }`  |
+| `409 Conflict`     | The `Idempotency-Key` was already used by the caller's Collection Center with a different request (REQ-NF-RELY-5.2). Nothing is written. | `{ "success": false, "data": null, "error": "Idempotency-Key was already used with a different request", "meta": null }` |
 
 
 ---
@@ -1761,6 +1763,27 @@ At most one `OPEN` request per Farmer per `request_type` is enforced by the serv
 
 ---
 
+#### B.12 Intake_Idempotency_Key Table
+
+`[ASSUMPTION — ADR-0019; TBD-24, TBD-25.]` Created by V22. One row per Idempotency-Key accepted by `POST /api/v1/intakes` (REQ-NF-RELY-5.2). It holds no personal data: a key, a hash and an Intake id.
+
+| Column Name            | SQL Data Type  | Constraints                                                            | Description |
+| ---------------------- | -------------- | ---------------------------------------------------------------------- | ----------- |
+| `collection_center_id` | `VARCHAR(36)`  | `PK (part 1), FK -> Collection_Center(collection_center_id), NOT NULL` | The caller's own Collection Center, taken from the token. A key is scoped to a center, so two centers may use the same key. |
+| `idempotency_key`      | `CHAR(36)`     | `PK (part 2), NOT NULL`                                                | The client's UUID, stored in lower case. |
+| `request_hash`         | `CHAR(64)`     | `NOT NULL`                                                             | SHA-256 (hex) over `farmerId`, `collectionCenterId`, `volumeLiters`, `lr` and `fatPercent` in canonical form (a decimal without trailing zeros, so `10` and `10.00` are equal). Used only to tell a replay from a different request. |
+| `intake_id`            | `VARCHAR(36)`  | `FK -> Milk_Intake_Record(intake_id), UNIQUE, NULL`                    | The Intake the key created. `NULL` only inside the transaction that claims the key (the key is claimed before the Intake exists); never `NULL` after commit. |
+| `created_at`           | `DATETIME`     | `NOT NULL, DEFAULT CURRENT_TIMESTAMP`                                  | Server time the key was claimed. |
+
+A failed request leaves no row (the claim is in the same transaction as the Intake and rolls back with it). Nothing is deleted: the retention period is TBD-24.
+
+**Indexes:**
+
+- `PRIMARY KEY (collection_center_id, idempotency_key)` — the claim, and the duplicate check.
+- `UNIQUE INDEX uq_idempotency_intake (intake_id)` — one key per Intake.
+
+---
+
 ### Appendix C: Algorithmic Specifications
 
 ---
@@ -2265,6 +2288,8 @@ erDiagram
 
     COLLECTION_CENTER ||--o{ COLLECTION_CENTER_STAFF : employs
     COLLECTION_CENTER ||--o{ MILK_INTAKE_RECORD : records
+    COLLECTION_CENTER ||--o{ INTAKE_IDEMPOTENCY_KEY : "scopes (ADR-0019)"
+    MILK_INTAKE_RECORD ||--o| INTAKE_IDEMPOTENCY_KEY : "is created under (REQ-NF-RELY-5.2)"
     COLLECTION_CENTER ||--o{ INQUIRY : "scopes visibility of (Invariant 6)"
 
     COLLECTION_CENTER_STAFF ||--o{ DISBURSEMENT : initiates
@@ -2357,6 +2382,13 @@ erDiagram
         datetime resolved_at "NULL until fulfilled"
         string logged_by_staff_id FK
         string resolved_by_staff_id FK "NULL until fulfilled"
+    }
+
+    INTAKE_IDEMPOTENCY_KEY {
+        string collection_center_id PK, FK
+        string idempotency_key PK "UUID, lower case"
+        string request_hash "SHA-256 hex, no personal data"
+        string intake_id FK "UNIQUE, NULL only inside the claiming transaction"
     }
 
     FARMER_PORTAL_SESSION {
@@ -2868,7 +2900,7 @@ _[Wireframe image placeholder]_
 | `REQ-NF-USAB-4.3`    | Minimal-keystroke Intake entry                                      | —           | Y.G.P.C. Thilakarathna | `TC-USAB-03`                         | Not Started |
 | `REQ-NF-USAB-4.4`    | Farmer Portal — zero install                                        | —           | Y.G.P.C. Thilakarathna | `TC-USAB-04`                         | Not Started |
 | `REQ-NF-RELY-5.1`    | Offline-first queuing (IndexedDB/Service Workers)                   | —           | Y.G.P.C. Thilakarathna | `TC-RELY-01`                         | Not Started |
-| `REQ-NF-RELY-5.2`    | Zero data loss on reconnection sync                                 | —           | Y.G.P.C. Thilakarathna | `TC-RELY-02`                         | Not Started |
+| `REQ-NF-RELY-5.2`    | Zero data loss on reconnection sync (server side: idempotent `POST /api/v1/intakes`, ADR-0019; the end-to-end run with the PWA queue is not proved) | Component 3 | Y.G.P.C. Thilakarathna | `TC-RELY-02`                         | In Progress |
 | `REQ-NF-RELY-5.3`    | Global error-handling, no process crash                             | —           | Y.G.P.C. Thilakarathna | `TC-RELY-03`                         | Not Started |
 | `REQ-NF-RELY-5.4`    | Isolated, unit-testable service layering                            | —           | Y.G.P.C. Thilakarathna | `TC-RELY-04`                         | Not Started |
 | `REQ-NF-RELY-5.5`    | ACID transaction wrapping (Disbursement/Ledger)                     | —           | Y.G.P.C. Thilakarathna | `TC-RELY-05`                         | Done |
@@ -2906,8 +2938,8 @@ _[Wireframe image placeholder]_
 | TBD-21 | §3.1 (REQ-FUNC-AUTH.3); §3.7 (REQ-FUNC-PORTAL.6, .7); Appendix B.1 | Appendix B.1 has no link between a Farmer and a Collection Center (no `collection_center_id`), while REQ-FUNC-AUTH.3 and REQ-FUNC-PORTAL.6/.7 scope Farmers and Inquiries by the Farmer's "registered" Collection Center. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Component 2 | Resolved (ADR-0006 D1) |
 | TBD-22 | §4.3.3 (API tables); §3.1 (REQ-FUNC-AUTH.5, .6) | The error texts in the §4.3.3 tables ("Authentication required.", "Access Denied: Insufficient privileges.", "Not authorized to access this resource") differ from the standardized bodies of REQ-FUNC-AUTH.5/.6; ADR-0002 D1 chose the AUTH.5/.6 texts and the four-field envelope. This build also uses the REQ-FUNC-PORTAL.10 text "Not authorized to access this resource", in the four-field envelope, for a foreign-scope parameter on the Farmer Portal routes (ADR-0014 D2). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before Sprint 1 | Open |
 | TBD-23 | §3.2 (REQ-FUNC-FARMCC.6); Appendix B.3 | Password policy for Collection Center Staff/Admin accounts (minimum length, complexity, expiry, reset) is unspecified; this build requires at least 8 characters and at most 72 UTF-8 bytes as an assumption. No password change or reset exists for Staff/Admin accounts yet. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
-| TBD-24 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | How long idempotency keys for `POST /api/v1/intakes` are retained (the replay window). Idempotency is PROPOSED by the PWA and **not implemented**; until it is, a retry after an unknown outcome can create a duplicate Intake. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
-| TBD-25 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7 | The acceptable window for a client-supplied `X-Recorded-At` (maximum age and maximum future skew) before it is treated as implausible and ignored. The header is currently ignored; **not implemented**. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-24 | §4.3.4 (`POST /api/v1/intakes`); Appendix B.12; ADR-0019 D7 | How long idempotency keys for `POST /api/v1/intakes` are retained (the replay window). **Implemented without a purge** (ADR-0019, V22): every key is kept forever, so a replay always finds its original, and `intake_idempotency_key` grows by one row per Intake. The point where a purge would go is marked `TBD-24` in `IdempotencyKeyRepository`. The owner must decide the window (it must outlast the longest time a queued Intake can stay on a device, TBD-26) before a purge is written. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
+| TBD-25 | §4.3.4 (`POST /api/v1/intakes`); ADR-0007 I7; ADR-0019 D8 | The acceptable window for a client-supplied `X-Recorded-At` (maximum age and maximum future skew) before it is treated as implausible and ignored. **Still open and still not implemented:** the header is ignored (no error, no effect) even though the PWA sends it, so a queued Intake carries the server receipt time, not the time of the milk delivery (ADR-0019 D8). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
 | TBD-26 | §3.5 (REQ-FUNC-SMS.4); §4.4 (textit.biz API Contract); ADR-0009 | Inquiry-reply SMS: maximum length and Unicode handling. The SRS does not say what happens to a reply longer than the 621 character limit (our own since ADR-0017); ASSUMPTION A1 (ADR-0009): the body is the brand name plus the reply, cut to 621 characters and ending with "...". Sinhala or Tamil replies are sent as normal UTF-8 JSON, because textit.biz documents no unicode flag (ADR-0017); how textit.biz counts and prices such messages is not verified. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 | TBD-27 | §3.2 (REQ-FUNC-FARMCC.1, .7); §4.3 (`mobileNumber`); Appendix B.1, B.7; ADR-0009 | Farmer mobile number format is not validated at registration (only length at most 20), while the SMS gateway accepts only Sri Lankan mobile formats; a malformed number means the Farmer never receives an SMS Receipt and the only trace is a WARN log (Rule 4, INV-03). | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before production | Open |
 | TBD-28 | §3.6 (REQ-FUNC-DISB.1, .11); §4.3.4 (`POST /api/v1/disbursements`, `PUT /api/v1/collection-centers/:id/disbursement-frequency`); Appendix B.2; ADR-0013 | The default Disbursement cadence of a Collection Center is `MONTHLY` (assumption; existing and new centers get it, knowledge_base.md §2 leaves it to the cooperative). The cadence is changed by `PUT /api/v1/collection-centers/:id/disbursement-frequency` (Admin-only, an assumption under TBD-07; no audit trail of the change; ADR-0013); the default stays an open assumption. | Y.G.P.C. Thilakarathna (project owner) | TBD — assign before the pilot go-live | Open |
