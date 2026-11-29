@@ -1,12 +1,14 @@
 # ADR-0007: Milk Intake, Pricing Engine and Ledger increase (SRS §3.3, §3.4, Appendix B.4, B.5, C)
 
-- **Status:** **Accepted — Pricing P1 to P7, Ledger L1 to L8 (plus A1 to A6) and Intake I1 to I8 below. TBD-01, TBD-02, TBD-04, TBD-07, TBD-09 and TBD-15 stay open in SRS Appendix G; each decision records the assumption made. Idempotency is PROPOSED, not implemented (I7).**
+- **Status:** **Accepted — Pricing P1 to P7, Ledger L1 to L8 (plus A1 to A6) and Intake I1 to I8 below. TBD-01, TBD-02, TBD-04, TBD-07, TBD-09 and TBD-15 stay open in SRS Appendix G; each decision records the assumption made. Idempotency (I7) is now built and decided in ADR-0019 (see the addendum at the end).**
 - **Date:** 2026-10-18
 - **Owner:** Y.G.P.C. Thilakarathna (project owner, sole decision-maker)
 
-> **Read this first (I7):** `POST /api/v1/intakes` is **not idempotent**. A retry after an unknown outcome (a timeout, a
-> dropped response) creates a second Milk Intake Record, a second Ledger increase and a second SMS Receipt. The
-> offline-first PWA retries, so this is a known risk until the follow-up in "Open and deferred" is built.
+> **Superseded (I7, ADR-0019):** this warning is historical. `POST /api/v1/intakes` is now idempotent: the
+> `Idempotency-Key` header is required and a replay returns the original record. TBD-24 (key retention) and TBD-25
+> (`X-Recorded-At`) are still open. The original warning follows, kept for the record: a retry after an unknown outcome
+> (a timeout, a dropped response) used to create a second Milk Intake Record, a second Ledger increase and a second SMS
+> Receipt.
 
 ## Context
 
@@ -118,7 +120,7 @@ AND f.collection_center_id = :scopeId`, so isolation sits in the data layer; zer
 Columns exactly as Appendix B.4 (`lr` is stored in `lr_clr`). The id is `UUID.randomUUID()` and the timestamp is the
 server clock, never the client's. The class mentions no ledger table or column.
 
-**I7. Idempotency is NOT implemented.** `Idempotency-Key` and `X-Recorded-At` are ignored (no error, no effect). See the
+**I7. (Superseded by ADR-0019) Idempotency was NOT implemented here.** `Idempotency-Key` and `X-Recorded-At` are ignored (no error, no effect). See the
 warning at the top of this ADR and "Open and deferred".
 
 **I8. Logging.** No Farmer id, mobile number, measurement, amount or balance in any log line. No new log lines.
@@ -129,15 +131,15 @@ warning at the top of this ADR and "Open and deferred".
   together. A listener bound to AFTER_COMMIT never fires for a rolled-back Intake (tested).
 - Concurrent Intakes for one Farmer serialize on the Farmer row lock; tested with 12 parallel transactions (no deadlock,
   balance = sum of payouts, unbroken `resulting_balance` chain).
-- A retry can duplicate an Intake (I7).
+- A retry could duplicate an Intake (I7). Superseded: ADR-0019 makes the endpoint idempotent.
 - The pricing values are placeholders until DAPH data arrives (TBD-02, TBD-04).
 
 ## Open and deferred
 
-- **Idempotency (PROPOSED by the frontend, not implemented).** Replay with the same `Idempotency-Key` returns `200` with
-  the original record; the same key with a different body returns `409`; a missing key returns `400`; an implausible
-  `X-Recorded-At` is ignored. It needs a migration (a key store), an SRS edit and two decisions: **TBD-24** key
-  retention, **TBD-25** timestamp tolerance. In production CORS must allow both headers.
+- **Idempotency: BUILT in ADR-0019** (V22, SRS 4.3.4 and Appendix B.12). The key is required, a replay returns `200` with
+  the original record, the same key with a different body returns `409`, a missing key returns `400`. **Still open:**
+  **TBD-24** key retention (nothing is purged) and **TBD-25** `X-Recorded-At` (still ignored). CORS already allows both
+  headers.
 - **Unique index** on `ledger_entry.source_intake_id` (a database backstop for L4); it needs a migration, an Appendix B.5
   edit and a change to `SchemaMatchesAppendixBTest`.
 - **REQ-FUNC-LEDGER.3, .4, .6** (decrease path, overdraw rejection, unauthorized-mutation error) and the Ledger read side.
@@ -157,3 +159,19 @@ warning at the top of this ADR and "Open and deferred".
   amount or balance in any log line", still applies.
 - The "Open and deferred" item "REQ-FUNC-LEDGER.3, .4, .6 (decrease path, overdraw rejection, unauthorized-mutation
   error)" is now built on the Ledger side; the Disbursement flow that calls it is Component 6.
+
+## Addendum (ADR-0019): idempotency
+
+- I7 is superseded by [ADR-0019](0019-intake-idempotency.md). `POST /api/v1/intakes` now requires an `Idempotency-Key`
+  (UUID); a replay with the same key and values returns `200` with the original record and creates no Intake, Ledger
+  entry, event or SMS Receipt; the same key with different values returns `409`. Keys are scoped to the caller's
+  Collection Center and are stored in `intake_idempotency_key` (V22, SRS Appendix B.12).
+- **I1 gains one step**: the key is claimed after the own-center check and measurement validation and before the consent
+  gate and the Ledger lock (ADR-0019 D4). The order is now: own-center check, blank-id check, price, **claim the key**,
+  consent gate, lock the Ledger, insert, **attach the key**, apply the increase, publish the event.
+- **The transaction is no longer declared with `@Transactional`** on `IntakeService.record`; it is run through a
+  `TransactionTemplate` so a duplicate key can end its transaction before the original is read in a new one
+  (ADR-0019 D3, D5). I2 (consent gate in the service), I3 (event in the transaction), I4 to I6 and I8 are unchanged.
+- I5 gains two texts: `400` "Idempotency-Key header is required" and `409` "Idempotency-Key was already used with a
+  different request"; a malformed key is `400` "Invalid request".
+- TBD-24 and TBD-25 stay open (ADR-0019 D7, D8).
