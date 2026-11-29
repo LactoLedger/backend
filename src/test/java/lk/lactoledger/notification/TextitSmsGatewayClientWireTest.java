@@ -251,6 +251,24 @@ class TextitSmsGatewayClientWireTest {
 		assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(3000);
 	}
 
+	// Given a server that declares 1000 bytes, sends 1 and closes the connection
+	// When a message is sent
+	// Then the result is a failure with the fixed text
+	@Test
+	void reqFuncSms7_givenTruncatedBody_whenSent_thenGatewayUnreachable() {
+		handler = exchange -> {
+			exchange.sendResponseHeaders(200, 1000);
+			exchange.getResponseBody().write('{');
+			exchange.getResponseBody().flush();
+			exchange.close();
+		};
+
+		SmsDispatchResult result = client(url()).send("0771234567", "Hello");
+
+		assertThat(result.isSuccess()).isFalse();
+		assertThat(result.detail()).isEqualTo("gateway unreachable");
+	}
+
 	// Given a server that trickles one byte every 200 ms forever
 	// When a message is sent
 	// Then the same deadline applies
