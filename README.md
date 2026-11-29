@@ -304,6 +304,7 @@ Request and response details are in [SRS §4.3.4](docs/SRS.md). Every route need
 consent, raises the Ledger balance and emits one `MilkIntakeRecordedEvent`, all in one transaction. The SMS Receipt
 consumer is not built yet (Epic 7).
 
+**Required header:** `Idempotency-Key: <UUID>` (REQ-NF-RELY-5.2, [ADR-0019](docs/adr/0019-intake-idempotency.md)). Theclient creates one UUID per Intake and sends it unchanged on every attempt. Without it the request is `400`.
 Request (decimals are JSON numbers; `nf`, `snf`, `payoutAmount` and timestamps sent by a client are ignored):
 
 ```json
@@ -316,7 +317,7 @@ Request (decimals are JSON numbers; `nf`, `snf`, `payoutAmount` and timestamps s
 }
 ```
 
-Response `201` (decimals are numbers at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp; no balance, no
+Response `201` for a new Intake, or `200` with the same body for a replay (decimals are numbers at column scale: volume, lr, fat, snf and payout 2 dp, nf 4 dp; no balance, no
 mobile number):
 
 ```json
@@ -342,15 +343,21 @@ mobile number):
 | Status | When                                                                                                 | `error`                                       |
 |--------|------------------------------------------------------------------------------------------------------|-----------------------------------------------|
 | 201    | Intake recorded                                                                                      | —                                             |
+| 200    | Replay: same key and same values; the original record, nothing new created                           | —                                             |
 | 400    | A measurement is missing, negative, zero volume, over-scale, fat above 100, or the JSON is malformed | `Invalid or missing intake measurement`       |
-| 400    | `farmerId` is blank                                                                                  | `Invalid request`                             |
+| 400    | `farmerId` is blank, or the `Idempotency-Key` is not a UUID                                          | `Invalid request`                             |
+| 400    | The `Idempotency-Key` header is missing                                                              | `Idempotency-Key header is required`          |
 | 401    | Missing or invalid token                                                                             | `Invalid or expired authentication token`     |
 | 403    | Caller is not Staff/Admin, or the body's center is not the caller's                                  | `Insufficient privileges for this action`     |
 | 404    | Farmer missing, in another center, or without consent                                                | `Farmer not found or registration incomplete` |
+| 409    | The key was already used by this center with different values                                        | `Idempotency-Key was already used with a different request` |
 
-The `Idempotency-Key` and `X-Recorded-At` headers the PWA plans to send are **ignored** (no error, no effect). **A retry
-after an unknown outcome can therefore create a duplicate Intake, Ledger increase and SMS Receipt** until idempotency is
-built (ADR-0007 I7).
+**Idempotency (REQ-NF-RELY-5.2, ADR-0019).** A replay (same key, same values, same Collection Center) returns `200` with
+the original record and creates no Intake, Ledger entry, event or SMS Receipt; decimals are compared by value, so `10`
+and `10.00` are the same. Keys are scoped to the caller's own center, and a failed request does not consume its key.
+Keys are stored in `intake_idempotency_key` (V22) and **never purged** (TBD-24 is open). `X-Recorded-At` is still
+**ignored** (TBD-25 is open), so a queued Intake carries the server time of the sync. The end-to-end run with the PWA
+queue is not proved, so REQ-NF-RELY-5.2 is In Progress.
 
 ## Pricing configuration
 
