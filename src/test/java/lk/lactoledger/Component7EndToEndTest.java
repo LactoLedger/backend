@@ -179,6 +179,7 @@ class Component7EndToEndTest extends AbstractMySqlIntegrationTest {
 			jdbcTemplate.update("DELETE FROM disbursement WHERE farmer_id = ? AND reversal_of_disbursement_id IS NOT NULL",
 					farmer);
 			jdbcTemplate.update("DELETE FROM disbursement WHERE farmer_id = ?", farmer);
+			jdbcTemplate.update("DELETE FROM intake_idempotency_key WHERE collection_center_id IN (SELECT collection_center_id FROM farmer WHERE farmer_id = ?)", farmer);
 			jdbcTemplate.update("DELETE FROM milk_intake_record WHERE farmer_id = ?", farmer);
 			jdbcTemplate.update("DELETE FROM farmer_portal_session WHERE farmer_id = ?", farmer);
 			jdbcTemplate.update("DELETE FROM farmer WHERE farmer_id = ?", farmer);
@@ -266,7 +267,7 @@ class Component7EndToEndTest extends AbstractMySqlIntegrationTest {
 	/** A real Intake; waits for the SMS Receipt so its delivery time is the one of this phase. */
 	private void intake(String adminToken, String farmerId, String volume, String lr, String fat, String payout)
 			throws Exception {
-		String body = call(post("/api/v1/intakes").contentType(JSON_TYPE).content("{\"farmerId\":\"" + farmerId
+		String body = call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType(JSON_TYPE).content("{\"farmerId\":\"" + farmerId
 				+ "\",\"collectionCenterId\":\"" + centerOf(adminToken) + "\",\"volumeLiters\":" + volume + ",\"lr\":"
 				+ lr + ",\"fatPercent\":" + fat + "}"), adminToken, 201);
 		assertThat(new BigDecimal(JsonPath.read(body, "$.data.payoutAmount").toString())).isEqualByComparingTo(payout);
