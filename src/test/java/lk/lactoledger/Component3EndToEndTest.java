@@ -104,11 +104,11 @@ class Component3EndToEndTest extends AbstractMySqlIntegrationTest {
 		String centerB = centerOf(tokenB);
 		String farmerId = registerFarmer(tokenA);
 
-		assertThat(call(post("/api/v1/intakes").contentType("application/json").content(intake(farmerId, centerA)),
+		assertThat(call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content(intake(farmerId, centerA)),
 				tokenA, 404)).isEqualTo(NOT_REGISTERED);
 
 		call(post("/api/v1/farmers/" + farmerId + "/consent"), tokenA, 200);
-		String created = call(post("/api/v1/intakes").contentType("application/json")
+		String created = call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json")
 				.content(intake(farmerId, centerA)), tokenA, 201);
 
 		assertThat(created).contains("\"payoutAmount\":1020.60", "\"nf\":9.1000", "\"snf\":9.10");
@@ -118,9 +118,9 @@ class Component3EndToEndTest extends AbstractMySqlIntegrationTest {
 		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM milk_intake_record WHERE farmer_id = ?",
 				Integer.class, farmerId)).isEqualTo(1);
 
-		call(post("/api/v1/intakes").contentType("application/json").content(intake(farmerId, centerA)), tokenB,
+		call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json").content(intake(farmerId, centerA)), tokenB,
 				403);
-		assertThat(call(post("/api/v1/intakes").contentType("application/json")
+		assertThat(call(post("/api/v1/intakes").header("Idempotency-Key", java.util.UUID.randomUUID().toString()).contentType("application/json")
 				.content(intake(farmerId, centerB)), tokenB, 404)).isEqualTo(NOT_REGISTERED);
 		assertThat(jdbcTemplate.queryForObject("SELECT ledger_balance FROM farmer WHERE farmer_id = ?",
 				BigDecimal.class, farmerId)).isEqualByComparingTo("1020.60");
