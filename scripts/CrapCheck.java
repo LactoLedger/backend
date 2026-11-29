@@ -15,7 +15,7 @@ import org.w3c.dom.NodeList;
  * <p>Run after {@code ./mvnw test} so the JaCoCo report is current:
  * {@code java scripts/CrapCheck.java target/site/jacoco/jacoco.xml [package/prefix[,package/prefix...]]}
  * (JDK only, no dependency). The optional second argument lists the packages (slash form) that fail the run; it defaults
- * to {@code lk/lactoledger/disbursement}. Every method above 5 is printed, in any package, sorted by score.
+ * to {@code lk/lactoledger}, the whole project. Every method above 5 is printed, in any package, sorted by score.
  *
  * <p>Formula: {@code CRAP = complexity^2 * (1 - coverage)^3 + complexity}.
  * <ul>
@@ -32,7 +32,7 @@ import org.w3c.dom.NodeList;
 public class CrapCheck {
 
 	private static final double LIMIT = 5.0;
-	private static final String DEFAULT_PACKAGES = "lk/lactoledger/disbursement";
+	private static final String DEFAULT_PACKAGES = "lk/lactoledger";
 
 	record Result(String className, String method, int complexity, double coverage, double crap) {
 	}
