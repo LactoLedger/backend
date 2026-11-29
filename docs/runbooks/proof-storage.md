@@ -46,9 +46,15 @@ openssl rand -base64 32
 
 ## 4. Persistence and space
 
-- `PROOF_STORAGE_DIR` must be on a volume that survives a container or Droplet rebuild. A directory inside a container's own
+- `PROOF_STORAGE_DIR` must be on a volume that survives a container or VM rebuild. A directory inside a container's own
   filesystem is lost on rebuild. The repository's `docker-compose.yml` runs only MySQL and defines no volume for proof files, so
   the deployment must provide one.
+- In the container image the path is `/app/proofs` (set `PROOF_STORAGE_DIR=/app/proofs`). It must be a persistent mount
+  (a Docker volume or a bind mount on the Azure VM) that is writable by UID 10001, the non-root user of the image. A new empty
+  volume mounted over `/app/proofs` takes the image directory's ownership; a bind mount does not, so set its owner to 10001.
+  With the wrong owner the application fails at startup (the directory cannot be created or written).
+- The infrastructure layer gives no encryption at rest and no automated backups (infra repo ADR-002). The files are encrypted by
+  the application; the backups in section 5 are the owner's manual work.
 - Permissions: where the file system supports POSIX permissions, each file is written owner-only (`rw-------`). On Windows nothing
   is set and the operating system's defaults apply. The directory's own permissions are not set by the application; restrict
   them to the service account.
@@ -88,5 +94,5 @@ openssl rand -base64 32
 - No download endpoint (TBD-29 item 5).
 - No retention period and no erasure path (TBD-33).
 - No key rotation (TBD-29 item 9) and no tool to verify a restore (TBD-29 item 8).
-- No object storage (Spaces); the files are on a local volume (TBD-29 item 4).
+- No object storage; the files are on a local volume (TBD-29 item 4).
 - No audit of who confirmed or flagged a Disbursement (TBD-34).
