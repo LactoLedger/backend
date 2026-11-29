@@ -7,7 +7,7 @@ and a calculation (`SmsCostEstimator`); a person does the rest.
 
 ## 1. The rate
 
-- The rate of the textit.biz plan is **to be confirmed** (ADR-0017). The code default `0.90` is the old textit.biz figure and is only a placeholder.
+- The rate of the textit.biz plan is **to be confirmed** (ADR-0017). The code default `0.90` is the old Notify.lk basic-plan figure and is only a placeholder.
 - Setting: `SMS_COST_PER_MESSAGE_LKR` (optional, not a secret). It must be above zero or startup fails. It affects the estimate
   only.
 - **ASSUMPTION / placeholder to confirm (TBD-37):** the exact rate of the plan actually bought. Check the owner's textit.biz
