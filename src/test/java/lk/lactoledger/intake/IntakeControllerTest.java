@@ -37,7 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * The HTTP contract of POST /api/v1/intakes with a mocked IntakeService (SRS 4.3.4, ADR-0007 I4, I5, I7). Fake ids and
+ * The HTTP contract of POST /api/v1/intakes with a mocked IntakeService (SRS 4.3.4, ADR-0007 I4, I5, ADR-0019). Fake ids and
  * amounts only. Traceability (SRS Appendix F): TC-BB-PRICE-06, TC-BB-PRICE-07.
  */
 @WebMvcTest(IntakeController.class)
@@ -51,6 +51,7 @@ class IntakeControllerTest {
 
 	private static final String MEASUREMENT_ERROR = "{\"success\":false,\"data\":null,"
 			+ "\"error\":\"Invalid or missing intake measurement\",\"meta\":null}";
+	private static final String KEY = "9b2f7c1e-4d3a-4e8b-a1c6-0f5d2e7b3a49";
 	private static final String VALID = "{\"farmerId\":\"farmer-1\",\"collectionCenterId\":\"center-1\","
 			+ "\"volumeLiters\":10,\"lr\":30,\"fatPercent\":4.0}";
 
@@ -68,7 +69,7 @@ class IntakeControllerTest {
 	}
 
 	private MvcResult send(String body, Role role, int expected) throws Exception {
-		return mockMvc.perform(post("/api/v1/intakes").contentType("application/json").content(body)
+		return mockMvc.perform(post("/api/v1/intakes").header("Idempotency-Key", KEY).contentType("application/json").content(body)
 				.with(authentication(caller(role)))).andExpect(status().is(expected)).andReturn();
 	}
 
@@ -83,7 +84,7 @@ class IntakeControllerTest {
 	// Then 201 with the envelope, the ten fields, decimals as JSON numbers at column scale, and the scope from the token
 	@Test
 	void reqFuncPrice6_givenValidRequest_whenPosted_then201WithExactFieldsAndNumericDecimals() throws Exception {
-		when(service.record(any(), any())).thenReturn(created());
+		when(service.record(any(), any(), any())).thenReturn(new IntakeResult(created(), false));
 
 		String json = send(VALID, Role.COLLECTION_CENTER_STAFF, 201).getResponse().getContentAsString();
 
@@ -96,7 +97,8 @@ class IntakeControllerTest {
 				"farmerId", "collectionCenterId", "volumeLiters", "lr", "fatPercent", "snf", "nf", "payoutAmount",
 				"intakeTimestamp");
 		ArgumentCaptor<IntakeRequest> request = ArgumentCaptor.forClass(IntakeRequest.class);
-		verify(service).record(org.mockito.ArgumentMatchers.eq(new CenterScope("center-1")), request.capture());
+		verify(service).record(org.mockito.ArgumentMatchers.eq(new CenterScope("center-1")),
+				org.mockito.ArgumentMatchers.eq(new IdempotencyKey(KEY)), request.capture());
 		assertThat(request.getValue()).isEqualTo(new IntakeRequest("farmer-1", "center-1", new BigDecimal("10"),
 				new BigDecimal("30"), new BigDecimal("4.0")));
 	}
@@ -106,7 +108,7 @@ class IntakeControllerTest {
 	// Then they are ignored and never reach the service (INV-01)
 	@Test
 	void invariant1_givenClientSuppliedComputedFields_whenPosted_thenIgnoredAndNeverReachService() throws Exception {
-		when(service.record(any(), any())).thenReturn(created());
+		when(service.record(any(), any(), any())).thenReturn(new IntakeResult(created(), false));
 		String body = "{\"farmerId\":\"farmer-1\",\"collectionCenterId\":\"center-1\",\"volumeLiters\":10,"
 				+ "\"lr\":30,\"fatPercent\":4.0,\"nf\":1,\"snf\":2,\"payoutAmount\":999999,"
 				+ "\"intakeTimestamp\":\"2020-01-01T00:00:00\",\"surprise\":true}";
@@ -114,7 +116,7 @@ class IntakeControllerTest {
 		send(body, Role.COLLECTION_CENTER_ADMIN, 201);
 
 		ArgumentCaptor<IntakeRequest> request = ArgumentCaptor.forClass(IntakeRequest.class);
-		verify(service).record(any(), request.capture());
+		verify(service).record(any(), any(), request.capture());
 		assertThat(request.getValue()).isEqualTo(new IntakeRequest("farmer-1", "center-1", new BigDecimal("10"),
 				new BigDecimal("30"), new BigDecimal("4.0")));
 		assertThat(IntakeRequest.class.getRecordComponents()).extracting("name").containsExactly("farmerId",
@@ -140,18 +142,18 @@ class IntakeControllerTest {
 	// Then the status and the exact four-field body come from the global handler
 	@Test
 	void reqFuncPrice7_givenServiceRejects_whenPosted_thenStatusAndExactBody() throws Exception {
-		when(service.record(any(), any())).thenThrow(new IntakeValidationException());
+		when(service.record(any(), any(), any())).thenThrow(new IntakeValidationException());
 		assertThat(send(VALID, Role.COLLECTION_CENTER_STAFF, 400).getResponse().getContentAsString())
 				.isEqualTo(MEASUREMENT_ERROR);
 
 		org.mockito.Mockito.reset(service);
-		when(service.record(any(), any())).thenThrow(new FarmerNotRegisteredException());
+		when(service.record(any(), any(), any())).thenThrow(new FarmerNotRegisteredException());
 		assertThat(send(VALID, Role.COLLECTION_CENTER_STAFF, 404).getResponse().getContentAsString()).isEqualTo(
 				"{\"success\":false,\"data\":null,\"error\":\"Farmer not found or registration incomplete\","
 						+ "\"meta\":null}");
 
 		org.mockito.Mockito.reset(service);
-		when(service.record(any(), any())).thenThrow(new AccessDeniedException("center"));
+		when(service.record(any(), any(), any())).thenThrow(new AccessDeniedException("center"));
 		assertThat(send(VALID, Role.COLLECTION_CENTER_STAFF, 403).getResponse().getContentAsString()).contains(
 				"\"success\":false", "\"data\":null", "\"meta\":null");
 	}
@@ -168,15 +170,88 @@ class IntakeControllerTest {
 		verifyNoInteractions(service);
 	}
 
-	// Given the proposed Idempotency-Key and X-Recorded-At headers
-	// When they are sent
-	// Then they cause no error and no effect (ADR-0007 I7: not implemented)
+	private static final String KEY_REQUIRED = "{\"success\":false,\"data\":null,"
+			+ "\"error\":\"Idempotency-Key header is required\",\"meta\":null}";
+	private static final String INVALID_REQUEST = "{\"success\":false,\"data\":null,\"error\":\"Invalid request\","
+			+ "\"meta\":null}";
+
+	private MvcResult sendWith(String keyHeader, int expected) throws Exception {
+		var request = post("/api/v1/intakes").contentType("application/json").content(VALID)
+				.with(authentication(caller(Role.COLLECTION_CENTER_STAFF)));
+		return mockMvc.perform(keyHeader == null ? request : request.header("Idempotency-Key", keyHeader))
+				.andExpect(status().is(expected)).andReturn();
+	}
+
+	// Given no Idempotency-Key header
+	// When it is posted
+	// Then 400 with the exact fixed text, and the service is not called (REQ-NF-RELY-5.2)
 	@Test
-	void adr0007I7_givenIdempotencyHeaders_whenPosted_thenIgnoredWithoutError() throws Exception {
-		when(service.record(any(), any())).thenReturn(created());
+	void reqNfRely52_givenMissingKey_whenPosted_then400KeyRequiredAndServiceNotCalled() throws Exception {
+		assertThat(sendWith(null, 400).getResponse().getContentAsString()).isEqualTo(KEY_REQUIRED);
+		verifyNoInteractions(service);
+	}
+
+	// Given an Idempotency-Key that is blank, not a UUID, too long, or has a stray character
+	// When it is posted
+	// Then 400 "Invalid request" (the value is never echoed), and the service is not called
+	@Test
+	void reqNfRely52_givenMalformedKey_whenPosted_then400InvalidRequestAndServiceNotCalled() throws Exception {
+		String[] malformed = { "", " ", "key-1", "9b2f7c1e4d3a4e8ba1c60f5d2e7b3a49", KEY + "0", KEY.substring(1),
+				"9b2f7c1e-4d3a-4e8b-a1c6-0f5d2e7b3a4g", " " + KEY, KEY + " " };
+		for (String key : malformed) {
+			assertThat(sendWith(key, 400).getResponse().getContentAsString()).as("[" + key + "]")
+					.isEqualTo(INVALID_REQUEST);
+		}
+		verifyNoInteractions(service);
+	}
+
+	// Given a valid key in capital letters
+	// When it is posted
+	// Then the service gets the lower-case key, so one key is one key
+	@Test
+	void reqNfRely52_givenUpperCaseKey_whenPosted_thenServiceGetsLowerCaseKey() throws Exception {
+		when(service.record(any(), any(), any())).thenReturn(new IntakeResult(created(), false));
+
+		sendWith(KEY.toUpperCase(), 201);
+
+		verify(service).record(any(), org.mockito.ArgumentMatchers.eq(new IdempotencyKey(KEY)), any());
+	}
+
+	// Given the service says the Intake is a replay
+	// When it is posted
+	// Then 200 (not 201) with the original record in the same envelope and fields
+	@Test
+	void reqNfRely52_givenReplay_whenPosted_then200WithOriginalRecord() throws Exception {
+		when(service.record(any(), any(), any())).thenReturn(new IntakeResult(created(), true));
+
+		String json = sendWith(KEY, 200).getResponse().getContentAsString();
+
+		assertThat((Boolean) JsonPath.read(json, "$.success")).isTrue();
+		assertThat((String) JsonPath.read(json, "$.data.intakeId")).isEqualTo("intake-1");
+		assertThat(json).contains("\"payoutAmount\":1020.60", "\"intakeTimestamp\":\"2026-10-18T04:30:15Z\"");
+	}
+
+	// Given the service says the key was used with a different request
+	// When it is posted
+	// Then 409 with the exact fixed text in the four-field envelope
+	@Test
+	void reqNfRely52_givenKeyConflict_whenPosted_then409ExactBody() throws Exception {
+		when(service.record(any(), any(), any())).thenThrow(new IdempotencyKeyConflictException());
+
+		assertThat(sendWith(KEY, 409).getResponse().getContentAsString()).isEqualTo("{\"success\":false,"
+				+ "\"data\":null,\"error\":\"Idempotency-Key was already used with a different request\","
+				+ "\"meta\":null}");
+	}
+
+	// Given an X-Recorded-At header (TBD-25 is open)
+	// When it is posted
+	// Then it causes no error and no effect: it is still ignored
+	@Test
+	void reqNfRely52_givenRecordedAtHeader_whenPosted_thenStillIgnoredWithoutError() throws Exception {
+		when(service.record(any(), any(), any())).thenReturn(new IntakeResult(created(), false));
 
 		mockMvc.perform(post("/api/v1/intakes").contentType("application/json").content(VALID)
-				.header("Idempotency-Key", "key-1").header("X-Recorded-At", "2020-01-01T00:00:00Z")
+				.header("Idempotency-Key", KEY).header("X-Recorded-At", "2020-01-01T00:00:00Z")
 				.with(authentication(caller(Role.COLLECTION_CENTER_STAFF)))).andExpect(status().isCreated());
 	}
 }
