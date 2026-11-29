@@ -235,6 +235,11 @@
                                 <param>lk.lactoledger.intake.IntakeRequest</param>
                                 <param>lk.lactoledger.intake.IntakeResponse</param>
                                 <param>lk.lactoledger.intake.MilkIntakeRecordedEvent</param>
+                                <!-- Intake idempotency (ADR-0019): the header rule and the request hash are pure logic and are
+                                     targeted. IdempotencyKeyRepository (database-bound SQL glue), the exceptions and
+                                     IntakeResult (data record) are NOT; they are covered by the integration tests. -->
+                                <param>lk.lactoledger.intake.IdempotencyKey</param>
+                                <param>lk.lactoledger.intake.IntakeFingerprint</param>
                                 <!-- Disbursement lifecycle (ADR-0012). DisbursementRepository (database-bound SQL glue),
                                      DisbursementController (thin web glue), ProofStorageConfig (wiring), the exception
                                      classes and the data records (Disbursement, requests, responses, history entry,
@@ -288,6 +293,8 @@
                                 <param>lk.lactoledger.ledger.LedgerServiceStatefulPropertyTest</param>
                                 <param>lk.lactoledger.intake.IntakeServiceTest</param>
                                 <param>lk.lactoledger.intake.IntakePropertyTest</param>
+                                <param>lk.lactoledger.intake.IdempotencyKeyTest</param>
+                                <param>lk.lactoledger.intake.IntakeFingerprintTest</param>
                                 <!-- Disbursement: only the fast unit and property tests that need neither Docker nor a
                                      Spring context. -->
                                 <param>lk.lactoledger.disbursement.DisbursementServiceTest</param>
