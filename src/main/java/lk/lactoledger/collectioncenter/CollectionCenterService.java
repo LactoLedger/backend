@@ -72,19 +72,31 @@ public class CollectionCenterService {
 	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.CREATE_STAFF_ACCOUNT)
 	public StaffAccountView createStaffAccount(CallerScope scope, String collectionCenterId, String username,
 			String password, StaffRole role) {
-		if (!(scope instanceof CenterScope center)) {
-			throw new AccessDeniedException("Only a Collection Center caller may create a Staff/Admin account");
-		}
-		if (collectionCenterId == null || !collectionCenterId.equals(center.collectionCenterId())) {
-			throw new ResourceNotFoundException();
-		}
-		if (username == null || !USERNAME.matcher(username).matches() || !acceptablePassword(password)
-				|| role == null) {
-			throw new InvalidRequestException();
-		}
+		CenterScope center = requireCenterScope(scope);
+		requireOwnCenter(center, collectionCenterId);
+		requireValidAccount(username, password, role);
 		String hash = encoder.encode(password);
 		String staffId = staffAccounts.insert(scope, new NewStaffAccount(username, role, hash));
 		return new StaffAccountView(staffId, username, role, center.collectionCenterId());
+	}
+
+	private static CenterScope requireCenterScope(CallerScope scope) {
+		if (!(scope instanceof CenterScope center)) {
+			throw new AccessDeniedException("Only a Collection Center caller may create a Staff/Admin account");
+		}
+		return center;
+	}
+
+	private static void requireOwnCenter(CenterScope center, String collectionCenterId) {
+		if (collectionCenterId == null || !collectionCenterId.equals(center.collectionCenterId())) {
+			throw new ResourceNotFoundException();
+		}
+	}
+
+	private static void requireValidAccount(String username, String password, StaffRole role) {
+		if (username == null || !USERNAME.matcher(username).matches() || !acceptablePassword(password) || role == null) {
+			throw new InvalidRequestException();
+		}
 	}
 
 	/**
