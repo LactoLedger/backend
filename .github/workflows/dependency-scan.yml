@@ -1,0 +1,59 @@
+name: dependency-scan
+
+on:
+  workflow_call:
+    secrets:
+      NVD_API_KEY:
+        required: false
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: chmod +x mvnw
+      - name: Restore NVD data
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.dependency-check/data
+          key: nvd-data-${{ github.run_id }}
+          restore-keys: |
+            nvd-data-
+      - name: OWASP Dependency-Check (fails on CVSS 7.0 or higher)
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          # An empty key (forks, Dependabot) must not reach the plugin: the pom profile activates on a set variable.
+          if [ -z "${NVD_API_KEY:-}" ]; then
+            unset NVD_API_KEY
+            echo "::notice::NVD_API_KEY is not set. The NVD download is slow and may be rate limited."
+          fi
+          ./mvnw -B -ntp -Pdependency-scan dependency-check:check
+      - name: Save NVD data
+        if: ${{ always() }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.dependency-check/data
+          key: nvd-data-${{ github.run_id }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: dependency-check-report
+          path: |
+            target/dependency-check-report.html
+            target/dependency-check-report.json
+          retention-days: 7
