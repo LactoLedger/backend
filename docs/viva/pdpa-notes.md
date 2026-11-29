@@ -99,7 +99,7 @@ been named yet.
     Farmer's name or bank details, which is why erasure does not touch the files (TBD-33).
 14. *How is the SMS cost tracked?* (PDPA.7) Only as an estimate: a rate setting (default 0.90, approximately) and a pure
     calculation. A person counts the rows of `sms_receipt` for a period with the runbook query, which is a lower bound because
-    Inquiry-reply SMS are not stored there. Nothing is automated, and the real balance is checked in the Notify.lk account.
+    Inquiry-reply SMS are not stored there. Nothing is automated, and the real balance is checked in the textit.biz account.
 15. *Do you need a DPO?* (PDPA.6) Not at solo-developer pilot scale (Constraint 5). A test shows there is no DPO or super
     administrator role or action. The size at which a DPO becomes required is not in the sources (TBD-10), so the requirement
     stays open.
