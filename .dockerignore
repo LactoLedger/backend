@@ -1,0 +1,13 @@
+# Allow only what the build needs.
+*
+!pom.xml
+!mvnw
+!.mvn/
+!src/main/
+# Never in the image (also covered by the allow-list above)
+.env*
+proof-storage
+target
+.git
+docs
+.claude
