@@ -298,6 +298,7 @@
                                 <param>lk.lactoledger.disbursement.DisbursementServiceCorrectionTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementServiceHistoryTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementLifecycleStatefulPropertyTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusPropertyTest</param>
                                 <param>lk.lactoledger.disbursement.ProofFileValidatorTest</param>
                                 <param>lk.lactoledger.disbursement.ProofFileValidatorPropertyTest</param>
@@ -321,7 +322,7 @@
                                 <param>lk.lactoledger.aggregate.AggregateAssemblerTest</param>
                                 <param>lk.lactoledger.aggregate.AggregateQueryParserTest</param>
                             </targetTests>
-                            <mutationThreshold>80</mutationThreshold>
+                            <mutationThreshold>81</mutationThreshold>
                             <outputFormats>
                                 <outputFormat>HTML</outputFormat>
                                 <outputFormat>XML</outputFormat>
