@@ -49,7 +49,7 @@ class CredentialsAccessArchTest {
 			"PortalLoginRepository", "PortalSessionRepository", "InquiryRepository", "FarmerRepository",
 			"CollectionCenterRepository", "StaffAccountRepository", "BootstrapCenterRepository",
 			"BootstrapAdminRepository", "StaffDirectoryRepository", "LedgerRepository",
-			"IntakeRepository", "DisbursementRepository", "SmsReceiptRepository",
+			"IntakeRepository", "IdempotencyKeyRepository", "DisbursementRepository", "SmsReceiptRepository",
 			"SmsReceiptHistoryRepository", "FarmerIntakeTrendRepository", "FarmerDisbursementTrendRepository",
 			"InquiryWriteRepository", "DataSubjectRequestRepository", "OpenRequestScanRepository",
 			"FarmerIntakeHistoryRepository", "FarmerDisbursementHistoryRepository", "AggregateReportRepository");
