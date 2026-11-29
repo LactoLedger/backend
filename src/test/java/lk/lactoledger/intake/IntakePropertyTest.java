@@ -50,6 +50,8 @@ import org.springframework.context.ApplicationEventPublisher;
  */
 class IntakePropertyTest {
 
+	private static final IdempotencyKey KEY = new IdempotencyKey("11111111-1111-4111-8111-111111111111");
+
 	private static final CenterScope SCOPE = new CenterScope("center-1");
 	private static final Instant NOW = Instant.parse("2026-10-18T23:59:59.987Z");
 	private static final RegisteredFarmer FARMER = new RegisteredFarmer("farmer-1", "center-1", "0700000000");
@@ -109,13 +111,14 @@ class IntakePropertyTest {
 		final FarmerCCService farmers = mock(FarmerCCService.class);
 		final LedgerService ledger = mock(LedgerService.class);
 		final IntakeRepository repository = mock(IntakeRepository.class);
+		final IdempotencyKeyRepository keys = mock(IdempotencyKeyRepository.class);
 		final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 		final LockedLedger locked = mock(LockedLedger.class);
 		final IntakeService service;
 
 		Rig(PricingEngine pricing) {
-			service = new IntakeService(pricing, farmers, ledger, repository, events,
-					Clock.fixed(NOW, ZoneOffset.UTC));
+			service = new IntakeService(pricing, farmers, ledger, repository, keys, events,
+					Clock.fixed(NOW, ZoneOffset.UTC), mock(org.springframework.transaction.PlatformTransactionManager.class));
 		}
 
 		void happy() {
@@ -137,7 +140,7 @@ class IntakePropertyTest {
 		Rig rig = new Rig(pricing);
 		rig.happy();
 
-		IntakeResponse response = rig.service.record(SCOPE, request(volume, lr, fat));
+		IntakeResponse response = rig.service.record(SCOPE, KEY, request(volume, lr, fat)).response();
 
 		PricedIntake expected = pricing.price(volume, lr, fat);
 		ArgumentCaptor<NewIntake> stored = ArgumentCaptor.forClass(NewIntake.class);
@@ -167,9 +170,9 @@ class IntakePropertyTest {
 		Rig rig = new Rig(pricing);
 		rig.happy();
 
-		assertThatThrownBy(() -> rig.service.record(SCOPE, bad)).isInstanceOf(IntakeValidationException.class);
+		assertThatThrownBy(() -> rig.service.record(SCOPE, KEY, bad)).isInstanceOf(IntakeValidationException.class);
 
-		verifyNoInteractions(rig.farmers, rig.ledger, rig.repository, rig.events);
+		verifyNoInteractions(rig.farmers, rig.ledger, rig.repository, rig.keys, rig.events);
 	}
 
 	@Provide
@@ -210,7 +213,7 @@ class IntakePropertyTest {
 					.thenThrow(new IllegalStateException("apply"));
 		}
 
-		assertThatThrownBy(() -> rig.service.record(SCOPE, request(volume, lr, fat)))
+		assertThatThrownBy(() -> rig.service.record(SCOPE, KEY, request(volume, lr, fat)))
 				.isInstanceOf(RuntimeException.class);
 
 		verify(rig.events, never()).publishEvent(any(Object.class));
