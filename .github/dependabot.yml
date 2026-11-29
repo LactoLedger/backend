@@ -7,15 +7,19 @@ updates:
     open-pull-requests-limit: 3
     groups:
       maven-minor-patch:
-        update-types: [minor, patch]
-  - package-ecosystem: github-actions
+        update-types: [ minor, patch ]
+  - package-ecosystem: maven
     directory: /
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "org.springframework.boot:*"
+        update-types: [ "version-update:semver-minor", "version-update:semver-major" ]
+      - dependency-name: "net.jqwik:*"
     groups:
-      actions-minor-patch:
-        update-types: [minor, patch]
+      maven-minor-patch:
+        update-types: [ minor, patch ]
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -23,7 +27,7 @@ updates:
     open-pull-requests-limit: 3
     ignore:
       - dependency-name: eclipse-temurin
-        update-types: ["version-update:semver-major"]
+        update-types: [ "version-update:semver-major" ]
     groups:
       docker-minor-patch:
-        update-types: [minor, patch]
+        update-types: [ minor, patch ]
