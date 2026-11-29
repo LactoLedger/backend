@@ -426,5 +426,10 @@ final class InMemoryDisbursementDoubles {
 		@Override
 		public void requireNotErased(CallerScope scope, String farmerId) {
 		}
+
+		/** Every Farmer exists and no row lock is needed in this sequential double. */
+		@Override
+		public void lockFarmer(CallerScope scope, String farmerId) {
+		}
 	}
 }
