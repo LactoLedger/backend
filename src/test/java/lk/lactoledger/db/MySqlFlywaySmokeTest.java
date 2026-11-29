@@ -23,17 +23,17 @@ class MySqlFlywaySmokeTest extends AbstractMySqlIntegrationTest {
 
 	// Given the migrations in db/migration
 	// When Flyway has run against the clean database
-	// Then all 21 migrations (19 SQL files and the Java V17 and V21) were applied successfully
+	// Then all 22 migrations (20 SQL files and the Java V17 and V21) were applied successfully
 	@Test
-	void reqNfScal62_givenMigrations_whenFlywayRuns_thenAllTwentyOneMigrationsApplied() {
+	void reqNfScal62_givenMigrations_whenFlywayRuns_thenAllTwentyTwoMigrationsApplied() {
 		SchemaMatchesAppendixBTest.assertAllMigrationsApplied(flyway);
 	}
 
 	// Given a database migrated by Flyway
 	// When SchemaInspector lists tables (excluding flyway_schema_history)
-	// Then exactly the eleven Appendix B tables exist
+	// Then exactly the twelve Appendix B tables exist
 	@Test
-	void reqNfScal62_givenMigratedDatabase_whenInspectingSchema_thenExactlyElevenAppendixBTables() {
+	void reqNfScal62_givenMigratedDatabase_whenInspectingSchema_thenExactlyTwelveAppendixBTables() {
 		assertThat(new SchemaInspector(jdbcTemplate).tableNames())
 				.containsExactlyElementsOf(SchemaMatchesAppendixBTest.TABLES);
 	}
