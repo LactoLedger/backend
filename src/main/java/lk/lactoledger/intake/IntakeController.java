@@ -13,13 +13,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * POST /api/v1/intakes (SRS 4.3.4). Thin: the rules live in IntakeService, which also owns the consent gate (ADR-0007
- * I2). The Idempotency-Key and X-Recorded-At headers are not read at all (I7: proposed, not implemented).
+ * I2). The Idempotency-Key header is required and validated here (REQ-NF-RELY-5.2, ADR-0019 D1). X-Recorded-At is not
+ * read at all (TBD-25 is open).
  */
 @RestController
 @RequestMapping("/api/v1/intakes")
@@ -33,12 +34,17 @@ public class IntakeController {
 		this.service = service;
 	}
 
+	/** 201 for a new Intake, 200 with the original record for a replay (REQ-NF-RELY-5.2). */
 	// REQ-FUNC-PRICE.6, .7, .8.
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
 	@RequiresCollectionCenterRole
-	public ApiResponse<IntakeResponse> record(@RequestBody IntakeRequest request) {
-		return ApiResponse.ok(service.record(CallerScope.from(currentCaller.require()), request));
+	public ResponseEntity<ApiResponse<IntakeResponse>> record(
+			@RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+			@RequestBody IntakeRequest request) {
+		IdempotencyKey key = IdempotencyKey.parse(idempotencyKey);
+		IntakeResult result = service.record(CallerScope.from(currentCaller.require()), key, request);
+		HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
+		return ResponseEntity.status(status).body(ApiResponse.ok(result.response()));
 	}
 
 	/**
