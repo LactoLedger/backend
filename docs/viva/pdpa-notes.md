@@ -27,7 +27,7 @@ been named yet.
 7. **One check for an erased Farmer (D20).** `requireNotErased` locks the Farmer row and refuses with the existing 409. The Farmer
    write routes and a new Disbursement use it; existing Disbursements can still be confirmed, flagged and reversed, so the Ledger
    can still be made whole.
-8. **HSTS is emitted by the application, not Nginx, and X-Forwarded headers are not trusted (D23).** Behind Nginx the application
+8. **HSTS is emitted by the application, not the reverse proxy (Caddy), and X-Forwarded headers are not trusted (D23).** Behind Caddy the application
    sees plain HTTP, so HSTS is matched on every request. Trade-off: the max-age (30 days by default) is a balance between
    protection and being locked out if HTTPS breaks; `includeSubDomains` and `preload` are off because the host is unknown and both
    are hard to undo.
@@ -68,7 +68,7 @@ been named yet.
    Portal token until it expires. The runbook lists them and tells the Admin to say so to the Farmer.
 4. *What if the encryption key is lost?* Every stored number, contact detail, bank name and holder name is unreadable and there is
    no recovery. The runbook says exactly what stops. There is no key rotation tool; the runbook says what one would need.
-5. *Is data encrypted in transit?* The application does not terminate TLS; Nginx will. The application sets HSTS and other
+5. *Is data encrypted in transit?* The application does not terminate TLS; Caddy, the reverse proxy, will. The application sets HSTS and other
    headers and a test proves it. Nothing about TLS is verified until a host exists, so those two requirements stay In Progress.
 6. *Why is the unlisted-Origin 403 not JSON?* The SRS asks for the 403 only. Spring answers before any controller runs. A custom
    body would be extra code with its own risk; it is a recorded choice the owner can reverse.
@@ -90,7 +90,7 @@ been named yet.
     I recorded that reading as an assumption.
 12. *What protects the database backups?* (D26) Nothing in this code. The PII and bank columns inside a backup are ciphertext, so a
     stolen backup without the keys does not reveal them, and the proof files are encrypted on the volume. But the Ledger amounts
-    and ids in a backup are plain DECIMAL values. Whether the managed MySQL plan encrypts its storage and backups is a fact I have
+    and ids in a backup are plain DECIMAL values. Whether the Azure VM disk encrypts the database storage and backups (the infrastructure layer provides no encryption at rest) is a fact I have
     not checked; the owner must read the provider's documentation before the pilot and record the answer
     (`docs/runbooks/transport-security.md`, section 8). Until then I do not claim it.
 13. *Why is the Proof of Payment file reference not encrypted?* (D25) It is a random server-made name with no personal data; the
@@ -111,7 +111,7 @@ been named yet.
 - **TBD-33:** erasure versus retention is not decided; proof files, justification files and Inquiry text are not erased.
 - **TBD-16:** no key rotation for any of the four keys; plaintext length rules for the account number are still open.
 - **D24:** TLS, certificate renewal, redirects and database TLS are not verified (no host).
-- **D26:** whether the managed MySQL storage and backups are encrypted at rest is not verified; the owner must check before the pilot.
+- **D26:** whether the VM disk, the database storage and the backups are encrypted at rest is not verified; the owner must check before the pilot.
 - An issued Farmer Portal token stays valid until it expires (TBD-06); an Admin can still reply to an old Inquiry of an erased
   Farmer; the old number can be registered again as a new Farmer.
 - No Farmer-facing route for requests, no identity-check procedure, no way to send the export automatically, no rate limit
