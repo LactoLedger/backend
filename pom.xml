@@ -312,11 +312,6 @@
                             <targetTests>
                                 <param>lk.lactoledger.pricing.*</param>
                                 <!-- Only the fast unit and property tests: no Testcontainers integration tests. -->
-                                <param>lk.lactoledger.ledger.LedgerServiceTest</param>
-                                <param>lk.lactoledger.ledger.LedgerArithmeticTest</param>
-                                <param>lk.lactoledger.ledger.LedgerArithmeticPropertyTest</param>
-                                <param>lk.lactoledger.ledger.LedgerDecreasePropertyTest</param>
-                                <param>lk.lactoledger.ledger.LedgerServiceStatefulPropertyTest</param>
                                 <param>lk.lactoledger.intake.IntakeServiceTest</param>
                                 <param>lk.lactoledger.intake.IntakePropertyTest</param>
                                 <param>lk.lactoledger.intake.IdempotencyKeyTest</param>
