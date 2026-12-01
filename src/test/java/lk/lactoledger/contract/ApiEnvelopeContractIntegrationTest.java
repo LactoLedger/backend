@@ -204,6 +204,8 @@ class ApiEnvelopeContractIntegrationTest extends AbstractMySqlIntegrationTest {
 		list.add(json(Role.ADM, "POST", "/disbursements/{id}/flag", 200, "DISB", i -> "{\"reason\":\"x\"}"));
 		list.add(spec(Role.ADM, "POST", "/disbursements/{id}/reversal", 201, false, "DISB", "reversal", i -> null));
 		list.add(get(Role.ADM, "/disbursements/{id}/history", true, "DISB"));
+		list.add(get(Role.CC, "/disbursements", true, "NONE"));
+		list.add(get(Role.CC, "/disbursements/{id}", false, "DISB"));
 		list.add(json(Role.FAR, "POST", "/inquiries", 201, "NONE", i -> "{\"inquiryText\":\"x\"}"));
 		list.add(get(Role.CC, "/inquiries", true, "NONE"));
 		list.add(get(Role.CC, "/inquiries/{id}", false, "INQ"));
@@ -403,7 +405,7 @@ class ApiEnvelopeContractIntegrationTest extends AbstractMySqlIntegrationTest {
 		unknown.removeAll(catalogued);
 		Set<String> missing = new HashSet<>(catalogued);
 		missing.removeAll(mapped);
-		assertThat(catalogued).hasSize(39);
+		assertThat(catalogued).hasSize(41);
 		assertThat(unknown).as("mapped but not catalogued").isEmpty();
 		assertThat(missing).as("catalogued but not mapped").isEmpty();
 	}
