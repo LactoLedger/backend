@@ -67,7 +67,7 @@ class UnhappyPathIntegrationTest extends AbstractTextitStubIntegrationTest {
 		// When the Admin disburses 600
 		Reply reply = send("POST", "/api/v1/disbursements", "{\"farmerId\":\"" + farmer
 				+ "\",\"method\":\"CASH\",\"amount\":600,\"date\":\"2026-10-24\",\"frequencyContext\":\"MONTHLY\"}",
-				token, null);
+				token, UUID.randomUUID().toString());
 
 		// Then 409 with the exact body, and the balance, entries and Disbursements are untouched
 		assertThat(reply.status()).isEqualTo(409);

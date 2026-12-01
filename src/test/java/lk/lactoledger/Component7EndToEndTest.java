@@ -275,7 +275,8 @@ class Component7EndToEndTest extends AbstractMySqlIntegrationTest {
 	}
 
 	private String disbursement(String adminToken, String farmerId, String amount, String date) throws Exception {
-		String body = call(post("/api/v1/disbursements").contentType(JSON_TYPE).content("{\"farmerId\":\"" + farmerId
+		String body = call(post("/api/v1/disbursements").contentType(JSON_TYPE)
+				.header("Idempotency-Key", UUID.randomUUID().toString()).content("{\"farmerId\":\"" + farmerId
 				+ "\",\"method\":\"CASH\",\"amount\":" + amount + ",\"date\":\"" + date
 				+ "\",\"frequencyContext\":\"MONTHLY\"}"), adminToken, 201);
 		return JsonPath.read(body, "$.data.disbursementId");

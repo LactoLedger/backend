@@ -230,7 +230,7 @@ class ApiEnvelopeContractIntegrationTest extends AbstractMySqlIntegrationTest {
 	private RequestBuilder build(Spec spec, String pathValue, String token, boolean valid) {
 		String url = path(spec, pathValue);
 		HttpMethod method = HttpMethod.valueOf(spec.method());
-		String idempotency = spec.pattern().equals("/intakes") ? UUID.randomUUID().toString() : null;
+		String idempotency = spec.pattern().equals("/intakes") || spec.pattern().equals("/disbursements") ? UUID.randomUUID().toString() : null;
 		if (spec.kind().equals("proof") || spec.kind().equals("reversal")) {
 			var builder = multipart(method, url);
 			String part = spec.kind().equals("proof") ? "proofFile" : "justificationFile";

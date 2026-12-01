@@ -154,7 +154,8 @@ class Component6EndToEndTest extends AbstractMySqlIntegrationTest {
 				+ "\",\"volumeLiters\":10,\"lr\":30,\"fatPercent\":4.0}"), token, 201);
 		assertLedger(token, farmer, "1020.60", "INTAKE_INCREASE");
 
-		String created = call(post("/api/v1/disbursements").contentType("application/json").content("{\"farmerId\":\""
+		String created = call(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", UUID.randomUUID().toString()).content("{\"farmerId\":\""
 				+ farmer + "\",\"method\":\"CASH\",\"amount\":400.00,\"date\":\"2026-10-25\","
 				+ "\"frequencyContext\":\"MONTHLY\"}"), token, 201);
 		String original = JsonPath.read(created, "$.data.disbursementId");
@@ -180,7 +181,8 @@ class Component6EndToEndTest extends AbstractMySqlIntegrationTest {
 		Map<String, Object> originalAfterReversal = row(original);
 		Map<String, Object> reversalAfterReversal = row(reversal);
 
-		String correcting = call(post("/api/v1/disbursements").contentType("application/json").content("{\"farmerId\":\""
+		String correcting = call(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", UUID.randomUUID().toString()).content("{\"farmerId\":\""
 				+ farmer + "\",\"method\":\"CASH\",\"amount\":350.00,\"date\":\"2026-10-25\","
 				+ "\"frequencyContext\":\"MONTHLY\"}"), token, 201);
 		String corrected = JsonPath.read(correcting, "$.data.disbursementId");

@@ -110,7 +110,8 @@ class CollectionCenterFrequencyIntegrationTest extends AbstractMySqlIntegrationT
 	}
 
 	private String disbursement(String token, String frequency, int expected) throws Exception {
-		return call(post("/api/v1/disbursements").contentType("application/json").content("{\"farmerId\":\""
+		return call(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", UUID.randomUUID().toString()).content("{\"farmerId\":\""
 				+ farmerX + "\",\"method\":\"CASH\",\"amount\":10.00,\"date\":\"2026-10-24\",\"frequencyContext\":\""
 				+ frequency + "\"}"), token, expected);
 	}

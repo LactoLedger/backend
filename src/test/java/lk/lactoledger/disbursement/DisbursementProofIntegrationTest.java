@@ -122,7 +122,8 @@ class DisbursementProofIntegrationTest extends AbstractMySqlIntegrationTest {
 	private String createViaApi(String farmerId, String method, String amount) throws Exception {
 		String body = "{\"farmerId\":\"" + farmerId + "\",\"method\":\"" + method + "\",\"amount\":" + amount
 				+ ",\"date\":\"2026-10-24\",\"frequencyContext\":\"MONTHLY\"}";
-		String json = mockMvc.perform(post("/api/v1/disbursements").contentType("application/json").content(body)
+		String json = mockMvc.perform(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", java.util.UUID.randomUUID().toString()).content(body)
 				.header("Authorization", "Bearer " + adminToken)).andExpect(status().isCreated()).andReturn()
 				.getResponse().getContentAsString();
 		return JsonPath.read(json, "$.data.disbursementId");

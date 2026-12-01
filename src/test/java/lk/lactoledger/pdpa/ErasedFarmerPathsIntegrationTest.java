@@ -150,6 +150,7 @@ class ErasedFarmerPathsIntegrationTest extends AbstractMySqlIntegrationTest {
 
 		for (String method : List.of("CASH", "BANK")) {
 			assertThat(call(post("/api/v1/disbursements").contentType("application/json")
+					.header("Idempotency-Key", java.util.UUID.randomUUID().toString())
 					.content(disbursementBody(farmer, method)), 409)).isEqualTo(ERASED);
 		}
 
@@ -189,8 +190,9 @@ class ErasedFarmerPathsIntegrationTest extends AbstractMySqlIntegrationTest {
 		for (MockHttpServletRequestBuilder request : farmerWrites(farmer)) {
 			call(request, 200);
 		}
-		call(post("/api/v1/disbursements").contentType("application/json").content(disbursementBody(farmer, "CASH")),
-				201);
+		call(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+				.content(disbursementBody(farmer, "CASH")), 201);
 
 		assertThat(support.disbursementCount(farmer)).isEqualTo(1);
 	}
@@ -207,6 +209,7 @@ class ErasedFarmerPathsIntegrationTest extends AbstractMySqlIntegrationTest {
 			assertThat(call(request, 404)).isEqualTo(NOT_FOUND);
 		}
 		assertThat(call(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", java.util.UUID.randomUUID().toString())
 				.content(disbursementBody(other, "CASH")), 404)).isEqualTo(NOT_FOUND);
 	}
 }

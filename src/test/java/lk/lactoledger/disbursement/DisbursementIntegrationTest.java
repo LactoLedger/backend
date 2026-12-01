@@ -100,6 +100,7 @@ class DisbursementIntegrationTest extends AbstractMySqlIntegrationTest {
 
 	private String send(String content, String token, int expected) throws Exception {
 		MockHttpServletRequestBuilder request = post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", UUID.randomUUID().toString())
 				.content(content);
 		if (token != null) {
 			request.header("Authorization", "Bearer " + token);

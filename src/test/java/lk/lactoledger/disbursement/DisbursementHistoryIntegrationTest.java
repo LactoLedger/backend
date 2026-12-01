@@ -117,6 +117,7 @@ class DisbursementHistoryIntegrationTest extends AbstractMySqlIntegrationTest {
 
 	private String correctingViaApi(String farmer, String amount) throws Exception {
 		String json = mockMvc.perform(post("/api/v1/disbursements").contentType("application/json")
+				.header("Idempotency-Key", java.util.UUID.randomUUID().toString())
 				.content("{\"farmerId\":\"" + farmer + "\",\"method\":\"CASH\",\"amount\":" + amount
 						+ ",\"date\":\"2026-10-25\",\"frequencyContext\":\"MONTHLY\"}")
 				.header("Authorization", "Bearer " + adminToken)).andExpect(status().isCreated()).andReturn()
