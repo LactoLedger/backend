@@ -9,6 +9,7 @@ import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
 import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
+import lk.lactoledger.intake.IdempotencyKey;
 
 import java.util.List;
 
@@ -16,7 +17,9 @@ import lk.lactoledger.common.Page;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * The Disbursement endpoints (SRS 4.3.4): POST creates (DISB.1), PUT /:id/proof-of-payment confirms (DISB.3 to .5), POST
+ * The Disbursement endpoints (SRS 4.3.4): POST creates (DISB.1; required Idempotency-Key, 201 new or 200 replay, ADR-0022), PUT /:id/proof-of-payment confirms (DISB.3 to .5), POST
  * /:id/flag disputes (DISB.6), POST /:id/reversal reverses (DISB.7, .8) and GET /:id/history shows the audit chain
  * (DISB.10). GET lists (TBD-39) and GET /:id reads one Disbursement, for Staff and Admin. A correcting Disbursement (DISB.9) uses the create route. Thin: the rules and their order live in
  * DisbursementService. No route is public, so SecurityConfig's authenticated catch-all applies; the acting Admin comes
@@ -41,19 +44,28 @@ public class DisbursementController {
 
 	private final CurrentCaller currentCaller;
 	private final DisbursementService service;
+	private final DisbursementCreation creation;
 
-	public DisbursementController(CurrentCaller currentCaller, DisbursementService service) {
+	public DisbursementController(CurrentCaller currentCaller, DisbursementService service,
+			DisbursementCreation creation) {
 		this.currentCaller = currentCaller;
 		this.service = service;
+		this.creation = creation;
 	}
 
 	// REQ-FUNC-DISB.1, .2, .11. TBD-07: Admin-only is an ASSUMPTION; change this annotation and the AdminOnlyActions entry.
+	// TBD-32: the required Idempotency-Key makes a retry return the original (200) instead of creating another (201).
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
 	@RequiresCollectionCenterAdmin(action = AdminOnlyActions.CREATE_DISBURSEMENT)
-	public ApiResponse<DisbursementResponse> create(@RequestBody DisbursementRequest request) {
+	public ResponseEntity<ApiResponse<DisbursementResponse>> create(
+			@RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+			@RequestBody DisbursementRequest request) {
+		IdempotencyKey key = IdempotencyKey.parse(idempotencyKey);
 		AuthenticatedPrincipal caller = currentCaller.require();
-		return ApiResponse.ok(service.createDisbursement(CallerScope.from(caller), caller.identityId(), request));
+		DisbursementCreation.Result result = creation.create(CallerScope.from(caller), caller.identityId(), key,
+				request);
+		HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
+		return ResponseEntity.status(status).body(ApiResponse.ok(result.response()));
 	}
 
 	/**

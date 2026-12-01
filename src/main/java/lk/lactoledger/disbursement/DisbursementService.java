@@ -342,7 +342,7 @@ public class DisbursementService {
 	}
 
 	/** Step 1: shape only. Returns the amount at scale 2. */
-	private static BigDecimal requireShape(DisbursementRequest request) {
+	static BigDecimal requireShape(DisbursementRequest request) {
 		requireBody(request);
 		requireIdentifiers(request);
 		requireChoicesAndDate(request);

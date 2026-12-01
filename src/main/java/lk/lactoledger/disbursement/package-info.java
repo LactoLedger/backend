@@ -7,6 +7,8 @@
  * <li><b>Create</b> ({@code createDisbursement}): one transaction, in this order: shape, the center's cadence
  * ({@code CollectionCenterService}), bank eligibility for BANK ({@code FarmerCCService}), the Invariant 4 pre-check
  * ({@code LedgerService.wouldGoNegative}), insert as INITIATED. It never locks or changes the Ledger.</li>
+ * <li><b>Idempotent create</b> ({@code DisbursementCreation}): the route claims a required Idempotency-Key in the same
+ * transaction as the insert; a retry returns the record's current state (ADR-0022, TBD-32).</li>
  * <li><b>Confirm</b> ({@code uploadProofOfPayment}): validate and store the Proof of Payment encrypted
  * ({@code ProofFileValidator}, {@code ProofStorage}), then one transaction: lock the Ledger first, move INITIATED to
  * PROOF_UPLOADED to CONFIRMED, apply the one decrease. The only place a Disbursement lowers the balance.</li>
