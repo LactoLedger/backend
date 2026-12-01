@@ -330,6 +330,7 @@
                                 <param>lk.lactoledger.disbursement.DisbursementServiceReversalTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementServiceCorrectionTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementServiceHistoryTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementServiceReadTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementLifecycleStatefulPropertyTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusPropertyTest</param>
