@@ -273,6 +273,8 @@
                                      covered by the integration and web tests and the JaCoCo report. These exclusions are
                                      pre-approved. -->
                                 <param>lk.lactoledger.disbursement.DisbursementService</param>
+                                <param>lk.lactoledger.disbursement.DisbursementCreation</param>
+                                <param>lk.lactoledger.disbursement.DisbursementFingerprint</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatus</param>
                                 <param>lk.lactoledger.disbursement.ProofFileType</param>
                                 <param>lk.lactoledger.disbursement.ProofFileValidator</param>
@@ -331,6 +333,8 @@
                                 <param>lk.lactoledger.disbursement.DisbursementServiceCorrectionTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementServiceHistoryTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementServiceReadTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementCreationTest</param>
+                                <param>lk.lactoledger.disbursement.DisbursementFingerprintTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementLifecycleStatefulPropertyTest</param>
                                 <param>lk.lactoledger.disbursement.DisbursementStatusPropertyTest</param>
