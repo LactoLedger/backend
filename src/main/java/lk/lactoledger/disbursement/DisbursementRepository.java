@@ -2,6 +2,7 @@ package lk.lactoledger.disbursement;
 
 import java.sql.Date;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -99,6 +100,29 @@ public class DisbursementRepository {
 			DisbursementFrequency.valueOf(rs.getString("frequency_context")),
 			DisbursementStatus.valueOf(rs.getString("status")), rs.getString("dispute_reason"),
 			rs.getString("reversal_of_disbursement_id"));
+
+	/** Read view (TBD-39): the Farmer join is the scope; the self LEFT JOIN gives the Reversal that undid this row. */
+	private static final String VIEW_FROM = "FROM disbursement d JOIN farmer f ON f.farmer_id = d.farmer_id "
+			+ "LEFT JOIN disbursement r ON r.reversal_of_disbursement_id = d.disbursement_id ";
+	private static final String VIEW_FILTER = "WHERE f.collection_center_id = :scopeId "
+			+ "AND (:status IS NULL OR d.status = :status) AND (:farmerId IS NULL OR d.farmer_id = :farmerId)";
+	private static final String VIEW_COLUMNS = "SELECT d.disbursement_id, d.farmer_id, d.initiating_staff_id, d.method, "
+			+ "d.amount, d.disbursement_date, d.frequency_context, d.status, d.dispute_reason, "
+			+ "d.reversal_of_disbursement_id, r.disbursement_id AS reversed_by_id, d.created_at ";
+	private static final String VIEW_PAGE = VIEW_COLUMNS + VIEW_FROM + VIEW_FILTER
+			+ " ORDER BY d.created_at DESC, d.disbursement_id DESC LIMIT :limit OFFSET :offset";
+	private static final String VIEW_COUNT = "SELECT COUNT(*) " + VIEW_FROM + VIEW_FILTER;
+	private static final String VIEW_ONE = VIEW_COLUMNS + VIEW_FROM
+			+ "WHERE d.disbursement_id = :disbursementId AND f.collection_center_id = :scopeId";
+
+	private static final RowMapper<DisbursementView> VIEW_ROW = (rs, n) -> new DisbursementView(
+			rs.getString("disbursement_id"), rs.getString("farmer_id"), rs.getString("initiating_staff_id"),
+			DisbursementMethod.valueOf(rs.getString("method")), rs.getBigDecimal("amount"),
+			rs.getDate("disbursement_date").toLocalDate(),
+			DisbursementFrequency.valueOf(rs.getString("frequency_context")),
+			DisbursementStatus.valueOf(rs.getString("status")), rs.getString("dispute_reason"),
+			rs.getString("reversal_of_disbursement_id"), rs.getString("reversed_by_id"),
+			rs.getObject("created_at", LocalDateTime.class));
 
 	private static final RowMapper<Disbursement> ROW = (rs, n) -> new Disbursement(rs.getString("disbursement_id"),
 			rs.getString("farmer_id"), rs.getString("initiating_staff_id"),
@@ -207,6 +231,29 @@ public class DisbursementRepository {
 	public long countHistory(CallerScope scope, String originalId) {
 		return jdbc.sql(HISTORY_COUNT).param("originalId", originalId).param("scopeId", centerId(scope))
 				.query(Long.class).single();
+	}
+
+	/** One page of the read view, newest first (TBD-39). Null status or farmerId means no filter. Read-only. */
+	public List<DisbursementView> findViewPage(CallerScope scope, DisbursementStatus status, String farmerId, int limit,
+			long offset) {
+		return jdbc.sql(VIEW_PAGE).param("scopeId", centerId(scope)).param("status", name(status))
+				.param("farmerId", farmerId).param("limit", limit).param("offset", offset).query(VIEW_ROW).list();
+	}
+
+	/** The number of rows the same filter matches, for the pagination meta. */
+	public long countViews(CallerScope scope, DisbursementStatus status, String farmerId) {
+		return jdbc.sql(VIEW_COUNT).param("scopeId", centerId(scope)).param("status", name(status))
+				.param("farmerId", farmerId).query(Long.class).single();
+	}
+
+	/** Empty when the Disbursement is missing or its Farmer is in another center; the two cases are indistinguishable. */
+	public Optional<DisbursementView> findView(CallerScope scope, String disbursementId) {
+		return jdbc.sql(VIEW_ONE).param("disbursementId", disbursementId).param("scopeId", centerId(scope))
+				.query(VIEW_ROW).optional();
+	}
+
+	private static String name(DisbursementStatus status) {
+		return status == null ? null : status.name();
 	}
 
 	private static String centerId(CallerScope scope) {

@@ -16,6 +16,8 @@
  * REVERSAL_INCREASE. At most one per original. Self-approved (TBD-03 open).</li>
  * <li><b>Correction</b> ({@code createCorrectingDisbursement}): Rule 7 item 3; delegates to create and has no route.</li>
  * <li><b>History</b> ({@code history}): read-only audit chain: original, Reversal, subsequent Disbursements.</li>
+ * <li><b>Read</b> ({@code list}, {@code get}): read-only list and detail of the center's Disbursements as
+ * {@code DisbursementView}, newest first, for Staff and Admin (TBD-39, TBD-07); no file reference is exposed.</li>
  * </ul>
  * {@code DisbursementStatus} holds the lifecycle's transition table. The Ledger is reached only through
  * {@code LedgerService}; nothing here calls {@code LedgerRepository} or {@code notification}.

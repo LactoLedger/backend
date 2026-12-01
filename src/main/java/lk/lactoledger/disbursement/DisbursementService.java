@@ -8,6 +8,7 @@ import java.util.UUID;
 import lk.lactoledger.auth.AdminOnlyActions;
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
+import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.collectioncenter.CollectionCenterService;
 import lk.lactoledger.collectioncenter.DisbursementFrequency;
 import java.util.List;
@@ -118,6 +119,31 @@ public class DisbursementService {
 		String originalId = originalIdOf(requireInScope(scope, disbursementId));
 		List<DisbursementHistoryEntry> rows = repository.findHistory(scope, originalId, params.limit(), params.offset());
 		return new Page<>(rows, repository.countHistory(scope, originalId), params.page(), params.limit());
+	}
+
+	/**
+	 * One page of Disbursements of the caller's center, newest first (TBD-39). A blank farmerId means no filter; a
+	 * Farmer of another center simply matches nothing. Read-only: no lock, no Ledger call.
+	 *
+	 * @throws InvalidRequestException when page is below 1 or limit is outside 1..100 (400)
+	 */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public Page<DisbursementView> list(CallerScope scope, DisbursementStatus status, String farmerId, int page,
+			int limit) {
+		PageParams params = PageParams.of(page, limit);
+		String farmer = farmerId == null || farmerId.isBlank() ? null : farmerId;
+		return new Page<>(repository.findViewPage(scope, status, farmer, params.limit(), params.offset()),
+				repository.countViews(scope, status, farmer), params.page(), params.limit());
+	}
+
+	/** @throws ResourceNotFoundException when the Disbursement is missing or in another Collection Center (404) */
+	// TBD-07: Staff and Admin identical until decided.
+	@RequiresCollectionCenterRole
+	@Transactional(readOnly = true)
+	public DisbursementView get(CallerScope scope, String disbursementId) {
+		return repository.findView(scope, disbursementId).orElseThrow(ResourceNotFoundException::new);
 	}
 
 	/** A Reversal id resolves to its original. */

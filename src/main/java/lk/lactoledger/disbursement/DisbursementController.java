@@ -6,6 +6,7 @@ import lk.lactoledger.auth.AdminOnlyActions;
 import lk.lactoledger.auth.AuthenticatedPrincipal;
 import lk.lactoledger.auth.CallerScope;
 import lk.lactoledger.auth.RequiresCollectionCenterAdmin;
+import lk.lactoledger.auth.RequiresCollectionCenterRole;
 import lk.lactoledger.common.ApiResponse;
 import lk.lactoledger.common.security.CurrentCaller;
 
@@ -30,7 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * The Disbursement endpoints (SRS 4.3.4): POST creates (DISB.1), PUT /:id/proof-of-payment confirms (DISB.3 to .5), POST
  * /:id/flag disputes (DISB.6), POST /:id/reversal reverses (DISB.7, .8) and GET /:id/history shows the audit chain
- * (DISB.10). A correcting Disbursement (DISB.9) uses the create route. Thin: the rules and their order live in
+ * (DISB.10). GET lists (TBD-39) and GET /:id reads one Disbursement, for Staff and Admin. A correcting Disbursement (DISB.9) uses the create route. Thin: the rules and their order live in
  * DisbursementService. No route is public, so SecurityConfig's authenticated catch-all applies; the acting Admin comes
  * from the verified token.
  */
@@ -104,6 +105,22 @@ public class DisbursementController {
 		Page<DisbursementHistoryEntry> result = service.history(CallerScope.from(currentCaller.require()), id, page,
 				limit);
 		return ApiResponse.page(result);
+	}
+
+	/** TBD-39: one page of the center's Disbursements, newest first. TBD-07: Staff and Admin identical until decided. */
+	@GetMapping
+	@RequiresCollectionCenterRole
+	public ApiResponse<List<DisbursementView>> list(@RequestParam(required = false) DisbursementStatus status,
+			@RequestParam(required = false) String farmerId, @RequestParam(defaultValue = "1") int page,
+			@RequestParam(defaultValue = "20") int limit) {
+		return ApiResponse.page(service.list(CallerScope.from(currentCaller.require()), status, farmerId, page, limit));
+	}
+
+	/** TBD-39: one Disbursement of the caller's center. 404 when missing or in another center. */
+	@GetMapping("/{id}")
+	@RequiresCollectionCenterRole
+	public ApiResponse<DisbursementView> get(@PathVariable("id") String id) {
+		return ApiResponse.ok(service.get(CallerScope.from(currentCaller.require()), id));
 	}
 
 	private static ProofUpload toJustification(MultipartFile part) {
