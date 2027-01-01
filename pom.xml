@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.3</version>
+        <version>4.1.4</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>lk.lactoledger</groupId>
@@ -33,12 +33,12 @@
         <archunit.version>1.5.1</archunit.version>
         <!-- Quality gates (knowledge_base.md 6a/6b). Latest releases on Maven Central, checked 2026-10-18. -->
         <jacoco.version>0.8.16</jacoco.version>
-        <pitest.version>1.30.2</pitest.version>
+        <pitest.version>1.31.1</pitest.version>
         <pitest-junit5.version>1.2.3</pitest-junit5.version>
         <!-- Lint and dependency scan (ADR-0020). Latest releases on Maven Central, checked 2026-11-29. -->
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
-        <checkstyle.version>14.4.0</checkstyle.version>
-        <dependency-check.version>13.0.0</dependency-check.version>
+        <checkstyle.version>14.6.0</checkstyle.version>
+        <dependency-check.version>13.1.0</dependency-check.version>
         <!-- Boot 4.1.3 manages Tomcat 11.0.27. Remove when Boot manages 11.0.29 or later. -->
         <tomcat.version>11.0.29</tomcat.version>
     </properties>
